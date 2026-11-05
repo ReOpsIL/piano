@@ -162,6 +162,16 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     if (id == P::FxChorusRate) return {"Tine Chorus Ballad", {}};
     if (id == P::FxDelayTime || id == P::FxDelayFeedback) return {"Tine Space Echo", {}};
     if (id == P::RotarySpeed) return {"Gospel", {}};
+    if (spec.instruments == hk::kMaskSynth) {
+        if (id == P::SynthSpread) return {"Warm Pad", {{P::SynthUnison, 3.0f}}};
+        if (id == P::SynthFilterAttack || id == P::SynthFilterDecay || id == P::SynthFilterSustain ||
+            id == P::SynthFilterRelease || id == P::SynthFilterEnv) {
+            return {"Brass Stabs", {}};
+        }
+        if (id == P::SynthLfoRate) return {"Analog Strings", {}};
+        return {"Unison Lead", {}};
+    }
+    if (id == P::FxPhaserRate) return {"Tine Phase", {}};
     if (spec.instruments == hk::kMaskOrgan) {
         // Percussion parameters only matter with percussion on.
         if (id == P::PercHarmonic || id == P::PercDecay || id == P::PercVolume) return {"Jazz Percussion", {}};

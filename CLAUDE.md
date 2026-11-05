@@ -121,7 +121,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   instrument, and `hk_bench 48000 - layered` (all four parts, two of them acoustic) ≤ 50 %. The
   worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-05:
   18 % and 40 %, worst 38 % and 58 %. Check after touching voice, kernel, sympathetic,
-  convolution or part-mixing code.
+  convolution or part-mixing code, on an idle machine: `hk_bench` is not a real audio thread, so
+  other work pre-empts it. A high worst callback on a callback with no events, with a normal
+  p99.9, is the machine and not the engine.
 - **One part sounds as it always did.** Main at unity with no other part enabled must pass through
   untouched: gains skip unity and an idle rack skips processing. To check a change that should be
   inaudible, null-test `hk_render` against a build from before it, with notes starting after

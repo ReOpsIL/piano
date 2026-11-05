@@ -10,6 +10,7 @@
 #include "instruments/electric/ElectricPiano.h"
 #include "instruments/organ/TonewheelOrgan.h"
 #include "instruments/piano/PianoInstrument.h"
+#include "instruments/synth/Synthesizer.h"
 
 namespace hk {
 
@@ -24,6 +25,8 @@ Part::Part(double sampleRate) {
         std::make_unique<ElectricPiano>(instrumentParams_[HK_INSTRUMENT_ELECTRIC], sampleRate);
     instruments_[HK_INSTRUMENT_ORGAN] =
         std::make_unique<TonewheelOrgan>(instrumentParams_[HK_INSTRUMENT_ORGAN], sampleRate);
+    instruments_[HK_INSTRUMENT_SYNTH] =
+        std::make_unique<Synthesizer>(instrumentParams_[HK_INSTRUMENT_SYNTH], sampleRate);
 
     rack_.prepare(sampleRate);
     for (AlignedBuffer* b : {&scratchL_, &scratchR_, &rackL_, &rackR_}) b->resize(kBlockSize);

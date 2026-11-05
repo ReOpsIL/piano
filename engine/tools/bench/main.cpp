@@ -19,12 +19,29 @@
 #include <string>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <pthread.h>
+#endif
+
 #include "core/Engine.h"
 #include "core/Parameters.h"
 #include "core/Presets.h"
 #include "hk_engine.h"
 
 namespace {
+
+/**
+ * Asks for the performance cores. This cannot make the benchmark a true audio thread: a real one
+ * sits in the audio device's workgroup, and without that a time-constraint thread lands on the
+ * efficiency cores and renders about three times slower. So other work on the machine can still
+ * pre-empt it. A high worst callback with a normal p99.9, on a callback with no events, is the
+ * machine rather than the engine. Compare budgets on an idle machine.
+ */
+void preferPerformanceCores() {
+#if defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+}
 
 /** Index of a factory preset, or -1. */
 int presetIndex(const char* name) {
@@ -67,6 +84,7 @@ int main(int argc, char** argv) {
     engine.setPedal(hk::Pedal::Sustain, 1.0f);
     std::vector<float> l(callback), r(callback);
 
+    preferPerformanceCores();
     const auto frames = static_cast<int64_t>(seconds * fs);
     double total = 0.0, worst = 0.0;
     int64_t worstIndex = 0;

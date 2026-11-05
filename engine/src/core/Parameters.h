@@ -127,6 +127,33 @@ enum class ParamId : int32_t {
     AdmittanceSpread,
     HammerImbalance,
     BoardOnset,
+    // Synthesizer (1.4)
+    SynthWave1,
+    SynthWave2,
+    SynthOsc2Mix,
+    SynthOsc2Semitones,
+    SynthDetune,
+    SynthSub,
+    SynthNoise,
+    SynthUnison,
+    SynthSpread,
+    SynthCutoff,
+    SynthResonance,
+    SynthFilterEnv,
+    SynthKeyTrack,
+    SynthVelocity,
+    SynthFilterAttack,
+    SynthFilterDecay,
+    SynthFilterSustain,
+    SynthFilterRelease,
+    SynthAttack,
+    SynthDecay,
+    SynthSustain,
+    SynthRelease,
+    SynthLfoRate,
+    SynthVibrato,
+    SynthLfoFilter,
+    SynthTremolo,
 
     Count
 };
@@ -145,7 +172,8 @@ enum class ParamScope : uint8_t {
 inline constexpr uint32_t kMaskAcoustic = 1u << 0;
 inline constexpr uint32_t kMaskElectric = 1u << 1;
 inline constexpr uint32_t kMaskOrgan = 1u << 2;
-inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan;
+inline constexpr uint32_t kMaskSynth = 1u << 3;
+inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth;
 
 /** Display group (mirrors hk_group_info). */
 struct GroupSpec {
@@ -169,8 +197,11 @@ struct ParamSpec {
     const char* choices = nullptr;    ///< '|'-separated labels for choice parameters.
 };
 
+/** Number of display groups. */
+inline constexpr size_t kNumGroups = 21;
+
 /** Display groups in recommended order. */
-const std::array<GroupSpec, 17>& groupTable() noexcept;
+const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;
 
 /** Returns the spec of a parameter. */
 const ParamSpec& paramSpec(ParamId id) noexcept;

@@ -53,11 +53,12 @@ typedef enum hk_instrument {
     HK_INSTRUMENT_ACOUSTIC = 0, /**< Physical-model acoustic piano / harpsichord / fortepiano. */
     HK_INSTRUMENT_ELECTRIC = 1, /**< Electro-mechanical piano (tine or reed, with pickups and amp). */
     HK_INSTRUMENT_ORGAN = 2,    /**< Tonewheel organ with drawbars, percussion, vibrato and rotary speaker. */
-    HK_INSTRUMENT_COUNT = 3
+    HK_INSTRUMENT_SYNTH = 3,    /**< Subtractive synthesizer. */
+    HK_INSTRUMENT_COUNT = 4
 } hk_instrument;
 
 /** Bit mask with every instrument set. */
-#define HK_INSTRUMENT_MASK_ALL 0x7u
+#define HK_INSTRUMENT_MASK_ALL 0xFu
 
 /** Piano pedals. */
 typedef enum hk_pedal {

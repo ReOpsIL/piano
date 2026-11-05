@@ -668,3 +668,116 @@ TEST_CASE("playback: a loaded sequence can be replaced") {
     CHECK(!engine.loadSequence(a.data(), 10));  // a bad file leaves the good one loaded
     CHECK_NEAR(engine.sequenceSeconds(), 2.0, 0.01);
 }
+
+// ---- Synthesizer ------------------------------------------------------------------------------
+
+namespace {
+
+/** Renders one note on a preset, optionally overriding parameters. */
+std::vector<float> synthNote(const char* preset, int midi, std::vector<std::pair<hk::ParamId, float>> overrides = {}) {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset(preset));
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::FxChorus, 0.0f);
+    engine.params().set(hk::ParamId::FxDelay, 0.0f);
+    for (const auto& [id, value] : overrides) engine.params().set(id, value);
+    std::vector<float> out;
+    engine.noteOn(midi, 0.8f);
+    renderSeconds(engine, 1.0, out);
+    return out;
+}
+
+/** Fundamental from zero crossings of a low-passed copy. */
+double crossingHz(const std::vector<float>& x, size_t from) {
+    int crossings = 0;
+    size_t first = 0, last = 0;
+    float smooth = 0.0f, previous = 0.0f;
+    for (size_t i = from; i < x.size(); ++i) {
+        smooth += 0.02f * (x[i] - smooth);
+        if (previous < 0.0f && smooth >= 0.0f) {
+            if (crossings == 0) first = i;
+            last = i;
+            ++crossings;
+        }
+        previous = smooth;
+    }
+    return crossings > 1 ? (crossings - 1) * kPartFs / static_cast<double>(last - first) : 0.0;
+}
+
+}  // namespace
+
+TEST_CASE("synth: plays in tune, on sine, across the keyboard") {
+    for (int midi : {45, 57, 69}) {
+        const auto x = synthNote("Glass Keys", midi, {{hk::ParamId::SynthOsc2Mix, 0.0f}});
+        CHECK_NEAR(crossingHz(x, 4800), 440.0 * std::pow(2.0, (midi - 69) / 12.0), 1.0);
+    }
+}
+
+TEST_CASE("synth: the filter darkens the sound and resonance stays stable") {
+    const auto spectralEdge = [](const std::vector<float>& x) {
+        double energy = 0.0, slope = 0.0;
+        for (size_t i = 1; i < x.size(); ++i) {
+            energy += static_cast<double>(x[i]) * x[i];
+            slope += std::pow(static_cast<double>(x[i]) - x[i - 1], 2.0);
+        }
+        return slope / std::max(energy, 1e-12);
+    };
+    const auto bright = synthNote("Unison Lead", 48, {{hk::ParamId::SynthCutoff, 12000.0f}});
+    const auto dark = synthNote("Unison Lead", 48, {{hk::ParamId::SynthCutoff, 200.0f}});
+    CHECK(spectralEdge(bright) > 4.0 * spectralEdge(dark));
+
+    const auto ringing = synthNote("Unison Lead", 48, {{hk::ParamId::SynthResonance, 1.0f}, {hk::ParamId::SynthCutoff, 16000.0f}});
+    for (float sample : ringing) CHECK(std::isfinite(sample) && std::abs(sample) <= 2.0f);
+}
+
+TEST_CASE("synth: release ends the note, sustain pedal holds it") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Unison Lead"));
+    std::vector<float> out;
+    engine.noteOn(60, 0.8f);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.status().activeVoices == 1);
+    engine.setPedal(hk::Pedal::Sustain, 1.0f);
+    renderSeconds(engine, 0.02, out);
+    engine.noteOff(60);
+    renderSeconds(engine, 0.5, out);
+    CHECK(engine.status().activeVoices == 1);
+    engine.setPedal(hk::Pedal::Sustain, 0.0f);
+    renderSeconds(engine, 1.0, out);
+    CHECK(engine.status().activeVoices == 0);
+}
+
+TEST_CASE("synth: a decaying sound with no sustain frees its voice") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Glass Keys"));
+    engine.params().set(hk::ParamId::SynthSustain, 0.0f);
+    std::vector<float> out;
+    engine.noteOn(60, 0.8f);
+    renderSeconds(engine, 6.0, out);
+    CHECK(engine.status().activeVoices == 0);
+}
+
+TEST_CASE("synth: polyphony is limited by stealing the quietest note") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Warm Pad"));
+    engine.params().set(hk::ParamId::Polyphony, 8.0f);
+    std::vector<float> out;
+    for (int note = 40; note < 60; ++note) engine.noteOn(note, 0.5f);
+    renderSeconds(engine, 0.2, out);
+    CHECK(engine.status().activeVoices <= 8);
+}
+
+TEST_CASE("synth: every preset is silent at rest and finite when played hard") {
+    for (const char* name : {"Warm Pad", "Analog Strings", "Brass Stabs", "Choir Pad", "Sub Bass", "Unison Lead",
+                             "Glass Keys", "Slow Sweep"}) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset(name));
+        std::vector<float> rest, played;
+        renderSeconds(engine, 0.2, rest);
+        CHECK(rmsOf(rest) == 0.0);
+        for (int note : {36, 48, 60, 64, 67, 72, 96}) engine.noteOn(note, 1.0f);
+        renderSeconds(engine, 1.0, played);
+        CHECK(rmsOf(played) > 1e-4);
+        for (float sample : played) CHECK(std::isfinite(sample));
+    }
+}

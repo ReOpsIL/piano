@@ -29,12 +29,14 @@ constexpr uint32_t kAdvanced = HK_PARAM_FLAG_ADVANCED;
 constexpr uint32_t A = kMaskAcoustic;
 constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
+constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t ALL = kMaskAll;
 
-constexpr std::array<GroupSpec, 17> kGroups = {{
+constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
+    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y},
     {"Keyboard", ALL}, {"Tuning", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
@@ -59,7 +61,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
     {"velocity_curve", "Velocity Curve", "Keyboard", "",
      "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E},
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y},
 
     // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
@@ -136,12 +138,13 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      -40.0f, 6.0f, 0.0f, 0, S::Live, ALL},
     {"polyphony", "Polyphony", "Keyboard", "",
      "Maximum number of simultaneously sounding keys (the quietest are released first).",
-     8.0f, 88.0f, 64.0f, kInt, S::Live, A | E},
+     8.0f, 88.0f, 64.0f, kInt, S::Live, A | E | Y},
 
     // ---- Instrument selection (hidden; set by presets) ---------------------------------------
     {"instrument", "Instrument", "Output", "",
      "Active instrument engine.",
-     0.0f, 2.0f, 0.0f, kChoice | kHidden, S::Live, ALL, "Acoustic Piano|Electric Piano|Tonewheel Organ"},
+     0.0f, 3.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
+     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
     {"piano_size", "Size", "Strings", "m",
@@ -278,11 +281,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
     {"temperament", "Temperament", "Tuning", "",
      "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
-     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E,
+     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y,
      "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
     {"temperament_key", "Key", "Tuning", "",
      "The key the temperament is centred on: its sweetest key.",
-     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E,
+     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y,
      "C|D♭|D|E♭|E|F|F♯|G|A♭|A|B♭|B"},
 
     // ---- Acoustic: advanced model values -------------------------------------------------------
@@ -308,12 +311,66 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"board_onset", "Onset", "Soundboard", "ms",
      "Time the soundboard takes to build up after the strike.",
      0.0f, 20.0f, 6.0f, kRebuild | kAdvanced, S::Soundboard, A},
+
+    // ---- Synthesizer -----------------------------------------------------------------------------
+    {"synth_wave1", "Osc 1", "Oscillators", "", "Waveform of the first oscillator.",
+     0.0f, 3.0f, 0.0f, kChoice, S::Live, Y, "Saw|Sq|Tri|Sin"},
+    {"synth_wave2", "Osc 2", "Oscillators", "", "Waveform of the second oscillator.",
+     0.0f, 3.0f, 0.0f, kChoice, S::Live, Y, "Saw|Sq|Tri|Sin"},
+    {"synth_osc2_mix", "Osc 2 Mix", "Oscillators", "", "Level of the second oscillator.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, Y},
+    {"synth_osc2_semitones", "Osc 2 Pitch", "Oscillators", "st", "Pitch of the second oscillator.",
+     -24.0f, 24.0f, 0.0f, kInt | kBipolar, S::Live, Y},
+    {"synth_detune", "Detune", "Oscillators", "ct", "Offset between the two oscillators: slow beating.",
+     0.0f, 50.0f, 7.0f, 0, S::Live, Y},
+    {"synth_sub", "Sub", "Oscillators", "", "A square wave an octave below.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_noise", "Noise", "Oscillators", "", "White noise, for breath and air.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_unison", "Unison", "Oscillators", "", "Stacked voices per note, spread across the stereo field.",
+     1.0f, 5.0f, 1.0f, kInt, S::Live, Y},
+    {"synth_spread", "Spread", "Oscillators", "ct", "Detune width of the unison stack.",
+     0.0f, 60.0f, 14.0f, 0, S::Live, Y},
+    {"synth_cutoff", "Cutoff", "Filter", "Hz", "Filter frequency: lower is darker.",
+     40.0f, 16000.0f, 3000.0f, kLog, S::Live, Y},
+    {"synth_resonance", "Resonance", "Filter", "", "Emphasis at the cutoff frequency.",
+     0.0f, 1.0f, 0.2f, 0, S::Live, Y},
+    {"synth_filter_env", "Env Amount", "Filter", "", "How far the filter envelope opens the filter.",
+     0.0f, 1.0f, 0.4f, 0, S::Live, Y},
+    {"synth_key_track", "Key Track", "Filter", "", "How much the cutoff follows the note played.",
+     0.0f, 1.0f, 0.5f, kAdvanced, S::Live, Y},
+    {"synth_velocity", "Velocity", "Filter", "", "How much harder playing opens the filter.",
+     0.0f, 1.0f, 0.4f, kAdvanced, S::Live, Y},
+    {"synth_filter_attack", "Attack", "Filter", "s", "Time for the filter to open.",
+     0.001f, 5.0f, 0.01f, kLog | kAdvanced, S::Live, Y},
+    {"synth_filter_decay", "Decay", "Filter", "s", "Time for the filter to settle.",
+     0.01f, 10.0f, 0.4f, kLog | kAdvanced, S::Live, Y},
+    {"synth_filter_sustain", "Sustain", "Filter", "", "Filter opening while a note is held.",
+     0.0f, 1.0f, 0.3f, kAdvanced, S::Live, Y},
+    {"synth_filter_release", "Release", "Filter", "s", "Time for the filter to close after a note ends.",
+     0.01f, 10.0f, 0.3f, kLog | kAdvanced, S::Live, Y},
+    {"synth_attack", "Attack", "Envelope", "s", "Time to reach full level.",
+     0.001f, 5.0f, 0.01f, kLog, S::Live, Y},
+    {"synth_decay", "Decay", "Envelope", "s", "Time to fall to the sustain level.",
+     0.01f, 10.0f, 0.3f, kLog, S::Live, Y},
+    {"synth_sustain", "Sustain", "Envelope", "", "Level while a note is held.",
+     0.0f, 1.0f, 0.8f, 0, S::Live, Y},
+    {"synth_release", "Release", "Envelope", "s", "Time to fade after a note ends.",
+     0.01f, 10.0f, 0.3f, kLog, S::Live, Y},
+    {"synth_lfo_rate", "Rate", "Modulation", "Hz", "Speed of the LFO.",
+     0.05f, 12.0f, 5.0f, kLog, S::Live, Y},
+    {"synth_vibrato", "Vibrato", "Modulation", "", "LFO to pitch.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_lfo_filter", "Filter", "Modulation", "", "LFO to the filter cutoff.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_tremolo", "Tremolo", "Modulation", "", "LFO to the level.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
 }};
 // clang-format on
 
 }  // namespace
 
-const std::array<GroupSpec, 17>& groupTable() noexcept { return kGroups; }
+const std::array<GroupSpec, kNumGroups>& groupTable() noexcept { return kGroups; }
 
 const ParamSpec& paramSpec(ParamId id) noexcept { return kTable[static_cast<size_t>(id)]; }
 

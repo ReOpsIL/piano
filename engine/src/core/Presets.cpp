@@ -9,7 +9,7 @@
  *
  * Categories (contiguous, in display order):
  *   Grand Pianos, Uprights & Vintage, Felt & Creative, Early Keyboards,
- *   Electric Pianos, Tonewheel Organs, Studio Tools.
+ *   Electric Pianos, Tonewheel Organs, Synthesizers, Studio Tools.
  *
  * Organ registrations are written as the conventional nine-digit drawbar
  * string (16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1') via the `bars()` helper.
@@ -28,6 +28,7 @@ using V = PresetValue;
 constexpr int32_t kAcoustic = HK_INSTRUMENT_ACOUSTIC;
 constexpr int32_t kElectric = HK_INSTRUMENT_ELECTRIC;
 constexpr int32_t kOrgan = HK_INSTRUMENT_ORGAN;
+constexpr int32_t kSynth = HK_INSTRUMENT_SYNTH;
 
 /** Expands a 9-digit drawbar registration ("888000000") into parameter values (prefix of a preset). */
 constexpr std::array<PresetValue, 9> bars(const char (&r)[10]) {
@@ -130,6 +131,17 @@ constexpr auto kOrganWhistle = organ("800000008", std::to_array<V>({{"rotary_spe
 constexpr auto kOrganModern = organ("888500000", std::to_array<V>({{"leakage", 0.05f}, {"key_click", 0.3f}, {"perc_on", 1.0f}, {"perc_volume", 1.0f}, {"vibrato_mode", 6.0f}, {"organ_drive", 0.15f}}));
 constexpr auto kOrganChurch = organ("868868868", std::to_array<V>({{"rotary_mix", 0.0f}, {"vibrato_mode", 2.0f}, {"key_click", 0.15f}, {"reverb_mix", 0.45f}, {"reverb_size", 1.0f}, {"reverb_decay", 4.5f}, {"volume", -5.0f}}));
 
+// ---- Synthesizers -----------------------------------------------------------------------------------
+
+constexpr auto kSynthWarmPad = std::to_array<V>({{"synth_unison", 4}, {"synth_spread", 18}, {"synth_cutoff", 1400}, {"synth_filter_env", 0.2f}, {"synth_filter_attack", 1.2f}, {"synth_filter_decay", 3}, {"synth_filter_sustain", 0.6f}, {"synth_attack", 0.9f}, {"synth_sustain", 1}, {"synth_release", 1.8f}, {"synth_lfo_rate", 0.3f}, {"synth_lfo_filter", 0.08f}, {"fx_chorus", 0.35f}, {"reverb_mix", 0.45f}, {"reverb_decay", 3.5f}});
+constexpr auto kSynthStrings = std::to_array<V>({{"synth_unison", 5}, {"synth_spread", 22}, {"synth_cutoff", 2400}, {"synth_key_track", 0.8f}, {"synth_filter_env", 0.1f}, {"synth_attack", 0.35f}, {"synth_sustain", 1}, {"synth_release", 0.9f}, {"synth_lfo_rate", 5.2f}, {"synth_vibrato", 0.14f}, {"fx_chorus", 0.5f}, {"reverb_mix", 0.4f}});
+constexpr auto kSynthBrass = std::to_array<V>({{"synth_wave2", 1}, {"synth_unison", 2}, {"synth_spread", 10}, {"synth_cutoff", 700}, {"synth_filter_env", 0.55f}, {"synth_filter_attack", 0.07f}, {"synth_filter_decay", 0.5f}, {"synth_filter_sustain", 0.5f}, {"synth_velocity", 0.8f}, {"synth_attack", 0.04f}, {"synth_sustain", 0.9f}, {"synth_release", 0.2f}, {"reverb_mix", 0.25f}});
+constexpr auto kSynthChoir = std::to_array<V>({{"synth_wave1", 2}, {"synth_wave2", 0}, {"synth_osc2_mix", 0.35f}, {"synth_unison", 5}, {"synth_spread", 16}, {"synth_cutoff", 1200}, {"synth_resonance", 0.45f}, {"synth_filter_env", 0.08f}, {"synth_noise", 0.08f}, {"synth_attack", 0.6f}, {"synth_sustain", 1}, {"synth_release", 1.4f}, {"synth_lfo_rate", 4.6f}, {"synth_vibrato", 0.1f}, {"reverb_mix", 0.5f}, {"reverb_decay", 3}, {"volume", -2.5}});
+constexpr auto kSynthBass = std::to_array<V>({{"synth_wave2", 1}, {"synth_osc2_semitones", -12}, {"synth_sub", 0.6f}, {"synth_cutoff", 320}, {"synth_resonance", 0.3f}, {"synth_filter_env", 0.35f}, {"synth_filter_decay", 0.25f}, {"synth_filter_sustain", 0.1f}, {"synth_key_track", 0.3f}, {"synth_decay", 0.5f}, {"synth_sustain", 0.7f}, {"synth_release", 0.08f}, {"reverb_mix", 0}, {"volume", -2}});
+constexpr auto kSynthLead = std::to_array<V>({{"synth_unison", 3}, {"synth_spread", 12}, {"synth_cutoff", 1800}, {"synth_resonance", 0.35f}, {"synth_filter_env", 0.3f}, {"synth_filter_decay", 0.4f}, {"synth_sustain", 0.9f}, {"synth_release", 0.15f}, {"synth_lfo_rate", 5.5f}, {"synth_vibrato", 0.08f}, {"fx_delay", 0.25f}, {"fx_delay_time", 330}, {"reverb_mix", 0.25f}});
+constexpr auto kSynthGlass = std::to_array<V>({{"synth_wave1", 3}, {"synth_wave2", 3}, {"synth_osc2_semitones", 12}, {"synth_osc2_mix", 0.6f}, {"synth_detune", 4}, {"synth_cutoff", 7000}, {"synth_filter_env", 0.1f}, {"synth_decay", 2.4f}, {"synth_sustain", 0.25f}, {"synth_release", 1.2f}, {"fx_chorus", 0.3f}, {"reverb_mix", 0.45f}, {"volume", 6}});
+constexpr auto kSynthSweep = std::to_array<V>({{"synth_unison", 3}, {"synth_spread", 24}, {"synth_cutoff", 300}, {"synth_resonance", 0.55f}, {"synth_filter_env", 0.5f}, {"synth_filter_attack", 3}, {"synth_filter_decay", 4}, {"synth_filter_sustain", 0.5f}, {"synth_filter_release", 2}, {"synth_attack", 0.3f}, {"synth_sustain", 1}, {"synth_release", 2}, {"fx_phaser", 0.5f}, {"fx_phaser_rate", 0.15f}, {"reverb_mix", 0.5f}});
+
 // ---- Studio Tools ---------------------------------------------------------------------------------
 constexpr std::array kAnechoic = std::to_array<V>({{"reverb_mix", 0.0f}, {"mechanical_noise", 0.0f}, {"hammer_knock", 0.0f}});
 constexpr std::array kDryStrings = std::to_array<V>({{"reverb_mix", 0.0f}, {"soundboard_body", 0.0f}, {"sympathetic", 0.0f}, {"mechanical_noise", 0.0f}, {"hammer_knock", 0.0f}, {"volume", 3.5f}});
@@ -209,6 +221,14 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Modern Tonewheel", "Tonewheel Organs", "Clean modern tonewheel clone: low leakage, soft percussion.", "organ,modern,clean,percussion,hammond,b3,leslie", kOrgan, kOrganModern),
     P("Chapel", "Tonewheel Organs", "Stationary speaker, light vibrato, stone room.", "organ,church,reverb,classical,hammond,b3", kOrgan, kOrganChurch),
 
+    P("Warm Pad", "Synthesizers", "Slow, wide and soft: a bed under anything.", "synth,pad,warm,soft,ambient", kSynth, kSynthWarmPad),
+    P("Analog Strings", "Synthesizers", "String-machine ensemble with slow vibrato.", "synth,strings,ensemble,pad", kSynth, kSynthStrings),
+    P("Brass Stabs", "Synthesizers", "Bright attack that opens with velocity.", "synth,brass,stab,bright", kSynth, kSynthBrass),
+    P("Choir Pad", "Synthesizers", "Breathy vowel-like voices.", "synth,choir,vocal,pad,ambient", kSynth, kSynthChoir),
+    P("Sub Bass", "Synthesizers", "Round and heavy, with a sub-octave.", "synth,bass,sub,dark", kSynth, kSynthBass),
+    P("Unison Lead", "Synthesizers", "Three detuned saws with echo.", "synth,lead,solo,bright", kSynth, kSynthLead),
+    P("Glass Keys", "Synthesizers", "Pure sine octaves that ring and fade.", "synth,keys,bell,glass,soft", kSynth, kSynthGlass),
+    P("Slow Sweep", "Synthesizers", "A resonant filter opening over seconds.", "synth,pad,sweep,evolving,ambient", kSynth, kSynthSweep),
     P("Anechoic", "Studio Tools", "Strings and soundboard only: no room, no mechanical noise.", "dry,analysis,reference", kAcoustic, kAnechoic),
     P("Dry Strings", "Studio Tools", "Bare string vibration without soundboard or room.", "dry,strings,analysis", kAcoustic, kDryStrings),
 });

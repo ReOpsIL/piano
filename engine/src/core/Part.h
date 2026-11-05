@@ -28,6 +28,7 @@
 #include "core/Parameters.h"
 #include "dsp/Simd.h"
 #include "fx/EffectsRack.h"
+#include "hk_engine.h"
 #include "instruments/Instrument.h"
 
 namespace hk {
@@ -35,7 +36,7 @@ namespace hk {
 class PianoInstrument;
 
 /** Number of hk_instrument engines hosted by each part. */
-inline constexpr int32_t kNumInstruments = 3;
+inline constexpr int32_t kNumInstruments = HK_INSTRUMENT_COUNT;
 
 class Part {
 public:

@@ -22,7 +22,8 @@ dependency and sounds better at the same bitrate.
 
 Budgets are in `CLAUDE.md`. Measured 2026-11-05 on an M2 Pro: one instrument 18 %, all four parts
 40 % (worst callback 58 % of its deadline), four idle parts 4.5 %. The 69 % spike did not recur in
-ten runs and has not been explained.
+ten runs. Other work on the machine pre-empts hk_bench: with another build running, even the old
+engine reached 200 % on callbacks with no events, while p50 stayed the same.
 
 ## P1: control and capture
 
@@ -41,7 +42,7 @@ ten runs and has not been explained.
 - [x] **Chord display.** Large type above the keyboard, computed in Swift from the held keys.
       Triads to 13ths, altered notes, inversions as slash chords, two-note intervals. The bass note
       resolves ambiguity (`C6` or `Am7`). The last chord stays, then dims.
-- [ ] **Synthesizer.** A new instrument: oscillators, filter, envelopes, LFOs, unison.
+- [x] **Synthesizer.** A new instrument: oscillators, filter, envelopes, LFOs, unison.
 
 ## P2: sound sources and library
 
