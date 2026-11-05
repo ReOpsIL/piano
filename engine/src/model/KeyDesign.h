@@ -41,6 +41,7 @@ struct KeyDesign {
     double strikeRatio = 0.12;   ///< Hammer position / speaking length.
     bool hasDamper = true;       ///< Top ~1.5 octaves have no dampers.
     double pan = 0.0;            ///< Stereo position of the strings, -1 (bass, left) ... 1 (treble).
+    double lengthScale = 1.0;    ///< Speaking length relative to the concert-grand design (instrument size).
     HammerDesign hammer{};
 };
 
@@ -50,6 +51,7 @@ struct DesignParams {
     double stretch = 1.0;        ///< Multiplier for the stretch-tuning curve.
     double inharmonicity = 1.0;  ///< Multiplier for B.
     double strikePoint = 1.0;    ///< Multiplier for the strike ratio.
+    double sizeM = 2.74;         ///< Instrument length; shortens the bass and mid strings of smaller pianos.
 };
 
 /** Builds the physical design of key `index` (0..87). Pure function, thread-safe. */

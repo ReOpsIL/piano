@@ -46,7 +46,8 @@ struct ForcePulse {
     static constexpr int32_t kCapacity = 2048;
     std::array<float, kCapacity> force{};  ///< Total force on the unison (N), per audio sample.
     int32_t length = 0;
-    double contactMs = 0.0;                ///< Duration of string contact.
+    double contactMs = 0.0;                ///< Total duration of string contact (incl. re-contacts).
+    double firstContactMs = 0.0;           ///< Duration of the first contact (what the felt fit targets).
     double peakForceN = 0.0;
 };
 
@@ -62,8 +63,17 @@ public:
     void simulate(const KeyDesign& key, const HammerStrike& strike, ForcePulse& out) noexcept;
 
     /**
-     * Finds the felt stiffness K that gives `key.hammer.contactTimeMs` at the
-     * reference speed (bisection in log K). Used once per key when building a model.
+     * Plucked excitation (harpsichord): the quill pushes the string with the key speed until
+     * its bending force reaches the release force, then slips off within a fraction of a
+     * millisecond. The slow ramp barely excites vibration; the sudden release leaves every
+     * mode ringing with its static deflection, which gives the bright, nearly
+     * velocity-independent pluck. Hardness sets the quill's release force and slip time.
+     */
+    void simulatePluck(const KeyDesign& key, const HammerStrike& strike, ForcePulse& out) noexcept;
+
+    /**
+     * Finds the felt stiffness K whose first contact lasts `key.hammer.contactTimeMs` at the
+     * reference speed (grid bracket + bisection in log K). Used once per key when building a model.
      */
     double fitStiffness(const KeyDesign& key) noexcept;
 
@@ -72,7 +82,8 @@ public:
 
 private:
     /** Core simulation; if `out` is null only the contact time is measured. Returns contact ms. */
-    double run(const KeyDesign& key, const HammerStrike& strike, double stiffness, ForcePulse* out) noexcept;
+    double run(const KeyDesign& key, const HammerStrike& strike, double stiffness, ForcePulse* out,
+               double* firstContactMs = nullptr, bool reflections = true) noexcept;
 
     double fs_;
     int32_t oversample_;

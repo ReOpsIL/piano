@@ -52,24 +52,65 @@ void HammerSimulator::simulate(const KeyDesign& key, const HammerStrike& strike,
     run(key, strike, key.hammer.stiffness, &out);
 }
 
+void HammerSimulator::simulatePluck(const KeyDesign& key, const HammerStrike& strike, ForcePulse& out) noexcept {
+    // Normalised key speed 0..1 (the harpsichord is nearly touch-insensitive, but not entirely).
+    const double speedNorm = std::clamp((strike.speed - calib::kHammerSpeedMin) /
+                                            (calib::kHammerSpeedMax - calib::kHammerSpeedMin), 0.0, 1.0);
+    const double quill = std::pow(std::max(1e-3, strike.stiffnessScale), 0.3);
+    const double releaseForce = calib::kPluckForce * quill * (0.85 + 0.3 * speedNorm) *
+                                std::sqrt(key.impedance / 2.2);  // heavier strings need firmer quills
+    const double rampSec = std::clamp(0.004 * std::sqrt(2.0 / std::max(0.3, strike.speed)), 0.0015, 0.008);
+    const double slipSec = 0.00007 / quill;  // a quill slips off in well under 0.1 ms
+
+    const auto rampSamples = static_cast<int32_t>(rampSec * fs_);
+    const auto slipSamples = std::max<int32_t>(1, static_cast<int32_t>(slipSec * fs_));
+    const int32_t total = std::min(ForcePulse::kCapacity, rampSamples + slipSamples);
+    for (int32_t i = 0; i < total; ++i) {
+        double f;
+        if (i < rampSamples) {
+            f = releaseForce * static_cast<double>(i + 1) / static_cast<double>(rampSamples);
+        } else {
+            const double t = static_cast<double>(i - rampSamples + 1) / static_cast<double>(slipSamples);
+            f = releaseForce * 0.5 * (1.0 + std::cos(kPi * std::min(1.0, t)));
+        }
+        out.force[static_cast<size_t>(i)] = static_cast<float>(f);
+    }
+    out.length = total;
+    out.contactMs = (rampSec + slipSec) * 1e3;
+    out.peakForceN = releaseForce;
+}
+
 double HammerSimulator::fitStiffness(const KeyDesign& key) noexcept {
     HammerStrike ref;
     ref.speed = calib::kContactReferenceSpeed;
     ref.struckStrings = key.stringCount;
     const double target = key.hammer.contactTimeMs;
 
-    // Contact time decreases monotonically with K: bisect on log10(K).
-    double lo = 5.0, hi = 15.0;
-    for (int i = 0; i < 30; ++i) {
+    // Fit on the *first* contact: re-contacts after the hammer bounces are not monotonic in K
+    // and made the old bisection run away to absurd stiffness on some keys (metallic, plinky
+    // notes). Bracket on a coarse grid, then bisect. Remaining key-to-key irregularity (a
+    // returning wave can cut a contact short on some keys) is removed by smoothing the felt
+    // across neighbouring keys in buildModelSet, as a voicer evens out a set of hammers.
+    auto firstContact = [&](double log10K) {
+        double first = 0.0;
+        run(key, ref, std::pow(10.0, log10K), nullptr, &first);
+        return first;
+    };
+    double lo = 5.0, hi = 5.0;
+    for (double g = 5.0; g <= 15.0; g += 0.25) {
+        hi = g;
+        if (firstContact(g) <= target) break;
+        lo = g;
+    }
+    for (int i = 0; i < 24; ++i) {
         const double mid = 0.5 * (lo + hi);
-        const double t = run(key, ref, std::pow(10.0, mid), nullptr);
-        if (t > target) lo = mid; else hi = mid;
+        if (firstContact(mid) > target) lo = mid; else hi = mid;
     }
     return std::pow(10.0, 0.5 * (lo + hi));
 }
 
 double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, double stiffness,
-                            ForcePulse* out) noexcept {
+                            ForcePulse* out, double* firstContactMs, bool reflections) noexcept {
     const double dt = 1.0 / fsSim_;
     const double mass = key.hammer.massKg * std::max(0.1, strike.massScale);
     const double p = std::clamp(key.hammer.exponent + strike.exponentOffset, 1.5, 5.0);
@@ -84,8 +125,8 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
     const double roundTripRight = (1.0 - key.strikeRatio) / key.f0 * fsSim_;
     const auto maxSteps = static_cast<int32_t>(kMaxSimulationMs * 1e-3 * fsSim_);
     const auto holdSteps = static_cast<int32_t>(kSeparationHoldMs * 1e-3 * fsSim_);
-    const bool leftReturns = roundTripLeft < static_cast<double>(mask_ - 2);
-    const bool rightReturns = roundTripRight < static_cast<double>(mask_ - 2);
+    const bool leftReturns = reflections && roundTripLeft < static_cast<double>(mask_ - 2);
+    const bool rightReturns = reflections && roundTripRight < static_cast<double>(mask_ - 2);
 
     auto readDelayed = [this](const std::vector<float>& buf, int32_t t, double delay) -> double {
         const double pos = static_cast<double>(t) - delay;
@@ -107,7 +148,7 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
     const double lpLeft = sideCoeff(key.strikeRatio);
     const double lpRight = sideCoeff(1.0 - key.strikeRatio);
     double reflL = 0.0, reflR = 0.0, reflL1 = 0.0, reflR1 = 0.0;
-    int32_t contactStart = -1, lastContact = -1, separatedFor = 0;
+    int32_t contactStart = -1, lastContact = -1, separatedFor = 0, firstEnd = -1;
     double peak = 0.0;
     double sampleAccum = 0.0;
     int32_t subStep = 0, outIndex = 0;
@@ -144,6 +185,7 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
             separatedFor = 0;
             peak = std::max(peak, force);
         } else if (contactStart >= 0) {
+            if (firstEnd < 0) firstEnd = t;
             ++separatedFor;
             if (separatedFor > holdSteps && vHammer < vString) break;
         }
@@ -165,11 +207,16 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
     std::fill(rightWave_.begin(), rightWave_.end(), 0.0f);
 
     const double contactMs = contactStart >= 0 ? (lastContact - contactStart + 1) * dt * 1e3 : 0.0;
+    if (firstContactMs != nullptr) {
+        const int32_t end = firstEnd >= 0 ? firstEnd : lastContact + 1;
+        *firstContactMs = contactStart >= 0 ? (end - contactStart) * dt * 1e3 : 0.0;
+    }
     if (out != nullptr) {
         // Trim trailing zeros.
         while (outIndex > 0 && out->force[static_cast<size_t>(outIndex - 1)] == 0.0f) --outIndex;
         out->length = outIndex;
         out->contactMs = contactMs;
+        out->firstContactMs = contactStart >= 0 ? ((firstEnd >= 0 ? firstEnd : lastContact + 1) - contactStart) * dt * 1e3 : 0.0;
         out->peakForceN = peak;
     }
     return contactMs;

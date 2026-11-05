@@ -45,8 +45,17 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
     k.lengthM = speakingLength(m);
     k.tensionN = interpolateTable(kTensionMidi, kTensionN, m);
 
+    // Smaller instruments: the bass and middle strings get shorter (the treble barely changes).
+    // At equal pitch and tension a shorter string of the same wire is stiffer: B ~ 1/L^2.
+    const double sizeRatio = std::clamp(params.sizeM / kReferenceSizeM, 0.3, 1.2);
+    const double sizeWeight = std::clamp((96.0 - m) / (96.0 - 48.0), 0.0, 1.0);
+    const double lengthScale = lerp(1.0, std::pow(sizeRatio, 0.9), sizeWeight);
+    k.lengthM *= lengthScale;
+    k.lengthScale = lengthScale;
+    const double stiffening = std::min(6.0, 1.0 / (lengthScale * lengthScale));
+
     k.inharmonicity = std::pow(10.0, interpolateTable(kInharmonicityMidi, kInharmonicityLog10, m)) *
-                      std::max(0.0, params.inharmonicity);
+                      stiffening * std::max(0.0, params.inharmonicity);
     k.f0 = k.targetHz / std::sqrt(1.0 + k.inharmonicity);
 
     // T = mu (2 L f0)^2  ->  mu, and the characteristic impedance Z = sqrt(T mu) = T / (2 L f0).

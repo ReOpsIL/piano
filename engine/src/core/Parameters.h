@@ -54,16 +54,76 @@ enum class ParamId : int32_t {
     Volume,
     Polyphony,
 
+    // ---- Appended in 1.1 (instrument library) ----
+    Instrument,
+    // Acoustic additions
+    PianoSize,
+    Excitation,
+    OctaveChoir,
+    // Electric piano
+    EpType,
+    EpHardness,
+    EpBell,
+    EpDecay,
+    EpTonebar,
+    EpDamper,
+    EpPickupSymmetry,
+    EpPickupProximity,
+    EpDrive,
+    EpBass,
+    EpTreble,
+    EpTremoloDepth,
+    EpTremoloRate,
+    EpTremoloStereo,
+    // Tonewheel organ
+    Drawbar16,
+    Drawbar513,
+    Drawbar8,
+    Drawbar4,
+    Drawbar223,
+    Drawbar2,
+    Drawbar135,
+    Drawbar113,
+    Drawbar1,
+    PercOn,
+    PercHarmonic,
+    PercDecay,
+    PercVolume,
+    VibratoMode,
+    KeyClick,
+    Leakage,
+    OrganDrive,
+    OrganTone,
+    RotarySpeed,
+    RotaryMix,
+    RotaryBalance,
+    RotaryMicDistance,
+    // Acoustic: string non-linearity (1.2)
+    Phantom,
+
     Count
 };
 
 inline constexpr int32_t kParamCount = static_cast<int32_t>(ParamId::Count);
 
-/** What has to be recomputed when a parameter changes. */
+/** What has to be recomputed when a parameter changes (bit flags; Live = none). */
 enum class ParamScope : uint8_t {
-    Live,       ///< Read by the audio thread every block (or at note-on). Instant.
-    KeyModel,   ///< Requires rebuilding the per-key string/hammer model (worker thread).
-    Soundboard  ///< Requires regenerating the soundboard impulse response (worker thread).
+    Live = 0,        ///< Read by the audio thread every block (or at note-on). Instant.
+    KeyModel = 1,    ///< Requires rebuilding the per-key string/hammer model (worker thread).
+    Soundboard = 2,  ///< Requires regenerating the soundboard impulse response (worker thread).
+    KeyModelAndSoundboard = 3
+};
+
+/** Instrument bit masks (1 << hk_instrument). */
+inline constexpr uint32_t kMaskAcoustic = 1u << 0;
+inline constexpr uint32_t kMaskElectric = 1u << 1;
+inline constexpr uint32_t kMaskOrgan = 1u << 2;
+inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan;
+
+/** Display group (mirrors hk_group_info). */
+struct GroupSpec {
+    const char* name;
+    uint32_t instruments;
 };
 
 /** Static description of a parameter (mirrors hk_param_info + scope). */
@@ -78,7 +138,12 @@ struct ParamSpec {
     float defaultValue;
     uint32_t flags;   ///< hk_param_flags bits.
     ParamScope scope;
+    uint32_t instruments = kMaskAll;  ///< Instruments the parameter applies to.
+    const char* choices = nullptr;    ///< '|'-separated labels for choice parameters.
 };
+
+/** Display groups in recommended order. */
+const std::array<GroupSpec, 16>& groupTable() noexcept;
 
 /** Returns the spec of a parameter. */
 const ParamSpec& paramSpec(ParamId id) noexcept;
@@ -110,14 +175,22 @@ public:
     /** Restores every parameter to its default value. */
     void resetToDefaults() noexcept;
 
-    /** Monotonic counter incremented whenever a parameter of `scope` changes. */
+    /** Monotonic counter incremented whenever a parameter affecting `scope` changes. */
     uint32_t generation(ParamScope scope) const noexcept {
-        return generations_[static_cast<size_t>(scope)].load(std::memory_order_acquire);
+        return generations_[scopeSlot(scope)].load(std::memory_order_acquire);
     }
 
+    /** Monotonic counter incremented whenever *any* parameter changes. */
+    uint32_t anyGeneration() const noexcept { return anyGeneration_.load(std::memory_order_acquire); }
+
 private:
+    static size_t scopeSlot(ParamScope s) noexcept {
+        return s == ParamScope::KeyModel ? 1 : (s == ParamScope::Soundboard ? 2 : 0);
+    }
+
     std::array<std::atomic<float>, kParamCount> values_{};
-    std::array<std::atomic<uint32_t>, 3> generations_{};
+    std::array<std::atomic<uint32_t>, 3> generations_{};  ///< [live, key model, soundboard]
+    std::atomic<uint32_t> anyGeneration_{0};
 };
 
 }  // namespace hk

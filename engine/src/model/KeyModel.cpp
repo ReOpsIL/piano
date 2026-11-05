@@ -82,7 +82,7 @@ std::array<double, 3> hammerWeights(const KeyDesign& key) {
 double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, double& reactanceOut) {
     Random rng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0xB41D));
     const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(fn / calib::kAdmittanceRolloffHz, 2.0));
-    const double irregular = std::exp(calib::kAdmittanceSpread * std::clamp(rng.gaussian(), -2.5, 2.5));
+    const double irregular = std::exp(calib::kAdmittanceSpread * std::clamp(rng.gaussian(), -1.5, 1.5));
     reactanceOut = calib::kAdmittanceReactance * rng.bipolar();
     const double keyScale = interpolateTable(calib::kAdmittanceMidi, calib::kAdmittanceScale,
                                              static_cast<double>(key.midi));
@@ -98,10 +98,39 @@ void storeMode(ModeArrays& arr, int32_t i, cplx a, cplx c) {
 
 }  // namespace
 
+std::array<double, 88> fitHammerSet(const DesignParams& designParams, HammerSimulator& hammerSim) {
+    constexpr double kRefCompression = 4e-4;  // m
+    std::array<double, 88> logForce{}, exponent{};
+    for (int32_t i = 0; i < 88; ++i) {
+        const KeyDesign key = designKey(i, designParams);
+        exponent[static_cast<size_t>(i)] = key.hammer.exponent;
+        logForce[static_cast<size_t>(i)] = std::log10(hammerSim.fitStiffness(key)) +
+                                           key.hammer.exponent * std::log10(kRefCompression);
+    }
+    // Median of 7 (rejects isolated failed fits), then a 5-key moving average.
+    std::array<double, 88> median{}, smooth{};
+    for (int32_t i = 0; i < 88; ++i) {
+        std::array<double, 7> w{};
+        for (int32_t j = -3; j <= 3; ++j) w[static_cast<size_t>(j + 3)] = logForce[static_cast<size_t>(std::clamp(i + j, 0, 87))];
+        std::nth_element(w.begin(), w.begin() + 3, w.end());
+        median[static_cast<size_t>(i)] = w[3];
+    }
+    for (int32_t i = 0; i < 88; ++i) {
+        double sum = 0.0;
+        for (int32_t j = -2; j <= 2; ++j) sum += median[static_cast<size_t>(std::clamp(i + j, 0, 87))];
+        smooth[static_cast<size_t>(i)] = sum / 5.0;
+    }
+    std::array<double, 88> stiffness{};
+    for (size_t i = 0; i < 88; ++i) {
+        stiffness[i] = std::pow(10.0, smooth[i] - exponent[i] * std::log10(kRefCompression));
+    }
+    return stiffness;
+}
+
 void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designParams,
-                   const StringParams& sp, double fs, HammerSimulator& hammerSim) {
+                   const StringParams& sp, double fs, HammerSimulator& hammerSim, double feltStiffness) {
     KeyDesign key = designKey(index, designParams);
-    key.hammer.stiffness = hammerSim.fitStiffness(key);
+    key.hammer.stiffness = feltStiffness > 0.0 ? feltStiffness : hammerSim.fitStiffness(key);
     model.design = key;
 
     const double m = static_cast<double>(key.midi);
@@ -110,12 +139,16 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
     const double b1 = interpolateTable(calib::kLossMidi, calib::kLossB1, m) / sustain;
     const double b3 = interpolateTable(calib::kLossMidi, calib::kLossB3, m) * sp.hfDamping / sustain;
     const double fMax = std::min(0.45 * fs, kMaxModeFrequency);
-    const double outScale =
-        calib::kOutputScale * std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] / 20.0);
+    // The voicing trims were fitted on the concert grand; the bridge force of a shorter string
+    // grows ~1/L, so compensate to keep instruments of every size at a comparable loudness.
+    const double outScale = calib::kOutputScale * key.lengthScale *
+                            std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] / 20.0);
     const std::array<double, 3> cents = unisonCents(key, sp.unisonDetuneCents);
     const std::array<double, 3> hammer = hammerWeights(key);
-    const double voicingCorner =
-        key.targetHz * std::pow(10.0, interpolateTable(calib::kVoicingMidi, calib::kVoicingLog10Ratio, m));
+    // Treble voicing only: the table's "no effect" value (log ratio 2) must not become a real
+    // low-pass in the bass, where 100 x f1 is only a few kHz (it used to cut A0 at 2.7 kHz).
+    const double voicingLog = interpolateTable(calib::kVoicingMidi, calib::kVoicingLog10Ratio, m);
+    const double voicingCorner = voicingLog >= 1.999 ? 1e9 : key.targetHz * std::pow(10.0, voicingLog);
 
     std::vector<ModeSpec> modes;
     modes.reserve(static_cast<size_t>(kMaxModesPerKey));
@@ -200,6 +233,54 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         }
     }
     model.partialCount = partials;
+    model.outputGain = static_cast<float>(outScale);
+
+    // Longitudinal modes (c_L / 2L, 2 c_L / 2L): resonators for the tension-modulation drive.
+    {
+        const double cL = interpolateTable(calib::kLongitudinalMidi, calib::kLongitudinalSpeed, m);
+        const double fL = cL / (2.0 * key.lengthM);
+        for (size_t i = 0; i < 2; ++i) {
+            const double f = fL * static_cast<double>(i + 1);
+            const bool audible = f < 0.45 * fs;
+            const cplx lambda(-kLn1000 / calib::kLongitudinalT60, kTwoPi * f);
+            const cplx a = std::exp(lambda / fs);
+            model.longAr[i] = static_cast<float>(a.real());
+            model.longAi[i] = static_cast<float>(a.imag());
+            // Resonant gain ~1 at f: input weight 2 * sigma / fs.
+            model.longC[i] = audible ? static_cast<float>(2.0 * kLn1000 / calib::kLongitudinalT60 / fs) : 0.0f;
+        }
+        const double fade = std::clamp((calib::kPhantomFadeEndMidi - m) /
+                                           (calib::kPhantomFadeEndMidi - calib::kPhantomFadeStartMidi), 0.0, 1.0);
+        model.phantomWeight = static_cast<float>(fade);
+    }
+
+    // Optional 4' choir (harpsichord): one extra string an octave higher, plucked by its own
+    // jack. Half the speaking length at the same tension and wire, so it is ~4x stiffer and
+    // the relative pluck point doubles. It shares the bridge but is not unison-coupled.
+    if (sp.octaveChoir > 0.0) {
+        const double fOct = 2.0 * key.f0;
+        const double bOct = 4.0 * key.inharmonicity;
+        const double lOct = 0.5 * key.lengthM;
+        const double betaOct = std::min(0.45, 2.0 * key.strikeRatio);
+        for (int32_t n = 1; n <= kMaxPartials; ++n) {
+            const double nd = static_cast<double>(n);
+            const double fn = nd * fOct * std::sqrt(1.0 + bOct * nd * nd);
+            if (fn > fMax || static_cast<int32_t>(modes.size()) >= kMaxModesPerKey) break;
+            const double omega = kTwoPi * fn;
+            double reactance = 0.0;
+            const double sigmaBridge = 2.0 * fOct * key.impedance * bridgeAdmittance(key, n + 200, fn, reactance) *
+                                       sp.bridgeCoupling;
+            const double g = 2.0 * std::sin(nd * kPi * betaOct) / (key.densityKgM * lOct);
+            const double voicing = 1.0 / std::sqrt(1.0 + std::pow(fn / voicingCorner, 8.0));
+            const double outFactor = key.tensionN * nd * kPi / lOct * ((n & 1) ? -1.0 : 1.0) * outScale * voicing;
+            ModeSpec spec;
+            spec.lambda = cplx(-(b1 + b3 * fn * fn + sigmaBridge), omega);
+            spec.weightAll = sp.octaveChoir * outFactor * cplx(0.0, -g / omega);
+            spec.weightLast = spec.weightAll;
+            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            modes.push_back(spec);
+        }
+    }
 
     // Cull negligible modes.
     double strongest = 0.0;
@@ -244,8 +325,10 @@ std::unique_ptr<ModelSet> buildModelSet(const DesignParams& design, const String
                                         double sampleRate, HammerSimulator& hammerSim) {
     auto set = std::make_unique<ModelSet>();
     set->sampleRate = sampleRate;
+    const std::array<double, 88> felts = fitHammerSet(design, hammerSim);
     for (int32_t i = 0; i < 88; ++i) {
-        buildKeyModel(set->keys[static_cast<size_t>(i)], i, design, strings, sampleRate, hammerSim);
+        buildKeyModel(set->keys[static_cast<size_t>(i)], i, design, strings, sampleRate, hammerSim,
+                      felts[static_cast<size_t>(i)]);
     }
     return set;
 }

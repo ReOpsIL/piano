@@ -1,0 +1,311 @@
+/**
+ * @file PianoInstrument.cpp
+ * @brief Acoustic keyboard instrument: strike/pluck, dampers, pedals, buses, soundboard.
+ */
+#include "instruments/piano/PianoInstrument.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "dsp/MathUtil.h"
+
+namespace hk {
+namespace {
+
+constexpr double kDamperLiftSec = 0.006;       ///< Dampers lift off quickly (key/pedal down).
+constexpr double kSustainSmoothingSec = 0.012; ///< Mechanical inertia of the pedal.
+constexpr float kSympatheticScale = 0.25f;     ///< Drive gain at sympathetic = 1 (squared knob law).
+constexpr float kBoardGain = 1.0f;             ///< Soundboard IRs are energy-normalised.
+constexpr float kDirectGain = 1.0f;
+constexpr float kKeyLevelFloorDb = -110.0f;    ///< Energy (dB) shown as level 0 on the UI.
+constexpr float kKeyLevelRangeDb = 90.0f;
+constexpr int32_t kSilentBlocksForIdle = 1500; ///< ~2 s of no voices: the board/noise tails are gone.
+
+inline void panGains(float p, float& gl, float& gr) noexcept {
+    p = std::clamp(p, -1.0f, 1.0f);
+    gl = std::sqrt(0.5f * (1.0f - p));
+    gr = std::sqrt(0.5f * (1.0f + p));
+}
+
+}  // namespace
+
+PianoInstrument::PianoInstrument(const ParameterStore& params, ModelBuilder& builder,
+                                 std::unique_ptr<ModelSet> models, std::unique_ptr<SoundboardResponse> soundboard,
+                                 double sampleRate)
+    : params_(params), builder_(builder), fs_(sampleRate), hammer_(sampleRate) {
+    models_ = models.release();
+    soundboard_ = soundboard.release();
+
+    for (StringVoice& v : voices_) v.prepare(sampleRate);
+    sympathetic_.prepare();
+    sympathetic_.setModel(*models_);
+    noise_.prepare(sampleRate);
+
+    const size_t maxPartitions = (maxSoundboardLength(sampleRate) + kBlockSize - 1) / kBlockSize;
+    boardL_.prepare(kBlockSize, maxPartitions);
+    boardR_.prepare(kBlockSize, maxPartitions);
+    boardL_.setKernel(soundboard_->left.get());
+    boardR_.setKernel(soundboard_->right.get());
+
+    for (AlignedBuffer* b : {&voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_}) {
+        b->resize(kBlockSize);
+    }
+    for (int32_t k = 0; k < kNumKeys; ++k) {
+        const float rest = models_->keys[static_cast<size_t>(k)].design.hasDamper ? 1.0f : 0.0f;
+        damperTarget_[static_cast<size_t>(k)] = rest;
+        damperEngagement_[static_cast<size_t>(k)] = rest;
+    }
+}
+
+PianoInstrument::~PianoInstrument() {
+    delete models_;
+    delete soundboard_;
+}
+
+void PianoInstrument::install(std::unique_ptr<ModelSet> models, std::unique_ptr<SoundboardResponse> soundboard) {
+    delete models_;
+    models_ = models.release();
+    delete soundboard_;
+    soundboard_ = soundboard.release();
+    sympathetic_.setModel(*models_);
+    boardL_.setKernel(soundboard_->left.get());
+    boardR_.setKernel(soundboard_->right.get());
+}
+
+void PianoInstrument::swapInNewModels() noexcept {
+    if (ModelSet* fresh = builder_.models().acquire()) {
+        builder_.models().retire(models_);
+        models_ = fresh;
+        sympathetic_.setModel(*models_);
+    }
+    if (SoundboardResponse* board = builder_.soundboard().acquire()) {
+        builder_.soundboard().retire(soundboard_);
+        soundboard_ = board;
+        boardL_.setKernel(soundboard_->left.get());
+        boardR_.setKernel(soundboard_->right.get());
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------------------------
+
+void PianoInstrument::computeStrike(const KeyModel& model, float velocity, float unaCorda) noexcept {
+    HammerStrike strike;
+    strike.speed = velocityToHammerSpeed(velocity, params_.get(ParamId::VelocityCurve));
+    // Hardness knob: +-0.8 decades of felt stiffness. The una corda shift also brings
+    // less-compacted felt into play, so it softens the strike a little.
+    strike.stiffnessScale = std::pow(10.0, (params_.get(ParamId::HammerHardness) - 0.5) * 1.6) *
+                            (1.0 - 0.35 * soft_);
+    strike.exponentOffset = (params_.get(ParamId::HammerHardening) - 0.5) * 0.8;
+    strike.massScale = params_.get(ParamId::HammerMass);
+    strike.struckStrings = static_cast<double>(model.design.stringCount) - unaCorda;
+
+    if (params_.get(ParamId::Excitation) >= 0.5f) {
+        hammer_.simulatePluck(model.design, strike, pulse_);
+    } else {
+        hammer_.simulate(model.design, strike, pulse_);
+    }
+}
+
+void PianoInstrument::noteOn(int32_t key, float velocity) noexcept {
+    if (key < 0 || key >= kNumKeys) return;
+    const auto k = static_cast<size_t>(key);
+    keyHeld_[k] = true;
+    damperEngagement_[k] = 0.0f;  // the damper is lifted before the hammer reaches the string
+    damperTarget_[k] = 0.0f;
+    quietBlocks_ = 0;
+
+    const KeyModel& model = models_->keys[k];
+    const float unaCorda = model.design.stringCount > 1 ? soft_ : 0.0f;
+    computeStrike(model, velocity, unaCorda);
+    voices_[k].strike(model, pulse_, unaCorda, models_->generation);
+    noise_.triggerKnock(static_cast<float>(model.design.pan), velocity, params_.get(ParamId::HammerKnock));
+}
+
+void PianoInstrument::noteOff(int32_t key) noexcept {
+    if (key < 0 || key >= kNumKeys) return;
+    keyHeld_[static_cast<size_t>(key)] = false;
+}
+
+void PianoInstrument::setPedal(Pedal pedal, float value) noexcept {
+    const float mechanics = params_.get(ParamId::MechanicalNoise);
+    switch (pedal) {
+        case Pedal::Sustain:
+            sustainTarget_ = value;
+            // Hysteresis so a noisy continuous pedal does not chatter.
+            if (!sustainDown_ && value > 0.55f) {
+                sustainDown_ = true;
+                noise_.triggerPedal(true, mechanics);
+                quietBlocks_ = 0;
+            } else if (sustainDown_ && value < 0.45f) {
+                sustainDown_ = false;
+                noise_.triggerPedal(false, mechanics);
+            }
+            break;
+        case Pedal::Sostenuto:
+            if (value > 0.5f && sostenuto_ <= 0.5f) {
+                for (int32_t k = 0; k < kNumKeys; ++k) {
+                    sostenutoLatched_[static_cast<size_t>(k)] = keyHeld_[static_cast<size_t>(k)];
+                }
+            } else if (value <= 0.5f && sostenuto_ > 0.5f) {
+                sostenutoLatched_.fill(false);
+            }
+            sostenuto_ = value;
+            break;
+        case Pedal::Soft:
+            soft_ = value;
+            break;
+    }
+}
+
+void PianoInstrument::allNotesOff() noexcept {
+    keyHeld_.fill(false);
+    sostenutoLatched_.fill(false);
+    sustainTarget_ = sustain_ = 0.0f;
+    sustainDown_ = false;
+    sostenuto_ = soft_ = 0.0f;
+    for (StringVoice& v : voices_) {
+        if (v.active()) v.kill();
+    }
+    sympathetic_.reset();
+    noise_.reset();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------------------------
+
+void PianoInstrument::updateDampers() noexcept {
+    const float block = static_cast<float>(kBlockSize);
+    const float sustainCoeff = onePoleCoefficient(kSustainSmoothingSec, fs_ / kBlockSize);
+    sustain_ = sustainTarget_ + sustainCoeff * (sustain_ - sustainTarget_);
+
+    // Half-pedalling: dampers start to lift around 12% travel and are clear at ~65%.
+    const float pedalLift = smoothstep(0.12f, 0.65f, sustain_);
+    const float liftStep = block / static_cast<float>(kDamperLiftSec * fs_);
+    const float fallStep =
+        block / (std::max(1.0f, params_.get(ParamId::DamperTime)) * 1e-3f * static_cast<float>(fs_));
+    const float mechanics = params_.get(ParamId::MechanicalNoise);
+
+    for (int32_t i = 0; i < kNumKeys; ++i) {
+        const auto k = static_cast<size_t>(i);
+        const KeyDesign& design = models_->keys[k].design;
+        float target = 0.0f;
+        if (design.hasDamper) {
+            const float keyLift = (keyHeld_[k] || sostenutoLatched_[k]) ? 1.0f : 0.0f;
+            target = 1.0f - std::max(keyLift, pedalLift);
+        }
+        // Damper felt landing on vibrating strings: soft thud.
+        if (target >= 0.5f && damperTarget_[k] < 0.5f && voices_[k].active()) {
+            noise_.triggerDamper(static_cast<float>(design.pan), mechanics);
+        }
+        damperTarget_[k] = target;
+
+        float& e = damperEngagement_[k];
+        e = (target < e) ? std::max(target, e - liftStep) : std::min(target, e + fallStep);
+    }
+}
+
+void PianoInstrument::enforcePolyphony() noexcept {
+    const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
+    int32_t count = 0;
+    for (const StringVoice& v : voices_) count += (v.active() && !v.killing()) ? 1 : 0;
+
+    while (count > limit) {
+        // Steal the quietest voice, strongly preferring keys that are no longer held.
+        StringVoice* victim = nullptr;
+        float best = 0.0f;
+        for (int32_t k = 0; k < kNumKeys; ++k) {
+            StringVoice& v = voices_[static_cast<size_t>(k)];
+            if (!v.active() || v.killing()) continue;
+            const float score = v.energy() * (keyHeld_[static_cast<size_t>(k)] ? 1e6f : 1.0f);
+            if (victim == nullptr || score < best) {
+                victim = &v;
+                best = score;
+            }
+        }
+        if (victim == nullptr) break;
+        victim->kill();
+        --count;
+    }
+}
+
+void PianoInstrument::renderStrings() noexcept {
+    busL_.clear();
+    busR_.clear();
+    bridge_.clear();
+    const float width = params_.get(ParamId::StereoWidth);
+    const float damperStrength = params_.get(ParamId::DamperStrength);
+    const float phantom = params_.get(ParamId::Phantom);
+
+    activeVoices_ = 0;
+    for (int32_t i = 0; i < kNumKeys; ++i) {
+        const auto k = static_cast<size_t>(i);
+        StringVoice& v = voices_[k];
+        if (!v.active()) {
+            voiceActive_[k] = false;
+            continue;
+        }
+        voiceBuf_.clear();
+        v.render(voiceBuf_.data(), kBlockSize, damperEngagement_[k], damperStrength);
+        v.removeQuasiStatic(voiceBuf_.data(), kBlockSize);
+        v.addPhantom(voiceBuf_.data(), kBlockSize, phantom);
+        voiceActive_[k] = true;
+        ++activeVoices_;
+
+        float gl = 0.0f, gr = 0.0f;
+        panGains(v.pan() * width, gl, gr);
+        const float* x = voiceBuf_.data();
+        for (int32_t n = 0; n < kBlockSize; ++n) {
+            busL_[static_cast<size_t>(n)] += gl * x[n];
+            busR_[static_cast<size_t>(n)] += gr * x[n];
+            bridge_[static_cast<size_t>(n)] += x[n];
+        }
+    }
+}
+
+void PianoInstrument::render(float* left, float* right) noexcept {
+    swapInNewModels();
+    updateDampers();
+    enforcePolyphony();
+    renderStrings();
+
+    const auto B = static_cast<size_t>(kBlockSize);
+    const float width = params_.get(ParamId::StereoWidth);
+    noise_.process(busL_.data(), busR_.data(), bridge_.data(), kBlockSize);
+
+    // Sympathetic resonance: open strings driven by the bridge, fed back into the bridge bus.
+    const float sym = params_.get(ParamId::Sympathetic);
+    const float drive = kSympatheticScale * sym * sym;
+    if (drive > 0.0f) {
+        for (size_t n = 0; n < B; ++n) drive_[n] = bridge_[n] * drive;
+        sympathetic_.process(drive_.data(), kBlockSize, damperEngagement_, voiceActive_,
+                             params_.get(ParamId::DamperStrength), busL_.data(), busR_.data(), width);
+    }
+
+    // Soundboard radiation.
+    boardL_.process(busL_.data(), boardOutL_.data());
+    boardR_.process(busR_.data(), boardOutR_.data());
+    const float body = params_.get(ParamId::SoundboardBody);
+    const float boardGain = body * kBoardGain;
+    const float directGain = (1.0f - body) * kDirectGain;
+    for (size_t n = 0; n < B; ++n) {
+        left[n] = boardGain * boardOutL_[n] + directGain * busL_[n];
+        right[n] = boardGain * boardOutR_[n] + directGain * busR_[n];
+    }
+
+    quietBlocks_ = (activeVoices_ == 0 && !sustainDown_) ? quietBlocks_ + 1 : 0;
+}
+
+bool PianoInstrument::isSilent() const noexcept { return quietBlocks_ > kSilentBlocksForIdle; }
+
+float PianoInstrument::keyLevel(int32_t key) const noexcept {
+    if (key < 0 || key >= kNumKeys) return 0.0f;
+    const StringVoice& v = voices_[static_cast<size_t>(key)];
+    if (!v.active()) return 0.0f;
+    const float db = 10.0f * std::log10(v.energy() + 1e-30f);
+    return std::clamp((db - kKeyLevelFloorDb) / kKeyLevelRangeDb, 0.0f, 1.0f);
+}
+
+}  // namespace hk

@@ -13,7 +13,8 @@ import Observation
 ///
 /// Events are taken through an `NSEvent` local monitor instead of SwiftUI
 /// focus, because the piano should respond no matter which control has focus —
-/// except when a text field is being edited, in which case events pass through.
+/// except when a text field is being edited or the preset library is open
+/// (`isSuspended`), in which case events pass through.
 @MainActor
 @Observable
 final class ComputerKeyboard {
@@ -21,6 +22,13 @@ final class ComputerKeyboard {
     private(set) var baseNote = 60
     /// Velocity used for computer-keyboard notes, 0...1.
     private(set) var velocity: Float = 0.7
+
+    /// While true (the preset library is open and uses the keys for
+    /// navigation and search) every key passes through untouched. Suspending
+    /// releases anything still sounding from the keyboard.
+    var isSuspended = false {
+        didSet { if isSuspended, !oldValue { releaseAll() } }
+    }
 
     /// Display name of the current base octave, e.g. "C4".
     var octaveName: String { "C\(baseNote / 12 - 1)" }
@@ -93,7 +101,7 @@ final class ComputerKeyboard {
     private func handle(_ event: NSEvent) -> Bool {
         // Leave shortcuts (⌘Q, ⌃Tab, ...) to the system.
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-        guard modifiers.isEmpty, !Self.isEditingText() else { return false }
+        guard modifiers.isEmpty, !isSuspended, !Self.isEditingText() else { return false }
 
         let code = event.keyCode
         let isDown = event.type == .keyDown

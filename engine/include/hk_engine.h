@@ -45,6 +45,20 @@ extern "C" {
 /** Opaque engine instance. */
 typedef struct hk_engine hk_engine;
 
+/**
+ * Instrument engines. The active one is selected by the "instrument" parameter
+ * (normally through a preset). Masks below use bit (1 << hk_instrument).
+ */
+typedef enum hk_instrument {
+    HK_INSTRUMENT_ACOUSTIC = 0, /**< Physical-model acoustic piano / harpsichord / fortepiano. */
+    HK_INSTRUMENT_ELECTRIC = 1, /**< Electro-mechanical piano (tine or reed, with pickups and amp). */
+    HK_INSTRUMENT_ORGAN = 2,    /**< Tonewheel organ with drawbars, percussion, vibrato and rotary speaker. */
+    HK_INSTRUMENT_COUNT = 3
+} hk_instrument;
+
+/** Bit mask with every instrument set. */
+#define HK_INSTRUMENT_MASK_ALL 0x7u
+
 /** Piano pedals. */
 typedef enum hk_pedal {
     HK_PEDAL_SUSTAIN = 0,   /**< Right pedal: lifts all dampers (CC64). */
@@ -58,7 +72,11 @@ typedef enum hk_param_flags {
     HK_PARAM_FLAG_LOG = 1u << 0,     /**< UI should use a logarithmic taper. */
     HK_PARAM_FLAG_INTEGER = 1u << 1, /**< Value is quantised to integers. */
     HK_PARAM_FLAG_REBUILD = 1u << 2, /**< Changing it rebuilds the physical model (not instantaneous). */
-    HK_PARAM_FLAG_BIPOLAR = 1u << 3  /**< Centre-detented around zero (draw the arc from the middle). */
+    HK_PARAM_FLAG_BIPOLAR = 1u << 3, /**< Centre-detented around zero (draw the arc from the middle). */
+    HK_PARAM_FLAG_CHOICE = 1u << 4,  /**< Integer index into `choices` (show as segmented control / menu). */
+    HK_PARAM_FLAG_TOGGLE = 1u << 5,  /**< On/off switch (0 or 1). */
+    HK_PARAM_FLAG_DRAWBAR = 1u << 6, /**< Organ drawbar, integer 0..8 (show as a pull-out drawbar). */
+    HK_PARAM_FLAG_HIDDEN = 1u << 7   /**< Not shown as a control (e.g. "instrument", set by presets). */
 } hk_param_flags;
 
 /** Static description of one parameter. All strings have static lifetime. */
@@ -71,8 +89,20 @@ typedef struct hk_param_info {
     float min_value;
     float max_value;
     float default_value;
-    uint32_t flags;          /**< Combination of hk_param_flags. */
+    uint32_t flags;          /**< Combination of hk_param_flags. INTEGER, CHOICE and TOGGLE values are rounded by the engine. */
+    const char* choices;     /**< For HK_PARAM_FLAG_CHOICE: '|'-separated labels ("Slow|Fast|Stop"), else NULL. */
+    uint32_t instruments;    /**< Bit mask (1 << hk_instrument) of the instruments this parameter applies to. */
 } hk_param_info;
+
+/**
+ * Display group of parameters, in recommended display order. A group is relevant
+ * to the instruments in its mask; show only the groups (and parameters) whose
+ * mask contains the active instrument.
+ */
+typedef struct hk_group_info {
+    const char* name;      /**< Matches hk_param_info.group. */
+    uint32_t instruments;  /**< Bit mask (1 << hk_instrument). */
+} hk_group_info;
 
 /** Snapshot of the engine state for meters and indicators. */
 typedef struct hk_status {
@@ -86,12 +116,18 @@ typedef struct hk_status {
     uint32_t model_generation; /**< Increments every time a rebuilt model goes live. */
     bool rebuilding;         /**< True while a model rebuild is pending. */
     double sample_rate;
+    int32_t instrument;        /**< Active hk_instrument. */
+    uint32_t param_generation; /**< Increments whenever any parameter changes (re-read params when it moves). */
+    int32_t preset_index;      /**< Last factory preset applied (also via MIDI program change), or -1. */
 } hk_status;
 
 /** Factory preset description. Strings have static lifetime. */
 typedef struct hk_preset_info {
     const char* name;
     const char* description;
+    const char* category;   /**< Library category, e.g. "Grand Pianos", "Tonewheel Organs". */
+    const char* tags;       /**< Comma-separated search tags, e.g. "bright,pop,close". */
+    int32_t instrument;     /**< hk_instrument this preset selects. */
 } hk_preset_info;
 
 /* ------------------------------------------------------------------ */
@@ -138,8 +174,10 @@ void hk_engine_set_pedal(hk_engine* engine, hk_pedal pedal, float value);
 
 /**
  * Feeds raw MIDI 1.0 bytes (one or more complete channel messages; running
- * status is supported). Handles note on/off and CC 64/66/67/120/123; other
- * messages are ignored. All channels are accepted.
+ * status is supported). Handles note on/off, program change and CC 1/11/64/66/67/120/123; other
+ * messages are ignored. All channels are accepted. Program change N applies factory
+ * preset N; CC1 (mod wheel) toggles the organ's rotary speed above/below 64;
+ * CC11 (expression) acts as a swell pedal.
  */
 void hk_engine_send_midi(hk_engine* engine, const uint8_t* bytes, int32_t length);
 
@@ -165,7 +203,13 @@ void hk_engine_set_param(hk_engine* engine, int32_t index, float value);
 /** Reads the current value of a parameter. */
 float hk_engine_get_param(const hk_engine* engine, int32_t index);
 
-/** Resets every parameter to its default. */
+/** Number of display groups. */
+int32_t hk_group_count(void);
+
+/** Fills `out` with display group `index` (display order). Returns false if out of range. */
+bool hk_group_get_info(int32_t index, hk_group_info* out);
+
+/** Resets every parameter to its default (and sets hk_status.preset_index to -1). */
 void hk_engine_reset_params(hk_engine* engine);
 
 /* ------------------------------------------------------------------ */

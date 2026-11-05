@@ -8,15 +8,49 @@ import Foundation
 struct UserPreset: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var parameters: [String: Float]
+    /// Name of the preset this one was saved from (shown in the library).
+    /// Optional so files written before it existed still decode.
+    var basedOn: String?
 
     var id: String { name }
 }
 
 /// The last-used instrument state, restored at launch.
+///
+/// `presetKind` and `baseline` were added later and are optional, so older
+/// session files still load (they just cannot compute the "modified" state
+/// exactly until the next preset load).
 struct SessionState: Codable, Sendable {
     var presetName: String?
     var isModified: Bool
     var parameters: [String: Float]
+    /// Whether `presetName` is a factory or user preset.
+    var presetKind: PresetKind?
+    /// Parameter values as loaded from the preset, to tell whether the current
+    /// values differ from it.
+    var baseline: [String: Float]?
+}
+
+/// Library favourites and recently used presets.
+struct LibraryState: Codable, Sendable {
+    var favorites: [PresetReference] = []
+    /// Most recent first.
+    var recents: [PresetReference] = []
+
+    private enum CodingKeys: String, CodingKey { case favorites, recents }
+
+    init(favorites: [PresetReference] = [], recents: [PresetReference] = []) {
+        self.favorites = favorites
+        self.recents = recents
+    }
+
+    /// Lenient: unreadable entries (or a missing array) are skipped rather
+    /// than failing the whole file.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        favorites = ((try? container.decode([LenientPresetReference].self, forKey: .favorites)) ?? []).compactMap(\.value)
+        recents = ((try? container.decode([LenientPresetReference].self, forKey: .recents)) ?? []).compactMap(\.value)
+    }
 }
 
 /// Reads and writes JSON files in `~/Library/Application Support/Hammerklavier/`.
@@ -30,6 +64,8 @@ struct PresetStore: Sendable {
     init(directory: URL? = nil) {
         if let directory {
             self.directory = directory
+        } else if let override = DebugLaunchOptions.supportDirectory {
+            self.directory = override
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
@@ -39,6 +75,7 @@ struct PresetStore: Sendable {
 
     private var presetsURL: URL { directory.appendingPathComponent("UserPresets.json") }
     private var sessionURL: URL { directory.appendingPathComponent("Session.json") }
+    private var libraryURL: URL { directory.appendingPathComponent("Library.json") }
 
     func loadUserPresets() -> [UserPreset] {
         read([UserPreset].self, from: presetsURL) ?? []
@@ -54,6 +91,14 @@ struct PresetStore: Sendable {
 
     func saveSession(_ session: SessionState) {
         write(session, to: sessionURL)
+    }
+
+    func loadLibrary() -> LibraryState {
+        read(LibraryState.self, from: libraryURL) ?? LibraryState()
+    }
+
+    func saveLibrary(_ library: LibraryState) {
+        write(library, to: libraryURL)
     }
 
     private func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {

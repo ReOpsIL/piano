@@ -1,0 +1,124 @@
+/**
+ * @file ElectricPiano.cpp
+ * @brief Electric piano instrument: voices, dampers, pedal and amplifier.
+ */
+#include "instruments/electric/ElectricPiano.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace hk {
+namespace {
+constexpr float kOutputGain = 0.15f;          ///< Gain staging: matches the acoustic library level.
+constexpr float kDamperEngageStep = 0.25f;    ///< Per block (~5 ms to fully land).
+constexpr float kKeyLevelFloorDb = -90.0f;
+constexpr float kKeyLevelRangeDb = 90.0f;
+}  // namespace
+
+ElectricPiano::ElectricPiano(const ParameterStore& params, double sampleRate) : params_(params) {
+    for (EpVoice& v : voices_) v.prepare(sampleRate);
+    amp_.prepare(sampleRate);
+    mono_.resize(kBlockSize);
+    damper_.fill(1.0f);
+}
+
+void ElectricPiano::noteOn(int32_t key, float velocity) noexcept {
+    if (key < 0 || key >= kNumKeys) return;
+    EpStrike s;
+    s.type = static_cast<int32_t>(params_.get(ParamId::EpType) + 0.5f);
+    s.a4Hz = params_.get(ParamId::TuningA4);
+    s.velocity = velocity;
+    s.velocityCurve = params_.get(ParamId::VelocityCurve);
+    s.hardness = params_.get(ParamId::EpHardness);
+    s.bell = params_.get(ParamId::EpBell);
+    s.decay = params_.get(ParamId::EpDecay);
+    s.tonebar = params_.get(ParamId::EpTonebar);
+    voices_[static_cast<size_t>(key)].strike(key, s);
+    held_[static_cast<size_t>(key)] = true;
+    damper_[static_cast<size_t>(key)] = 0.0f;
+    silentBlocks_ = 0;
+}
+
+void ElectricPiano::noteOff(int32_t key) noexcept {
+    if (key >= 0 && key < kNumKeys) held_[static_cast<size_t>(key)] = false;
+}
+
+void ElectricPiano::setPedal(Pedal pedal, float value) noexcept {
+    if (pedal == Pedal::Sustain) sustain_ = value;
+}
+
+void ElectricPiano::allNotesOff() noexcept {
+    held_.fill(false);
+    sustain_ = 0.0f;
+    for (EpVoice& v : voices_) {
+        if (v.active()) v.kill();
+    }
+}
+
+void ElectricPiano::enforcePolyphony() noexcept {
+    const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
+    int32_t count = 0;
+    for (const EpVoice& v : voices_) count += (v.active() && !v.killing()) ? 1 : 0;
+    while (count > limit) {
+        EpVoice* victim = nullptr;
+        float best = 0.0f;
+        for (size_t k = 0; k < voices_.size(); ++k) {
+            EpVoice& v = voices_[k];
+            if (!v.active() || v.killing()) continue;
+            const float score = v.energy() * (held_[k] ? 1e6f : 1.0f);
+            if (victim == nullptr || score < best) {
+                victim = &v;
+                best = score;
+            }
+        }
+        if (victim == nullptr) break;
+        victim->kill();
+        --count;
+    }
+}
+
+void ElectricPiano::render(float* left, float* right) noexcept {
+    enforcePolyphony();
+
+    EpPickup pickup;
+    pickup.type = static_cast<int32_t>(params_.get(ParamId::EpType) + 0.5f);
+    pickup.symmetry = params_.get(ParamId::EpPickupSymmetry);
+    pickup.proximity = params_.get(ParamId::EpPickupProximity);
+    const float damperStrength = params_.get(ParamId::EpDamper);
+    const bool pedalDown = sustain_ > 0.5f;
+
+    mono_.clear();
+    activeVoices_ = 0;
+    for (size_t k = 0; k < voices_.size(); ++k) {
+        const float target = (held_[k] || pedalDown) ? 0.0f : 1.0f;
+        damper_[k] = target < damper_[k] ? target : std::min(target, damper_[k] + kDamperEngageStep);
+        EpVoice& v = voices_[k];
+        if (!v.active()) continue;
+        v.render(mono_.data(), kBlockSize, pickup, damper_[k], damperStrength);
+        ++activeVoices_;
+    }
+    for (int32_t n = 0; n < kBlockSize; ++n) mono_[static_cast<size_t>(n)] *= kOutputGain;
+
+    EpAmpSettings a;
+    a.drive = params_.get(ParamId::EpDrive);
+    a.bassDb = params_.get(ParamId::EpBass);
+    a.trebleDb = params_.get(ParamId::EpTreble);
+    a.tremoloDepth = params_.get(ParamId::EpTremoloDepth);
+    a.tremoloRateHz = params_.get(ParamId::EpTremoloRate);
+    a.stereoTremolo = params_.get(ParamId::EpTremoloStereo) >= 0.5f;
+    a.width = params_.get(ParamId::StereoWidth);
+    amp_.setSettings(a);
+    amp_.process(mono_.data(), left, right, kBlockSize);
+
+    silentBlocks_ = activeVoices_ == 0 ? silentBlocks_ + 1 : 0;
+}
+
+float ElectricPiano::keyLevel(int32_t key) const noexcept {
+    if (key < 0 || key >= kNumKeys) return 0.0f;
+    const EpVoice& v = voices_[static_cast<size_t>(key)];
+    if (!v.active()) return 0.0f;
+    const float db = 10.0f * std::log10(v.energy() + 1e-30f);
+    return std::clamp((db - kKeyLevelFloorDb) / kKeyLevelRangeDb, 0.0f, 1.0f);
+}
+
+}  // namespace hk

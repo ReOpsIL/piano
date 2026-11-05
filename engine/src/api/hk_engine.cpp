@@ -35,7 +35,7 @@ hk_engine* hk_engine_create(double sample_rate, int32_t max_block_frames) {
 
 void hk_engine_destroy(hk_engine* engine) { delete engine; }
 
-const char* hk_version(void) { return "1.0.0"; }
+const char* hk_version(void) { return "1.1.0"; }
 
 void hk_engine_render(hk_engine* engine, float* left, float* right, int32_t frames) {
     if (engine == nullptr || left == nullptr || right == nullptr || frames <= 0) return;
@@ -78,6 +78,18 @@ bool hk_param_get_info(int32_t index, hk_param_info* out) {
     out->max_value = s.maxValue;
     out->default_value = s.defaultValue;
     out->flags = s.flags;
+    out->choices = s.choices;
+    out->instruments = s.instruments;
+    return true;
+}
+
+int32_t hk_group_count(void) { return static_cast<int32_t>(hk::groupTable().size()); }
+
+bool hk_group_get_info(int32_t index, hk_group_info* out) {
+    const auto& groups = hk::groupTable();
+    if (out == nullptr || index < 0 || index >= static_cast<int32_t>(groups.size())) return false;
+    out->name = groups[static_cast<size_t>(index)].name;
+    out->instruments = groups[static_cast<size_t>(index)].instruments;
     return true;
 }
 
@@ -93,7 +105,7 @@ float hk_engine_get_param(const hk_engine* engine, int32_t index) {
 }
 
 void hk_engine_reset_params(hk_engine* engine) {
-    if (engine) engine->engine.params().resetToDefaults();
+    if (engine) engine->engine.resetParams();
 }
 
 int32_t hk_preset_count(void) { return static_cast<int32_t>(hk::factoryPresets().size()); }
@@ -101,13 +113,17 @@ int32_t hk_preset_count(void) { return static_cast<int32_t>(hk::factoryPresets()
 bool hk_preset_get_info(int32_t index, hk_preset_info* out) {
     const auto presets = hk::factoryPresets();
     if (out == nullptr || index < 0 || index >= static_cast<int32_t>(presets.size())) return false;
-    out->name = presets[static_cast<size_t>(index)].name;
-    out->description = presets[static_cast<size_t>(index)].description;
+    const hk::Preset& p = presets[static_cast<size_t>(index)];
+    out->name = p.name;
+    out->description = p.description;
+    out->category = p.category;
+    out->tags = p.tags;
+    out->instrument = p.instrument;
     return true;
 }
 
 bool hk_engine_apply_preset(hk_engine* engine, int32_t index) {
-    return engine != nullptr && hk::applyPreset(engine->engine.params(), index);
+    return engine != nullptr && engine->engine.applyPreset(index);
 }
 
 void hk_engine_get_status(const hk_engine* engine, hk_status* out) {
@@ -123,6 +139,9 @@ void hk_engine_get_status(const hk_engine* engine, hk_status* out) {
     out->model_generation = s.modelGeneration;
     out->rebuilding = s.rebuilding;
     out->sample_rate = s.sampleRate;
+    out->instrument = s.instrument;
+    out->param_generation = s.paramGeneration;
+    out->preset_index = s.presetIndex;
 }
 
 int32_t hk_engine_get_key_states(const hk_engine* engine, float* levels, uint8_t* held, int32_t count) {

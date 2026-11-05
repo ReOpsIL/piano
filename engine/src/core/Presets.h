@@ -20,7 +20,10 @@ struct PresetValue {
 /** A factory preset. Parameters not listed keep their default value. */
 struct Preset {
     const char* name;
+    const char* category;     ///< Library category (presets of a category are contiguous).
     const char* description;
+    const char* tags;         ///< Comma-separated search tags.
+    int32_t instrument;       ///< hk_instrument selected by the preset.
     std::span<const PresetValue> values;
 };
 

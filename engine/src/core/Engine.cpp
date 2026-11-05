@@ -1,90 +1,52 @@
 /**
  * @file Engine.cpp
- * @brief Engine orchestration: events, dampers, voices, buses and monitoring.
+ * @brief Engine orchestration: events, instrument selection, room, output and monitoring.
  */
 #include "core/Engine.h"
+#include "hk_engine.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 
+#include "core/Presets.h"
 #include "dsp/Denormals.h"
 #include "dsp/MathUtil.h"
+#include "instruments/electric/ElectricPiano.h"
+#include "instruments/organ/TonewheelOrgan.h"
+#include "instruments/piano/PianoInstrument.h"
 
 namespace hk {
 namespace {
-
-constexpr double kDamperLiftSec = 0.006;      ///< Dampers lift off quickly (key/pedal down).
-constexpr double kSustainSmoothingSec = 0.012; ///< Mechanical inertia of the pedal.
-constexpr float kSympatheticScale = 0.25f;     ///< Drive gain at sympathetic = 1 (squared knob law).
-constexpr float kBoardGain = 1.0f;             ///< Soundboard IRs are energy-normalised.
-constexpr float kDirectGain = 1.0f;
 constexpr float kReverbSend = 0.8f;
 constexpr float kPeakReleaseSec = 0.35f;
 constexpr int32_t kMaxEventsPerBlock = 256;
-constexpr float kKeyLevelFloorDb = -110.0f;    ///< Energy (dB) shown as level 0 on the UI.
-constexpr float kKeyLevelRangeDb = 90.0f;
-
-/** Constant-power pan gains for p in [-1, 1]. */
-inline void panGains(float p, float& gl, float& gr) noexcept {
-    p = std::clamp(p, -1.0f, 1.0f);
-    gl = std::sqrt(0.5f * (1.0f - p));
-    gr = std::sqrt(0.5f * (1.0f + p));
-}
-
 }  // namespace
 
-Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/) : fs_(sampleRate), hammer_(sampleRate) {
+Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/) : fs_(sampleRate) {
     builder_ = std::make_unique<ModelBuilder>(params_, sampleRate, static_cast<size_t>(kBlockSize));
-    models_ = builder_->buildModelsNow().release();
-    soundboard_ = builder_->buildSoundboardNow().release();
+    auto piano = std::make_unique<PianoInstrument>(params_, *builder_, builder_->buildModelsNow(),
+                                                   builder_->buildSoundboardNow(), sampleRate);
+    piano_ = piano.get();
+    instruments_[HK_INSTRUMENT_ACOUSTIC] = std::move(piano);
+    instruments_[HK_INSTRUMENT_ELECTRIC] = std::make_unique<ElectricPiano>(params_, sampleRate);
+    instruments_[HK_INSTRUMENT_ORGAN] = std::make_unique<TonewheelOrgan>(params_, sampleRate);
 
-    for (StringVoice& v : voices_) v.prepare(sampleRate);
-    sympathetic_.prepare();
-    sympathetic_.setModel(*models_);
-    noise_.prepare(sampleRate);
-
-    const size_t maxPartitions = (maxSoundboardLength(sampleRate) + kBlockSize - 1) / kBlockSize;
-    boardL_.prepare(kBlockSize, maxPartitions);
-    boardR_.prepare(kBlockSize, maxPartitions);
-    boardL_.setKernel(soundboard_->left.get());
-    boardR_.setKernel(soundboard_->right.get());
     reverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
-
-    for (AlignedBuffer* b : {&voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_, &wetL_,
-                             &wetR_, &blockL_, &blockR_}) {
-        b->resize(kBlockSize);
-    }
-
-    for (int32_t k = 0; k < kNumKeys; ++k) {
-        const float rest = models_->keys[static_cast<size_t>(k)].design.hasDamper ? 1.0f : 0.0f;
-        damperTarget_[static_cast<size_t>(k)] = rest;
-        damperEngagement_[static_cast<size_t>(k)] = rest;
-    }
-    statGeneration_.store(models_->generation);
+    for (AlignedBuffer* b : {&tailL_, &tailR_, &wetL_, &wetR_, &blockL_, &blockR_}) b->resize(kBlockSize);
+    statGeneration_.store(piano_->models().generation);
     builder_->start();
 }
 
 Engine::~Engine() {
-    builder_.reset();  // stops the worker (and frees anything it still holds) first
-    delete models_;
-    delete soundboard_;
+    builder_.reset();  // stop the worker before the instruments (and their models) go away
 }
 
-void Engine::rebuildNow() {
-    auto models = builder_->buildModelsNow();
-    auto board = builder_->buildSoundboardNow();
-    delete models_;
-    models_ = models.release();
-    delete soundboard_;
-    soundboard_ = board.release();
-    sympathetic_.setModel(*models_);
-    boardL_.setKernel(soundboard_->left.get());
-    boardR_.setKernel(soundboard_->right.get());
-    statGeneration_.store(models_->generation, std::memory_order_relaxed);
-}
+void Engine::rebuildNow() { piano_->install(builder_->buildModelsNow(), builder_->buildSoundboardNow()); }
+
+const ModelSet& Engine::currentModels() const noexcept { return piano_->models(); }
 
 // ---------------------------------------------------------------------------------------------
 // Control-thread API
@@ -115,8 +77,18 @@ void Engine::allNotesOff() noexcept { pushEvent({PerformanceEvent::Type::AllNote
 
 void Engine::sendMidi(const uint8_t* bytes, int32_t length) noexcept { parseMidi(bytes, length, *this); }
 
+bool Engine::applyPreset(int32_t index) noexcept {
+    if (!hk::applyPreset(params_, index)) return false;
+    presetIndex_.store(index, std::memory_order_relaxed);
+    return true;
+}
+
 void Engine::onController(int32_t controller, float value) {
     switch (controller) {
+        case 1:  // mod wheel: organ rotary slow/fast
+            params_.set(ParamId::RotarySpeed, value >= 0.5f ? 1.0f : 0.0f);
+            break;
+        case 11: expression_.store(value, std::memory_order_relaxed); break;
         case 64: setPedal(Pedal::Sustain, value); break;
         case 66: setPedal(Pedal::Sostenuto, value); break;
         case 67: setPedal(Pedal::Soft, value); break;
@@ -151,225 +123,76 @@ void Engine::render(float* left, float* right, int32_t frames) noexcept {
     publishMonitoring(elapsed.count(), frames);
 }
 
-void Engine::renderBlock() noexcept {
-    swapInNewModels();
-    processEvents();
-    updateDampers();
-    enforcePolyphony();
-    renderStrings();
-    mixAndFinish();
-}
-
-void Engine::swapInNewModels() noexcept {
-    if (ModelSet* fresh = builder_->models().acquire()) {
-        builder_->models().retire(models_);
-        models_ = fresh;
-        sympathetic_.setModel(*models_);
-        statGeneration_.store(models_->generation, std::memory_order_relaxed);
-    }
-    if (SoundboardResponse* board = builder_->soundboard().acquire()) {
-        builder_->soundboard().retire(soundboard_);
-        soundboard_ = board;
-        boardL_.setKernel(soundboard_->left.get());
-        boardR_.setKernel(soundboard_->right.get());
-    }
+void Engine::selectInstrument() noexcept {
+    const int32_t wanted = std::clamp(static_cast<int32_t>(params_.get(ParamId::Instrument) + 0.5f), 0,
+                                      kNumInstruments - 1);
+    if (wanted == active_) return;
+    // The outgoing instrument fades its notes out; held keys are handed to the new one silently
+    // (they sound again only when re-struck, like switching sounds on a stage keyboard).
+    instruments_[static_cast<size_t>(active_)]->allNotesOff();
+    releasing_ = active_;
+    active_ = wanted;
+    Instrument& next = *instruments_[static_cast<size_t>(active_)];
+    next.setPedal(Pedal::Sustain, pedals_[0]);
+    next.setPedal(Pedal::Sostenuto, pedals_[1]);
+    next.setPedal(Pedal::Soft, pedals_[2]);
+    next.setExpression(expressionApplied_);
 }
 
 void Engine::processEvents() noexcept {
+    Instrument& inst = *instruments_[static_cast<size_t>(active_)];
     PerformanceEvent e;
     for (int32_t i = 0; i < kMaxEventsPerBlock && events_.pop(e); ++i) {
         switch (e.type) {
-            case PerformanceEvent::Type::NoteOn: handleNoteOn(e.index, e.value); break;
-            case PerformanceEvent::Type::NoteOff: handleNoteOff(e.index); break;
-            case PerformanceEvent::Type::Pedal: handlePedal(static_cast<Pedal>(e.index), e.value); break;
-            case PerformanceEvent::Type::AllNotesOff: handleAllNotesOff(); break;
+            case PerformanceEvent::Type::NoteOn:
+                keyHeld_[e.index] = true;
+                inst.noteOn(e.index, e.value);
+                break;
+            case PerformanceEvent::Type::NoteOff:
+                keyHeld_[e.index] = false;
+                inst.noteOff(e.index);
+                break;
+            case PerformanceEvent::Type::Pedal:
+                if (e.index < pedals_.size()) pedals_[e.index] = e.value;
+                inst.setPedal(static_cast<Pedal>(e.index), e.value);
+                break;
+            case PerformanceEvent::Type::AllNotesOff:
+                keyHeld_.fill(false);
+                pedals_.fill(0.0f);
+                for (auto& instrument : instruments_) instrument->allNotesOff();
+                break;
         }
     }
-}
-
-void Engine::handleNoteOn(int32_t key, float velocity) noexcept {
-    if (key < 0 || key >= kNumKeys) return;
-    const auto k = static_cast<size_t>(key);
-    keyHeld_[k] = true;
-    damperEngagement_[k] = 0.0f;  // the damper is lifted before the hammer reaches the string
-    damperTarget_[k] = 0.0f;
-
-    const KeyModel& model = models_->keys[k];
-    const int32_t strings = model.design.stringCount;
-    const float unaCorda = strings > 1 ? soft_ : 0.0f;
-
-    HammerStrike strike;
-    strike.speed = velocityToHammerSpeed(velocity, params_.get(ParamId::VelocityCurve));
-    // Hardness knob: +-0.8 decades of felt stiffness. The una corda shift also brings
-    // less-compacted felt into play, so it softens the strike a little.
-    strike.stiffnessScale = std::pow(10.0, (params_.get(ParamId::HammerHardness) - 0.5) * 1.6) *
-                            (1.0 - 0.35 * soft_);
-    strike.exponentOffset = (params_.get(ParamId::HammerHardening) - 0.5) * 0.8;
-    strike.massScale = params_.get(ParamId::HammerMass);
-    strike.struckStrings = static_cast<double>(strings) - unaCorda;
-
-    hammer_.simulate(model.design, strike, pulse_);
-    voices_[k].strike(model, pulse_, unaCorda, models_->generation);
-    noise_.triggerKnock(static_cast<float>(model.design.pan), velocity, params_.get(ParamId::HammerKnock));
-}
-
-void Engine::handleNoteOff(int32_t key) noexcept {
-    if (key < 0 || key >= kNumKeys) return;
-    keyHeld_[static_cast<size_t>(key)] = false;
-}
-
-void Engine::handlePedal(Pedal pedal, float value) noexcept {
-    const float mechanics = params_.get(ParamId::MechanicalNoise);
-    switch (pedal) {
-        case Pedal::Sustain:
-            sustainTarget_ = value;
-            // Hysteresis so a noisy continuous pedal does not chatter.
-            if (!sustainDown_ && value > 0.55f) {
-                sustainDown_ = true;
-                noise_.triggerPedal(true, mechanics);
-            } else if (sustainDown_ && value < 0.45f) {
-                sustainDown_ = false;
-                noise_.triggerPedal(false, mechanics);
-            }
-            break;
-        case Pedal::Sostenuto:
-            if (value > 0.5f && sostenuto_ <= 0.5f) {
-                // Latch the dampers of the keys that are down right now.
-                for (int32_t k = 0; k < kNumKeys; ++k) sostenutoLatched_[static_cast<size_t>(k)] = keyHeld_[static_cast<size_t>(k)];
-            } else if (value <= 0.5f && sostenuto_ > 0.5f) {
-                sostenutoLatched_.fill(false);
-            }
-            sostenuto_ = value;
-            break;
-        case Pedal::Soft:
-            soft_ = value;
-            break;
+    const float expression = expression_.load(std::memory_order_relaxed);
+    if (expression != expressionApplied_) {
+        expressionApplied_ = expression;
+        inst.setExpression(expression);
     }
 }
 
-void Engine::handleAllNotesOff() noexcept {
-    keyHeld_.fill(false);
-    sostenutoLatched_.fill(false);
-    sustainTarget_ = sustain_ = 0.0f;
-    sustainDown_ = false;
-    sostenuto_ = soft_ = 0.0f;
-    for (StringVoice& v : voices_) {
-        if (v.active()) v.kill();
-    }
-    sympathetic_.reset();
-    noise_.reset();
-}
+void Engine::renderBlock() noexcept {
+    selectInstrument();
+    processEvents();
 
-void Engine::updateDampers() noexcept {
-    const float block = static_cast<float>(kBlockSize);
-    const float sustainCoeff = onePoleCoefficient(kSustainSmoothingSec, fs_ / kBlockSize);
-    sustain_ = sustainTarget_ + sustainCoeff * (sustain_ - sustainTarget_);
-
-    // Half-pedalling: dampers start to lift around 12% travel and are clear at ~65%.
-    const float pedalLift = smoothstep(0.12f, 0.65f, sustain_);
-    const float liftStep = block / static_cast<float>(kDamperLiftSec * fs_);
-    const float fallStep = block / (std::max(1.0f, params_.get(ParamId::DamperTime)) * 1e-3f * static_cast<float>(fs_));
-    const float mechanics = params_.get(ParamId::MechanicalNoise);
-
-    for (int32_t i = 0; i < kNumKeys; ++i) {
-        const auto k = static_cast<size_t>(i);
-        const KeyDesign& design = models_->keys[k].design;
-        float target = 0.0f;
-        if (design.hasDamper) {
-            const float keyLift = (keyHeld_[k] || sostenutoLatched_[k]) ? 1.0f : 0.0f;
-            target = 1.0f - std::max(keyLift, pedalLift);
-        }
-        // Damper felt landing on vibrating strings: soft thud.
-        if (target >= 0.5f && damperTarget_[k] < 0.5f && voices_[k].active()) {
-            noise_.triggerDamper(static_cast<float>(design.pan), mechanics);
-        }
-        damperTarget_[k] = target;
-
-        float& e = damperEngagement_[k];
-        e = (target < e) ? std::max(target, e - liftStep) : std::min(target, e + fallStep);
-    }
-}
-
-void Engine::enforcePolyphony() noexcept {
-    const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
-    int32_t count = 0;
-    for (const StringVoice& v : voices_) count += (v.active() && !v.killing()) ? 1 : 0;
-
-    while (count > limit) {
-        // Steal the quietest voice, strongly preferring keys that are no longer held.
-        StringVoice* victim = nullptr;
-        float best = 0.0f;
-        for (int32_t k = 0; k < kNumKeys; ++k) {
-            StringVoice& v = voices_[static_cast<size_t>(k)];
-            if (!v.active() || v.killing()) continue;
-            const float score = v.energy() * (keyHeld_[static_cast<size_t>(k)] ? 1e6f : 1.0f);
-            if (victim == nullptr || score < best) {
-                victim = &v;
-                best = score;
-            }
-        }
-        if (victim == nullptr) break;
-        victim->kill();
-        --count;
-    }
-}
-
-void Engine::renderStrings() noexcept {
-    busL_.clear();
-    busR_.clear();
-    bridge_.clear();
-    const float width = params_.get(ParamId::StereoWidth);
-    const float damperStrength = params_.get(ParamId::DamperStrength);
-
-    for (int32_t i = 0; i < kNumKeys; ++i) {
-        const auto k = static_cast<size_t>(i);
-        StringVoice& v = voices_[k];
-        if (!v.active()) {
-            voiceActive_[k] = false;
-            continue;
-        }
-        voiceBuf_.clear();
-        v.render(voiceBuf_.data(), kBlockSize, damperEngagement_[k], damperStrength);
-        voiceActive_[k] = true;
-
-        float gl = 0.0f, gr = 0.0f;
-        panGains(v.pan() * width, gl, gr);
-        const float* x = voiceBuf_.data();
-        for (int32_t n = 0; n < kBlockSize; ++n) {
-            busL_[static_cast<size_t>(n)] += gl * x[n];
-            busR_[static_cast<size_t>(n)] += gr * x[n];
-            bridge_[static_cast<size_t>(n)] += x[n];
-        }
-    }
-}
-
-void Engine::mixAndFinish() noexcept {
-    const auto B = static_cast<size_t>(kBlockSize);
-    const float width = params_.get(ParamId::StereoWidth);
-
-    noise_.process(busL_.data(), busR_.data(), bridge_.data(), kBlockSize);
-
-    // Sympathetic resonance: open strings driven by the bridge, fed back into the bridge bus.
-    const float sym = params_.get(ParamId::Sympathetic);
-    const float drive = kSympatheticScale * sym * sym;
-    if (drive > 0.0f) {
-        for (size_t n = 0; n < B; ++n) drive_[n] = bridge_[n] * drive;
-        sympathetic_.process(drive_.data(), kBlockSize, damperEngagement_, voiceActive_,
-                             params_.get(ParamId::DamperStrength), busL_.data(), busR_.data(), width);
-    }
-
-    // Soundboard radiation.
-    boardL_.process(busL_.data(), boardOutL_.data());
-    boardR_.process(busR_.data(), boardOutR_.data());
-    const float body = params_.get(ParamId::SoundboardBody);
-    const float boardGain = body * kBoardGain;
-    const float directGain = (1.0f - body) * kDirectGain;
     float* L = blockL_.data();
     float* R = blockR_.data();
-    for (size_t n = 0; n < B; ++n) {
-        L[n] = boardGain * boardOutL_[n] + directGain * busL_[n];
-        R[n] = boardGain * boardOutR_[n] + directGain * busR_[n];
+    instruments_[static_cast<size_t>(active_)]->render(L, R);
+    if (releasing_ >= 0) {
+        Instrument& old = *instruments_[static_cast<size_t>(releasing_)];
+        old.render(tailL_.data(), tailR_.data());
+        for (int32_t n = 0; n < kBlockSize; ++n) {
+            L[n] += tailL_[static_cast<size_t>(n)];
+            R[n] += tailR_[static_cast<size_t>(n)];
+        }
+        if (old.isSilent()) releasing_ = -1;
     }
+    finishBlock();
+}
+
+void Engine::finishBlock() noexcept {
+    const auto B = static_cast<size_t>(kBlockSize);
+    float* L = blockL_.data();
+    float* R = blockR_.data();
 
     // Room.
     const float mix = params_.get(ParamId::ReverbMix);
@@ -389,7 +212,7 @@ void Engine::mixAndFinish() noexcept {
 
     OutputSettings os;
     os.toneDb = params_.get(ParamId::Tone);
-    os.width = std::min(width, 1.5f);
+    os.width = std::min(params_.get(ParamId::StereoWidth), 1.5f);
     os.volumeDb = params_.get(ParamId::Volume);
     output_.setSettings(os);
     output_.process(L, R, kBlockSize);
@@ -415,24 +238,19 @@ void Engine::publishMonitoring(float renderSeconds, int32_t frames) noexcept {
     statCpu_.store(cpuSmoothed_, std::memory_order_relaxed);
     statPeakL_.store(peakL_, std::memory_order_relaxed);
     statPeakR_.store(peakR_, std::memory_order_relaxed);
-    statSustain_.store(sustain_, std::memory_order_relaxed);
-    statSostenuto_.store(sostenuto_, std::memory_order_relaxed);
-    statSoft_.store(soft_, std::memory_order_relaxed);
+    statSustain_.store(pedals_[0], std::memory_order_relaxed);
+    statSostenuto_.store(pedals_[1], std::memory_order_relaxed);
+    statSoft_.store(pedals_[2], std::memory_order_relaxed);
+    statInstrument_.store(active_, std::memory_order_relaxed);
+    statGeneration_.store(piano_->models().generation, std::memory_order_relaxed);
 
-    int32_t active = 0;
+    const Instrument& inst = *instruments_[static_cast<size_t>(active_)];
+    statActiveVoices_.store(inst.activeVoices(), std::memory_order_relaxed);
     for (int32_t i = 0; i < kNumKeys; ++i) {
         const auto k = static_cast<size_t>(i);
-        const StringVoice& v = voices_[k];
-        float level = 0.0f;
-        if (v.active()) {
-            ++active;
-            const float db = 10.0f * std::log10(v.energy() + 1e-30f);
-            level = std::clamp((db - kKeyLevelFloorDb) / kKeyLevelRangeDb, 0.0f, 1.0f);
-        }
-        statKeyLevel_[k].store(level, std::memory_order_relaxed);
+        statKeyLevel_[k].store(inst.keyLevel(i), std::memory_order_relaxed);
         statKeyHeld_[k].store(keyHeld_[k] ? 1 : 0, std::memory_order_relaxed);
     }
-    statActiveVoices_.store(active, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -451,6 +269,10 @@ EngineStatus Engine::status() const noexcept {
     s.modelGeneration = statGeneration_.load(std::memory_order_relaxed);
     s.rebuilding = builder_->rebuilding();
     s.sampleRate = fs_;
+    // Report the requested instrument immediately (the audio thread switches at the next block).
+    s.instrument = std::clamp(static_cast<int32_t>(params_.get(ParamId::Instrument) + 0.5f), 0, kNumInstruments - 1);
+    s.paramGeneration = params_.anyGeneration();
+    s.presetIndex = presetIndex_.load(std::memory_order_relaxed);
     return s;
 }
 

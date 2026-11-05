@@ -24,6 +24,9 @@ class NoteFeatures:
     decay_early: dict[int, float]     # dB/s per partial, early window
     decay_late: dict[int, float]      # dB/s per partial, late window
     rms_db: float                     # level of the first 500 ms
+    ringing_db: float = 0.0           # energy *between* the partials, 0.3-1.0 s (metallic/spring ringing)
+    attack_noise_db: float = 0.0      # non-partial energy in the first 40 ms (hammer/key-bed thunk)
+    tail_centroid_hz: float = 0.0     # brightness of the sustain, 0.6-1.2 s
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -79,8 +82,34 @@ def analyze_note(path: str, midi: int, max_seconds: float = 12.0) -> NoteFeature
     centroid = float(np.sum(freqs * spec) / np.sum(spec))
     rms = 10 * np.log10(np.mean(x[: int(0.5 * fs)] ** 2) + 1e-20)
 
+    def residual_db(t0: float, t1: float) -> float:
+        """Energy outside narrow bands around the partials, relative to the total (dB)."""
+        seg = x[int(t0 * fs): int(t1 * fs)]
+        if len(seg) < 256:
+            return float("nan")
+        spec = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+        freqs = np.fft.rfftfreq(len(seg), 1 / fs)
+        band = (freqs > 40) & (freqs < 8000)
+        mask = np.zeros_like(freqs, dtype=bool)
+        half = max(6.0, 3.0 * fs / len(seg))  # unison spread + window main lobe
+        for k in range(1, 200):
+            fk = k * fit.f0 * np.sqrt(1 + fit.B * k * k)
+            if fk > 8000:
+                break
+            mask |= np.abs(freqs - fk) < half
+        total = spec[band].sum() + 1e-30
+        return float(10 * np.log10(spec[band & ~mask].sum() / total + 1e-12))
+
+    ringing = residual_db(0.3, 1.0)
+    attack_noise = residual_db(0.0, 0.04)
+    tail = x[int(0.6 * fs): int(1.2 * fs)]
+    tspec = np.abs(np.fft.rfft(tail * np.hanning(len(tail))))
+    tfreqs = np.fft.rfftfreq(len(tail), 1 / fs)
+    tail_centroid = float(np.sum(tfreqs * tspec) / (np.sum(tspec) + 1e-30))
+
     stretch = 1200 * np.log2(fit.f0 * np.sqrt(1 + fit.B) / nominal)
     return NoteFeatures(path=path, midi=midi, f0=fit.f0, B=fit.B, stretch_cents=float(stretch),
                         attack_db=[round(v, 1) for v in attack_rel.tolist()],
                         attack_slope_db_per_oct=slope, centroid_hz=centroid,
-                        decay_early=decay_e, decay_late=decay_l, rms_db=float(rms))
+                        decay_early=decay_e, decay_late=decay_l, rms_db=float(rms),
+                        ringing_db=ringing, attack_noise_db=attack_noise, tail_centroid_hz=tail_centroid)

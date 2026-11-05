@@ -39,6 +39,11 @@ void parseMidi(const uint8_t* bytes, int32_t length, MidiHandler& handler) noexc
         if (status == 0) continue;  // data byte without status
         data[have++] = b;
         if (have < needed) continue;
+        if ((status & 0xF0) == 0xC0) {
+            have = 0;
+            handler.onProgramChange(data[0]);
+            continue;
+        }
         have = 0;  // running status: next data bytes reuse `status`
 
         switch (status & 0xF0) {

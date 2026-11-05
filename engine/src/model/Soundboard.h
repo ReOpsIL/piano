@@ -11,7 +11,7 @@
  *    frequencies jittered around a regular grid;
  *  - damping: loss factor rising with frequency, so low modes ring for
  *    ~0.5 s and high modes for a few tens of ms (`resonance` scales it);
- *  - radiation: inefficient below ~120 Hz (6th order), rolled off at high frequencies,
+ *  - radiation: inefficient below ~45 Hz (2nd order), rolled off at high frequencies,
  *    with a tilt controlled by `brightness`;
  *  - a direct (non-modal) radiation path that keeps the response from being
  *    dominated by random modal peaks and dips;
@@ -36,6 +36,7 @@ namespace hk {
 struct SoundboardParams {
     double resonance = 0.5;   ///< 0..1, scales the modal decay times.
     double brightness = 0.0;  ///< -1..1, spectral tilt of the radiation.
+    double sizeM = 2.74;      ///< Instrument length: smaller boards have sparser, higher modes.
 };
 
 /** Stereo soundboard response ready for convolution. Immutable once built. */

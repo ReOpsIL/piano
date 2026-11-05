@@ -22,6 +22,6 @@ add_executable(hk_bench tools/bench/main.cpp)
 target_link_libraries(hk_bench PRIVATE pianoengine_internal)
 
 enable_testing()
-add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp)
+add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp tests/TestParameters.cpp)
 target_link_libraries(hk_tests PRIVATE pianoengine_internal)
 add_test(NAME hk_tests COMMAND hk_tests)

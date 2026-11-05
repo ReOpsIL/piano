@@ -11,7 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = AppIcon.render()
-        NSApp.activate()
+        // Unattended debug screenshots must not steal focus from whatever
+        // the person at the Mac is doing (see DebugLaunchOptions).
+        if !DebugLaunchOptions.staysInBackground { NSApp.activate() }
         // Give the window a dark appearance and transparent title bar so the
         // background gradient runs edge to edge behind the traffic lights.
         for window in NSApp.windows {

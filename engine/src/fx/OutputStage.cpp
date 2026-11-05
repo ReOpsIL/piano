@@ -25,7 +25,7 @@ void OutputStage::prepare(double sampleRate) {
     width_.snap(1.0f);
     limiterRelease_ = onePoleCoefficient(0.15, sampleRate);
     currentToneDb_ = 1e9f;
-    setSettings(OutputSettings{});
+    first_ = true;
     reset();
 }
 
@@ -50,6 +50,11 @@ void OutputStage::setSettings(const OutputSettings& s) noexcept {
     }
     volume_.setTarget(dbToGain(s.volumeDb));
     width_.setTarget(s.width);
+    if (first_) {
+        volume_.snap(dbToGain(s.volumeDb));
+        width_.snap(s.width);
+        first_ = false;
+    }
 }
 
 void OutputStage::process(float* left, float* right, int32_t frames) noexcept {

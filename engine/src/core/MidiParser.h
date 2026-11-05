@@ -15,6 +15,7 @@ public:
     virtual void onNoteOn(int32_t note, float velocity) = 0;
     virtual void onNoteOff(int32_t note) = 0;
     virtual void onController(int32_t controller, float value) = 0;
+    virtual void onProgramChange(int32_t program) { (void)program; }
 };
 
 /**

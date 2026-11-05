@@ -39,6 +39,7 @@ private:
     SmoothedValue width_;
     float limiterGain_ = 1.0f;
     float limiterRelease_ = 0.9995f;
+    bool first_ = true;  ///< Snap (rather than glide) to the first settings received.
 };
 
 }  // namespace hk

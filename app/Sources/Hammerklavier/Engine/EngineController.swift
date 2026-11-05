@@ -4,7 +4,8 @@ import PianoEngine
 
 /// The app's single source of truth: owns the engine, audio, MIDI and
 /// computer-keyboard input, mirrors parameter values for the UI and persists
-/// the session and user presets.
+/// the session and user presets. Preset loading, saving and "modified"
+/// tracking live in `EngineController+Presets.swift`.
 ///
 /// ## Data flow
 /// * UI → engine: views call `setValue`, `noteOn`, `setPedal`, ... on the main
@@ -15,6 +16,11 @@ import PianoEngine
 ///   only assigns properties that actually changed, and each view observes
 ///   only the model it draws, so the polling cost is proportional to what is
 ///   visibly changing. Polling stops while the window is fully occluded.
+/// * Parameters can also change *inside* the engine (a MIDI program change
+///   loads a preset, the mod wheel flips the rotary speed). The engine bumps
+///   `hk_status.param_generation` on any change; when the poll sees it move,
+///   every mirrored value is re-read (and a new `preset_index` is adopted as
+///   the loaded preset).
 /// * Visualiser: reads the scope buffer itself, once per display frame, via
 ///   `currentEngine`.
 @MainActor
@@ -24,18 +30,44 @@ final class EngineController {
 
     /// Every parameter, indexed by C API index.
     let parameters: [ParameterState]
-    /// Parameters grouped for display, in engine order.
+    /// Parameters grouped for display, in the engine's group order.
     let groups: [ParameterGroup]
     /// The master volume parameter shown in the header (if the engine has one).
     let volume: ParameterState?
+    /// The hidden "instrument" parameter (selects the engine; set by presets).
+    let instrumentParameter: ParameterState?
+    /// The organ's rotary speed (Slow/Fast/Stop), shown in the pedal row.
+    let rotarySpeed: ParameterState?
     let factoryPresets: [FactoryPreset]
-    private(set) var userPresets: [UserPreset]
+    /// Factory + user presets with favourites and recents.
+    let library: PresetLibrary
+    /// The library browser overlay.
+    let browser = LibraryBrowserModel()
+
+    // Preset state, written by EngineController+Presets.swift (hence not
+    // private(set), which would confine the setters to this file).
+    var userPresets: [UserPreset]
     /// Name of the last loaded/saved preset.
-    private(set) var presetName: String
-    /// True once any parameter was changed after loading `presetName`.
-    private(set) var isModified = false
+    var presetName: String
+    /// The loaded preset, if it still exists in the library.
+    var loadedPreset: PresetReference?
+    /// True while any (non-performance) parameter differs from the loaded preset.
+    var isModified = false
+    /// Values as loaded from the preset, by parameter index (nil: unknown, e.g.
+    /// restored from an old session file).
+    @ObservationIgnored var baseline: [Float]?
+    /// Last `hk_status.preset_index` seen, to detect MIDI program changes.
+    @ObservationIgnored var lastPresetIndex: Int32 = -1
+
     /// Groups currently showing the "rebuilding" shimmer.
     private(set) var rebuildingGroups: Set<String> = []
+
+    /// The active instrument, from the mirrored "instrument" parameter (the
+    /// same value the engine reports as `hk_status.instrument`, but updated in
+    /// the same transaction as the other values of a preset load).
+    var instrument: Instrument {
+        instrumentParameter.flatMap { Instrument(rawValue: Int($0.value.rounded())) } ?? .acoustic
+    }
 
     // MARK: Live state
 
@@ -55,7 +87,7 @@ final class EngineController {
 
     // MARK: Private
 
-    @ObservationIgnored private let store = PresetStore()
+    @ObservationIgnored let store = PresetStore()
     @ObservationIgnored private let router = MIDIEventRouter()
     @ObservationIgnored private var audioHost: AudioHost?
     @ObservationIgnored private var midiInput: MIDIInput?
@@ -64,6 +96,7 @@ final class EngineController {
     @ObservationIgnored private var terminateObserver: NSObjectProtocol?
     @ObservationIgnored private var lastPoll = Date()
     @ObservationIgnored private var lastRebuildRequest = Date.distantPast
+    @ObservationIgnored private var lastParamGeneration: UInt32?
     @ObservationIgnored private var keyLevelBuffer = [Float](repeating: 0, count: Int(HK_NUM_KEYS))
     @ObservationIgnored private var keyHeldBuffer = [UInt8](repeating: 0, count: Int(HK_NUM_KEYS))
     @ObservationIgnored private var started = false
@@ -77,16 +110,34 @@ final class EngineController {
         }
         groups = ParameterGroup.make(from: parameters)
         volume = parameters.first { $0.descriptor.id == "volume" }
-        factoryPresets = FactoryPreset.loadAll()
-        userPresets = store.loadUserPresets()
+        instrumentParameter = parameters.first { $0.descriptor.id == "instrument" }
+        rotarySpeed = parameters.first { $0.descriptor.id == "rotary_speed" }
+        let factory = FactoryPreset.loadAll()
+        let user = store.loadUserPresets()
+        factoryPresets = factory
+        userPresets = user
+        library = PresetLibrary(store: store)
+        library.rebuild(factory: factory, user: user)
+
         presetName = session?.presetName ?? factoryPresets.first?.name ?? "Init"
         isModified = session?.isModified ?? false
+        let kind = session?.presetKind ?? .factory
+        let reference = PresetReference(kind: kind, name: presetName)
+        loadedPreset = library.item(for: reference) != nil ? reference : nil
+        if let saved = session?.baseline {
+            baseline = parameters.map { parameter in
+                saved[parameter.descriptor.id].map(parameter.descriptor.clamped) ?? parameter.descriptor.defaultValue
+            }
+            recomputeModified()
+        }
+        browser.attach(self)
     }
 
     /// Starts audio, MIDI, keyboard input and monitoring. Idempotent.
     func start() {
         guard !started else { return }
         started = true
+        let background = DebugLaunchOptions.staysInBackground
 
         let host = AudioHost { [weak self] sampleRate in
             self?.engine(for: sampleRate)
@@ -95,17 +146,19 @@ final class EngineController {
         host.onErrorChange = { [weak self] error in self?.problem = error }
         host.start()
 
-        let midiInput = MIDIInput(router: router) { [weak self] names in
-            self?.midi.sourceNames = names
-        }
-        self.midiInput = midiInput
-        midiInput.start()
-        if let error = midiInput.lastError, problem == nil { problem = error }
+        if !background {
+            let midiInput = MIDIInput(router: router) { [weak self] names in
+                self?.midi.sourceNames = names
+            }
+            self.midiInput = midiInput
+            midiInput.start()
+            if let error = midiInput.lastError, problem == nil { problem = error }
 
-        computerKeyboard.onNoteOn = { [weak self] note, velocity in self?.currentEngine?.noteOn(note, velocity: velocity) }
-        computerKeyboard.onNoteOff = { [weak self] note in self?.currentEngine?.noteOff(note) }
-        computerKeyboard.onSustain = { [weak self] down in self?.setPedal(.sustain, down ? 1 : 0) }
-        computerKeyboard.start()
+            computerKeyboard.onNoteOn = { [weak self] note, velocity in self?.currentEngine?.noteOn(note, velocity: velocity) }
+            computerKeyboard.onNoteOff = { [weak self] note in self?.currentEngine?.noteOff(note) }
+            computerKeyboard.onSustain = { [weak self] down in self?.setPedal(.sustain, down ? 1 : 0) }
+            computerKeyboard.start()
+        }
 
         terminateObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -117,6 +170,16 @@ final class EngineController {
         }
 
         startPolling()
+        applyDebugLaunchOptions()
+    }
+
+    /// Debug-only launch hooks (see `DebugLaunchOptions`); no-ops in release.
+    private func applyDebugLaunchOptions() {
+        if let name = DebugLaunchOptions.presetName,
+           let item = library.item(for: PresetReference(kind: .factory, name: name)) {
+            load(item)
+        }
+        if DebugLaunchOptions.opensLibrary { browser.open() }
     }
 
     // MARK: - Engine lifecycle
@@ -134,6 +197,12 @@ final class EngineController {
         for parameter in parameters {
             handle.setParameter(parameter.descriptor.index, parameter.value)
         }
+        // The new engine starts with its own generation counter and no preset
+        // index; take both as the baseline so pushing our own values is not
+        // mistaken for an external change.
+        let snapshot = handle.status()
+        lastParamGeneration = snapshot.param_generation
+        lastPresetIndex = snapshot.preset_index
         currentEngine = handle
         router.setEngine(handle)
         return handle
@@ -150,7 +219,11 @@ final class EngineController {
         if parameter.descriptor.requiresRebuild {
             markRebuilding([parameter.descriptor.group])
         }
-        if !isModified { isModified = true }
+        if baseline == nil {
+            if !isModified { isModified = true }
+        } else {
+            recomputeModified()
+        }
         scheduleSave()
     }
 
@@ -159,96 +232,26 @@ final class EngineController {
         setValue(parameter.descriptor.defaultValue, for: parameter)
     }
 
-    /// Re-reads every value from the engine after a bulk change (preset load).
-    private func syncFromEngine() {
-        guard let engine = currentEngine else { return }
+    /// Re-reads every value from the engine after a bulk or external change.
+    /// Returns true if any mirrored value changed.
+    @discardableResult
+    func syncFromEngine() -> Bool {
+        guard let engine = currentEngine else { return false }
+        var changed = false
         for parameter in parameters {
             let value = engine.parameter(parameter.descriptor.index)
-            if parameter.value != value { parameter.value = value }
+            if parameter.value != value {
+                parameter.value = value
+                changed = true
+            }
         }
+        return changed
     }
 
     /// Shows the shimmer on `groups` until the engine reports the rebuild done.
-    private func markRebuilding(_ names: some Sequence<String>) {
+    func markRebuilding(_ names: some Sequence<String>) {
         lastRebuildRequest = Date()
         rebuildingGroups.formUnion(names)
-    }
-
-    // MARK: - Presets
-
-    func loadFactoryPreset(_ preset: FactoryPreset) {
-        if let engine = currentEngine {
-            engine.applyFactoryPreset(preset.index)
-            syncFromEngine()
-        }
-        presetName = preset.name
-        isModified = false
-        markRebuilding(groups.filter(\.hasRebuildParameters).map(\.name))
-        scheduleSave()
-    }
-
-    func loadUserPreset(_ preset: UserPreset) {
-        apply(values: preset.parameters)
-        presetName = preset.name
-        isModified = false
-        markRebuilding(groups.filter(\.hasRebuildParameters).map(\.name))
-        scheduleSave()
-    }
-
-    /// Steps through the combined factory + user preset list (header arrows).
-    func stepPreset(by offset: Int) {
-        let names = factoryPresets.map(\.name) + userPresets.map(\.name)
-        guard !names.isEmpty else { return }
-        let current = names.firstIndex(of: presetName) ?? 0
-        let next = (current + offset + names.count) % names.count
-        if next < factoryPresets.count {
-            loadFactoryPreset(factoryPresets[next])
-        } else {
-            loadUserPreset(userPresets[next - factoryPresets.count])
-        }
-    }
-
-    /// Saves the current values as a user preset (replacing one with the same name).
-    func saveUserPreset(named rawName: String) {
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        let preset = UserPreset(name: name, parameters: currentValues())
-        if let index = userPresets.firstIndex(where: { $0.name == name }) {
-            userPresets[index] = preset
-        } else {
-            userPresets.append(preset)
-            userPresets.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        }
-        store.saveUserPresets(userPresets)
-        presetName = name
-        isModified = false
-        scheduleSave()
-    }
-
-    /// The current preset if it is a user preset (only those can be deleted).
-    var currentUserPreset: UserPreset? {
-        userPresets.first { $0.name == presetName }
-    }
-
-    func deleteUserPreset(_ preset: UserPreset) {
-        userPresets.removeAll { $0.name == preset.name }
-        store.saveUserPresets(userPresets)
-        if presetName == preset.name { isModified = true }
-    }
-
-    /// Applies id-keyed values: unknown ids are ignored, missing ids get defaults.
-    private func apply(values: [String: Float]) {
-        currentEngine?.resetParameters()
-        for parameter in parameters {
-            let value = values[parameter.descriptor.id].map(parameter.descriptor.clamped)
-                ?? parameter.descriptor.defaultValue
-            parameter.value = value
-            currentEngine?.setParameter(parameter.descriptor.index, value)
-        }
-    }
-
-    private func currentValues() -> [String: Float] {
-        Dictionary(uniqueKeysWithValues: parameters.map { ($0.descriptor.id, $0.value) })
     }
 
     // MARK: - Performance
@@ -301,6 +304,11 @@ final class EngineController {
 
         midi.update(eventCount: router.eventCount, now: now)
 
+        if snapshot.param_generation != lastParamGeneration || snapshot.preset_index != lastPresetIndex {
+            lastParamGeneration = snapshot.param_generation
+            engineParametersChanged(presetIndex: snapshot.preset_index)
+        }
+
         // Keep the shimmer up for a minimum time so very fast rebuilds still
         // register visually, and so we don't clear it before the engine has
         // even noticed the change.
@@ -312,7 +320,7 @@ final class EngineController {
     // MARK: - Persistence
 
     /// Debounces session writes so a knob drag produces one write, not hundreds.
-    private func scheduleSave() {
+    func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
@@ -323,6 +331,17 @@ final class EngineController {
 
     private func saveSessionNow() {
         saveTask?.cancel()
-        store.saveSession(SessionState(presetName: presetName, isModified: isModified, parameters: currentValues()))
+        let baselineValues = baseline.map { values in
+            Dictionary(uniqueKeysWithValues: zip(parameters, values).map { ($0.descriptor.id, $1) })
+        }
+        store.saveSession(SessionState(presetName: presetName, isModified: isModified,
+                                       parameters: currentValues(),
+                                       presetKind: loadedPreset?.kind,
+                                       baseline: baselineValues))
+    }
+
+    /// Current values keyed by stable parameter id.
+    func currentValues() -> [String: Float] {
+        Dictionary(uniqueKeysWithValues: parameters.map { ($0.descriptor.id, $0.value) })
     }
 }

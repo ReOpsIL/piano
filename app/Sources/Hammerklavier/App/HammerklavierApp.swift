@@ -22,6 +22,10 @@ struct HammerklavierApp: App {
                 Button("All Notes Off") { controller.allNotesOff() }
                     .keyboardShortcut(".", modifiers: .command)
                 Divider()
+                Button(controller.browser.isOpen ? "Close Preset Library" : "Preset Library…") {
+                    controller.browser.toggle()
+                }
+                .keyboardShortcut("l", modifiers: .command)
                 Button("Previous Preset") { controller.stepPreset(by: -1) }
                     .keyboardShortcut("[", modifiers: .command)
                 Button("Next Preset") { controller.stepPreset(by: 1) }

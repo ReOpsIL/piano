@@ -66,7 +66,9 @@ TEST_CASE("unison: in-phase mode decays faster (prompt sound / aftersound)") {
 TEST_CASE("hammer: stiffness fit hits target contact time; louder is shorter and stronger") {
     hk::HammerSimulator sim(48000.0);
     hk::DesignParams p;
-    for (int idx : {12, 39, 75}) {
+    // (Keys whose agraffe reflection returns before the target time cannot reach it on the first
+    // contact; those rely on the neighbour smoothing tested below.)
+    for (int idx : {39, 60, 75}) {
         hk::KeyDesign key = hk::designKey(idx, p);
         key.hammer.stiffness = sim.fitStiffness(key);
         hk::HammerStrike ref;
@@ -74,7 +76,8 @@ TEST_CASE("hammer: stiffness fit hits target contact time; louder is shorter and
         ref.struckStrings = key.stringCount;
         hk::ForcePulse pulse;
         sim.simulate(key, ref, pulse);
-        CHECK_NEAR(pulse.contactMs, key.hammer.contactTimeMs, 0.05 * key.hammer.contactTimeMs + 0.01);
+        CHECK_NEAR(pulse.firstContactMs, key.hammer.contactTimeMs, 0.05 * key.hammer.contactTimeMs + 0.01);
+        CHECK(pulse.contactMs >= pulse.firstContactMs);
         CHECK(pulse.length > 0);
 
         hk::ForcePulse soft, loud;
@@ -84,7 +87,7 @@ TEST_CASE("hammer: stiffness fit hits target contact time; louder is shorter and
         sim.simulate(key, s, soft);
         sim.simulate(key, l, loud);
         CHECK(loud.peakForceN > soft.peakForceN * 4.0);
-        CHECK(loud.contactMs < soft.contactMs);
+        CHECK(loud.firstContactMs < soft.firstContactMs);
     }
 }
 
@@ -109,5 +112,25 @@ TEST_CASE("key model: first partial pole sits at the tuned frequency") {
     // Every pole must be stable.
     for (int i = 0; i < model.strings.count; ++i) {
         CHECK(std::hypot(model.strings.ar[i], model.strings.ai[i]) < 1.0f);
+    }
+}
+
+TEST_CASE("hammer set: felt varies smoothly from key to key (no runaway fits)") {
+    // Regression: a non-monotonic fit once gave single keys a ~1e7x harder felt (peak forces of
+    // hundreds of newtons next to 16 N), which made those notes metallic and plinky.
+    hk::HammerSimulator sim(48000.0);
+    const auto felts = hk::fitHammerSet({}, sim);
+    double previous = 0.0;
+    for (int i = 0; i < 88; ++i) {
+        hk::KeyDesign key = hk::designKey(i, {});
+        key.hammer.stiffness = felts[static_cast<size_t>(i)];
+        hk::HammerStrike mf;
+        mf.speed = 1.93;
+        mf.struckStrings = key.stringCount;
+        hk::ForcePulse pulse;
+        sim.simulate(key, mf, pulse);
+        CHECK(pulse.peakForceN > 5.0 && pulse.peakForceN < 80.0);
+        if (i > 0) CHECK(std::abs(std::log2(pulse.peakForceN / previous)) < 0.5);  // < 1.4x between neighbours
+        previous = pulse.peakForceN;
     }
 }

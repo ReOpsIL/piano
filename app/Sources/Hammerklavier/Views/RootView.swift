@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The instrument window: header, visualiser, parameter cards, pedals and the
-/// keyboard, stacked on a graphite gradient that runs under the title bar.
+/// keyboard, stacked on a graphite gradient that runs under the title bar,
+/// with the preset library presented over everything when open.
 struct RootView: View {
     @Environment(EngineController.self) private var controller
 
@@ -28,6 +29,7 @@ struct RootView: View {
                     .padding(.top, 58)
             }
         }
+        .overlay { LibraryOverlay() }
         .ignoresSafeArea()
     }
 

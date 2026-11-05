@@ -1,7 +1,10 @@
 # CLAUDE.md
 
-Guidance for working in this repository: Hammerklavier, a physical-modelling piano made of a
-C++20 engine with a plain-C API and a SwiftUI macOS front end.
+Guidance for working in this repository. Hammerklavier is a physical-modelling keyboard
+instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front end. The engine
+hosts three instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
+electric piano (tine or reed), and a tonewheel organ with a rotary speaker. Presets
+come from a factory library.
 
 ## Build, test, run
 
@@ -15,6 +18,9 @@ swift run -c release Hammerklavier        # launch the app
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
 python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
+python3 -P tools/analysis/key_scan.py     # key-to-key consistency (metallic tails, outlier partials)
+python3 -P tools/analysis/band_balance.py --max-midi 59  # 1/3-octave balance vs references (e.g. bass)
+python3 -P tools/analysis/preset_levels.py  # whole-library loudness check (+-3 dB around the median)
 ```
 
 The engine is built twice, by CMake (`engine/CMakeLists.txt` globs `src/**/*.cpp`) and by
@@ -25,10 +31,19 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
 
 - `engine/include/hk_engine.h`: the **only** host-facing API. Plain C, imported into Swift as
   `PianoEngine`. Keep it C-compatible and ABI-stable (append-only enums and structs).
+- `engine/src/instruments/`
+  - `Instrument.h`: the interface every instrument implements.
+  - `piano/PianoInstrument`: strikes and plucks, dampers, pedals, sympathetic resonance,
+    soundboard.
+  - `electric/`: `EpVoice` (tine or reed modes, non-linear pickups), `EpAmp`, `ElectricPiano`.
+  - `organ/`: `ToneGenerator` (91 wheels, gear-ratio tuning), `ScannerVibrato`,
+    `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
 - `engine/src/core/`
-  - `Engine`: signal flow, event handling, dampers, polyphony, monitoring.
+  - `Engine`: hosts the instruments, the event queue, instrument switching with release
+    tails, the room, the output stage and monitoring.
   - `Parameters`: the single parameter table, which drives the API, presets and UI.
-  - `Presets`: factory presets, stored as overrides of the defaults.
+  - `Presets`: the factory library, with category, tags and instrument for each preset,
+    stored as overrides of the defaults.
   - `ModelBuilder`: worker thread that rebuilds models.
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
   - `MidiParser`.
@@ -60,11 +75,25 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   `Engine::render` and everything it calls. Allocate in `prepare()` or constructors; build
   heavy objects on the `ModelBuilder` worker and publish them through `ObjectExchange`.
 - **Adding a parameter**: append to `ParamId` *and* `kTable` in `core/Parameters.*`, in the
-  same position. Pick its `ParamScope`: `Live` is read per block or at note-on; `KeyModel` and
-  `Soundboard` trigger a rebuild. Then read it in the engine. The UI picks it up automatically.
+  same position.
+  - Pick its `ParamScope`: `Live` is read per block or at note-on; `KeyModel` and
+    `Soundboard` trigger a rebuild.
+  - Set its instrument mask, its group (from `kGroups`), and its flags (`CHOICE` with
+    `choices` labels, `TOGGLE`, `DRAWBAR`, `HIDDEN`).
+  - Read it in the engine.
+  - The UI picks it up automatically, and `TestParameters.cpp` then *requires* that it
+    audibly changes the sound. If it only matters in some context, add that context in
+    `contextFor`.
+- **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
+  contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
+  within ±3 dB.
 - **Changing the physics or defaults**: re-run `compare.py` against both reference sets, then
-  `voice_keys.py` (loudness trims depend on everything upstream), then `hk_tests`. Record
-  notable findings in `docs/CALIBRATION.md`.
+  `voice_keys.py` (loudness trims depend on everything upstream), then `key_scan.py` (no key
+  may brighten as it decays or jump in brightness from its neighbours), then `hk_tests`.
+  Record notable findings in `docs/CALIBRATION.md`.
+- **Hammer felt** is fitted per key and then smoothed across neighbours (`fitHammerSet`).
+  Never feed per-key fits straight to the model: an unsmoothed runaway fit once produced
+  metallic, plinky notes.
 - Modal arrays are structure-of-arrays, padded to 4 floats (`padToSimd`) and 64-byte aligned
   (`AlignedBuffer`). Kernels assume that padding.
 - Performance budget: `hk_bench` average ≲ 15 % of one core, worst 256-frame callback well

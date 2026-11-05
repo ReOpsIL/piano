@@ -67,6 +67,12 @@ inline constexpr double kContactReferenceSpeed = 2.0;  ///< m/s (mezzo-forte).
 inline constexpr double kStrikeMidi[] = {21, 64, 84, 96, 108};
 inline constexpr double kStrikeRatio[] = {0.125, 0.12, 0.095, 0.075, 0.06};
 
+/** Quill release force (N) at hardness 0.5 for a mid-range string (harpsichord excitation). */
+inline constexpr double kPluckForce = 30.0;
+
+/** Reference instrument length (m) the scale design describes (concert grand). */
+inline constexpr double kReferenceSizeM = 2.74;
+
 /** Hammer speed range mapped from MIDI velocity (m/s). */
 inline constexpr double kHammerSpeedMin = 0.35;
 inline constexpr double kHammerSpeedMax = 6.0;
@@ -75,11 +81,13 @@ inline constexpr double kHammerSpeedMax = 6.0;
 
 /**
  * Frequency-independent string loss b1 (1/s) and frequency-squared loss b3 (s) per key.
- * Fitted to the late (aftersound) decay of partials 1-6 of the reference recordings.
+ * b1 is fitted to the late (aftersound) decay of partials 1-6; b3 in the bass to the
+ * 1-8 kHz sustain balance (tools/analysis/band_balance.py): bass upper partials must keep
+ * ringing for seconds — that metallic shimmer is what separates a piano bass from a bass guitar.
  */
 inline constexpr double kLossMidi[] = {21, 45, 48, 60, 72, 84, 96, 108};
 inline constexpr double kLossB1[] = {0.06, 0.12, 0.15, 0.20, 0.28, 0.65, 1.0, 0.8};
-inline constexpr double kLossB3[] = {4.0e-7, 2.8e-7, 2.5e-7, 2.0e-7, 1.6e-7, 1.2e-7, 1.0e-7, 0.8e-7};
+inline constexpr double kLossB3[] = {0.6e-7, 0.8e-7, 1.0e-7, 1.4e-7, 1.4e-7, 1.2e-7, 1.0e-7, 0.8e-7};
 
 /**
  * Real part of the bridge/soundboard driving-point admittance (s/kg) at mid frequencies.
@@ -97,7 +105,7 @@ inline constexpr double kAdmittanceScale[] = {0.54, 0.41, 0.9, 1.6, 2.4, 3.3, 2.
 /** Admittance roll-off frequency above which the board becomes stiffer/heavier (Hz). */
 inline constexpr double kAdmittanceRolloffHz = 2500.0;
 /** Relative random spread of the admittance between partials (soundboard modal irregularity). */
-inline constexpr double kAdmittanceSpread = 0.35;
+inline constexpr double kAdmittanceSpread = 0.15;
 /** Imaginary/real ratio of the bridge admittance (frequency pulling between unison strings). */
 inline constexpr double kAdmittanceReactance = 0.3;
 
@@ -119,6 +127,28 @@ inline constexpr double kHammerImbalance = 0.08;
 /** Damper: decay rate added to a partial of frequency f is kDamperRate * f / (f + kDamperCornerHz). */
 inline constexpr double kDamperRate = 40.0;
 inline constexpr double kDamperCornerHz = 80.0;
+
+// ---- Longitudinal vibration / phantom partials --------------------------------------------
+
+/**
+ * Longitudinal wave speed (m/s): plain steel ~5100 m/s; wound bass strings are slower because
+ * the copper winding adds mass but no longitudinal stiffness. f_L1 = c / (2 L): ~0.9 kHz for A0,
+ * ~1.5 kHz around C2, ~3.9 kHz at C4 (Conklin; Bank & Sujbert).
+ */
+inline constexpr double kLongitudinalMidi[] = {21, 40, 56, 108};
+inline constexpr double kLongitudinalSpeed[] = {3400, 3600, 5100, 5100};
+/** T60 of the longitudinal modes (s). */
+inline constexpr double kLongitudinalT60 = 0.6;
+/**
+ * Drive gain of the tension-modulation term (square of the normalised transverse motion) at
+ * phantom = 1, and the share passed broadband (phantom partials at f_m + f_n) vs. through the
+ * longitudinal resonances. Fitted to the 1-2 kHz balance of the bass (band_balance.py).
+ */
+inline constexpr double kPhantomGain = 0.05;
+inline constexpr double kPhantomBroadband = 0.35;
+/** Key range where the effect is modelled (fades out above: longitudinal modes leave the audio band). */
+inline constexpr double kPhantomFadeStartMidi = 60;
+inline constexpr double kPhantomFadeEndMidi = 84;
 
 // ---- Treble voicing --------------------------------------------------------------------------
 

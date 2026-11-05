@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "model/CalibrationData.h"
+
 namespace hk {
 namespace {
 constexpr float kSilenceEnergy = 1e-13f;  ///< ~ -130 dB re. a loud note: inaudible.
@@ -34,6 +36,38 @@ void StringVoice::loadCoefficients(const KeyModel& model) noexcept {
     std::memcpy(damperRate_.data(), model.damperRate.data(), bytes);
     zr_.clear();
     zi_.clear();
+    highpass_.setHighpass(0.5 * model.design.targetHz, 0.7071, 1.0 / invSampleRate_);
+    highpass_.reset();
+    outputGain_ = model.outputGain;
+    phantomWeight_ = model.phantomWeight;
+    longAr_ = model.longAr;
+    longAi_ = model.longAi;
+    longC_ = model.longC;
+    longZr_.fill(0.0f);
+    longZi_.fill(0.0f);
+    squareDc_.setCutoff(20.0, 1.0 / invSampleRate_);
+    squareDc_.reset();
+}
+
+void StringVoice::addPhantom(float* block, int32_t frames, float amount) noexcept {
+    const float w = amount * phantomWeight_;
+    if (w <= 0.0f || outputGain_ <= 0.0f) return;
+    const float inv = 1.0f / outputGain_;
+    const auto gain = static_cast<float>(calib::kPhantomGain) * w;
+    const auto broadband = static_cast<float>(calib::kPhantomBroadband);
+    for (int32_t n = 0; n < frames; ++n) {
+        const float y = block[n] * inv;                // normalised transverse motion (force proxy)
+        const float s = squareDc_.process(y * y);      // tension modulation, DC removed
+        float longitudinal = 0.0f;
+        for (size_t i = 0; i < 2; ++i) {
+            const float r = longAr_[i] * longZr_[i] - longAi_[i] * longZi_[i] + longC_[i] * s;
+            const float im = longAr_[i] * longZi_[i] + longAi_[i] * longZr_[i];
+            longZr_[i] = r;
+            longZi_[i] = im;
+            longitudinal += r;
+        }
+        block[n] += gain * outputGain_ * (broadband * s + longitudinal);
+    }
 }
 
 void StringVoice::strike(const KeyModel& model, const ForcePulse& pulse, float unaCorda,

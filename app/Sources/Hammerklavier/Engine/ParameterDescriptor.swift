@@ -19,36 +19,61 @@ struct ParameterDescriptor: Identifiable, Hashable, Sendable {
     let isInteger: Bool
     let requiresRebuild: Bool
     let isBipolar: Bool
+    /// How the parameter is presented (knob, segmented choice, switch, drawbar).
+    let kind: ParameterControlKind
+    /// Labels for `.choice` parameters, one per integer value from `minValue`.
+    let choices: [String]
+    /// Instruments this parameter applies to (`1 << hk_instrument` bits).
+    let instruments: UInt32
+    /// Hidden parameters (e.g. "instrument") are set by presets, never shown.
+    let isHidden: Bool
 
     /// Reads every parameter description from the engine library.
-    /// Entries that fail to load or have an empty id are skipped.
+    /// Entries that fail to load, have an empty id or an empty range are skipped.
     static func loadAll() -> [ParameterDescriptor] {
-        (0..<Int(hk_param_count())).compactMap { index in
-            var info = hk_param_info()
-            guard hk_param_get_info(Int32(index), &info) else { return nil }
-            let id = string(info.id)
+        EngineHandle.parameterInfos().compactMap { index, info in
+            let id = EngineHandle.string(info.id)
             guard !id.isEmpty, info.max_value > info.min_value else { return nil }
+            let flags = info.flags
+            func has(_ flag: hk_param_flags) -> Bool { flags & flag.rawValue != 0 }
+            let kind = ParameterControlKind(flags: flags)
+            let choices = EngineHandle.string(info.choices)
+                .split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
             return ParameterDescriptor(
                 index: index,
                 id: id,
-                name: string(info.name),
-                group: string(info.group),
-                unit: string(info.unit),
-                description: string(info.description),
+                name: EngineHandle.string(info.name),
+                group: EngineHandle.string(info.group),
+                unit: EngineHandle.string(info.unit),
+                description: EngineHandle.string(info.description),
                 minValue: info.min_value,
                 maxValue: info.max_value,
                 defaultValue: info.default_value,
-                isLogarithmic: info.flags & HK_PARAM_FLAG_LOG.rawValue != 0,
-                isInteger: info.flags & HK_PARAM_FLAG_INTEGER.rawValue != 0,
-                requiresRebuild: info.flags & HK_PARAM_FLAG_REBUILD.rawValue != 0,
-                isBipolar: info.flags & HK_PARAM_FLAG_BIPOLAR.rawValue != 0)
+                isLogarithmic: has(HK_PARAM_FLAG_LOG),
+                // Choices, switches and drawbars are stepped even when the
+                // engine does not also set INTEGER (it only rounds INTEGER).
+                isInteger: has(HK_PARAM_FLAG_INTEGER) || kind != .knob,
+                requiresRebuild: has(HK_PARAM_FLAG_REBUILD),
+                isBipolar: has(HK_PARAM_FLAG_BIPOLAR),
+                kind: kind == .choice && choices.count < 2 ? .knob : kind,
+                choices: kind == .choice ? choices : [],
+                // A zero mask would hide the parameter everywhere; treat it as
+                // "all instruments" (an engine predating instrument masks).
+                instruments: info.instruments == 0 ? .allInstruments : info.instruments,
+                isHidden: has(HK_PARAM_FLAG_HIDDEN))
         }
     }
 
-    /// Converts a possibly-NULL static C string to a Swift string.
-    private static func string(_ pointer: UnsafePointer<CChar>?) -> String {
-        guard let pointer else { return "" }
-        return String(cString: pointer)
+    /// True if the parameter should be shown for `instrument`.
+    func isVisible(for instrument: Instrument) -> Bool {
+        !isHidden && instrument.isIncluded(in: instruments)
+    }
+
+    /// Label of a choice value ("V1"), or nil if out of range / not a choice.
+    func choiceLabel(for value: Float) -> String? {
+        let index = Int((value - minValue).rounded())
+        return choices.indices.contains(index) ? choices[index] : nil
     }
 
     // MARK: Taper
@@ -98,5 +123,28 @@ struct ParameterDescriptor: Identifiable, Hashable, Sendable {
     var scrollStep: Double {
         if isInteger { return 1 / Double(maxValue - minValue) }
         return 0.01
+    }
+}
+
+/// The kind of control a parameter is drawn as, derived from its flags.
+enum ParameterControlKind: Sendable, Hashable {
+    case knob
+    /// `HK_PARAM_FLAG_CHOICE`: a compact segmented control.
+    case choice
+    /// `HK_PARAM_FLAG_TOGGLE`: an on/off switch.
+    case toggle
+    /// `HK_PARAM_FLAG_DRAWBAR`: an organ drawbar (0...8).
+    case drawbar
+
+    init(flags: UInt32) {
+        if flags & HK_PARAM_FLAG_DRAWBAR.rawValue != 0 {
+            self = .drawbar
+        } else if flags & HK_PARAM_FLAG_TOGGLE.rawValue != 0 {
+            self = .toggle
+        } else if flags & HK_PARAM_FLAG_CHOICE.rawValue != 0 {
+            self = .choice
+        } else {
+            self = .knob
+        }
     }
 }

@@ -17,7 +17,7 @@ namespace {
 
 constexpr double kLowestModeHz = 38.0;
 constexpr double kMeanModeSpacingHz = 16.0;      ///< ~0.06 modes/Hz, typical of a grand soundboard.
-constexpr double kRadiationCornerHz = 120.0;     ///< Below this the board radiates poorly (6th order).
+constexpr double kRadiationCornerHz = 45.0;      ///< Below this the board radiates poorly (2nd order).
 constexpr double kHighRolloffHz = 5500.0;
 constexpr double kDampingCornerHz = 350.0;
 constexpr double kMaxLengthSec = 0.85;
@@ -29,28 +29,27 @@ constexpr double kModeCutoff = 1e-5;             ///< Stop synthesising a mode b
  * it the purely modal response has Rayleigh-distributed +-10 dB peaks and dips that make
  * sparse treble notes change timbre randomly from key to key.
  */
-constexpr double kDirectEnergyRatio = 0.6;
+constexpr double kDirectEnergyRatio = 1.0;
 
 /** Impulse response of the smooth radiation filter (same shaping as the modal amplitudes). */
-std::vector<double> directRadiation(double fs, double highCorner, double brightness, size_t length) {
-    Biquad hp1, hp2, hp3, lp1, lp2, tilt;  // 6th-order Butterworth high-pass, 4th-order low-pass
-    hp1.setHighpass(kRadiationCornerHz, 0.518, fs);
-    hp2.setHighpass(kRadiationCornerHz, 0.707, fs);
-    hp3.setHighpass(kRadiationCornerHz, 1.932, fs);
+std::vector<double> directRadiation(double fs, double lowCorner, double highCorner, double brightness,
+                                    size_t length) {
+    Biquad hp1, lp1, lp2, tilt;  // 2nd-order high-pass, 4th-order Butterworth low-pass
+    hp1.setHighpass(lowCorner, 0.707, fs);
     lp1.setLowpass(highCorner, 0.54, fs);
     lp2.setLowpass(highCorner, 1.31, fs);
     tilt.setHighShelf(1000.0, 6.0 * brightness, fs);
     std::vector<double> h(length, 0.0);
     for (size_t n = 0; n < length; ++n) {
         float x = n == 0 ? 1.0f : 0.0f;
-        x = tilt.process(lp2.process(lp1.process(hp3.process(hp2.process(hp1.process(x))))));
+        x = tilt.process(lp2.process(lp1.process(hp1.process(x))));
         h[n] = x;
     }
     return h;
 }
 
 /** Low-frequency T60 (seconds) for a resonance setting. */
-double lowT60(double resonance) noexcept { return 0.22 + 0.95 * std::clamp(resonance, 0.0, 1.0); }
+double lowT60(double resonance) noexcept { return 0.15 + 0.6 * std::clamp(resonance, 0.0, 1.0); }
 
 }  // namespace
 
@@ -60,7 +59,12 @@ size_t maxSoundboardLength(double sampleRate) noexcept {
 
 void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vector<float>& left,
                             std::vector<float>& right) {
-    const double tLow = lowT60(params.resonance);
+    // Smaller boards: fewer, higher modes, weaker low-frequency radiation, shorter ring.
+    const double size = std::clamp(params.sizeM / 2.74, 0.3, 1.2);
+    const double tLow = lowT60(params.resonance) * std::pow(size, 0.3);
+    const double spacing = kMeanModeSpacingHz / size;
+    const double lowest = kLowestModeHz / std::sqrt(size);
+    const double radiationCorner = kRadiationCornerHz * std::pow(size, -0.6);
     const auto length = static_cast<size_t>(std::min(kMaxLengthSec, tLow * 1.1) * fs);
     std::vector<double> accL(length, 0.0), accR(length, 0.0);
 
@@ -69,16 +73,16 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
     const double highCorner = kHighRolloffHz * std::exp2(0.8 * params.brightness);
     const double tiltExponent = 0.35 * params.brightness;
 
-    for (double f = kLowestModeHz; f < fTop; f += kMeanModeSpacingHz * (0.35 + 1.3 * rng.uniform())) {
+    for (double f = lowest; f < fTop; f += spacing * (0.35 + 1.3 * rng.uniform())) {
         const double t60 = tLow / (1.0 + std::pow(f / kDampingCornerHz, 0.8));
         const double sigma = kLn1000 / t60;
 
-        const double x = f / kRadiationCornerHz;
-        // Sixth-order high-pass: a finite, unbaffled board short-circuits its low modes
-        // acoustically (front and back radiate in antiphase), so deep fundamentals are weak —
-        // both reference pianos show bass fundamentals 25-45 dB below the strongest partial.
-        const double x6 = x * x * x * x * x * x;
-        const double radiation = x6 / (1.0 + x6);
+        const double x = f / radiationCorner;
+        // Second-order high-pass: a finite, unbaffled board short-circuits its lowest modes
+        // acoustically (front and back radiate in antiphase), so A0-B0 fundamentals are weak,
+        // but the 40-100 Hz foundation of the bass must remain (fitted with band_balance.py).
+        const double x2 = x * x;
+        const double radiation = x2 / (1.0 + x2);
         const double tilt = std::pow(f / 1000.0, tiltExponent);
         const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(f / highCorner, 4.0));
         const double shape = radiation * tilt * rolloff * std::sqrt(sigma);
@@ -105,7 +109,7 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
 
     // Direct radiation path, scaled relative to the modal energy (see kDirectEnergyRatio).
     {
-        const std::vector<double> direct = directRadiation(fs, highCorner, params.brightness,
+        const std::vector<double> direct = directRadiation(fs, radiationCorner, highCorner, params.brightness,
                                                            std::min(length, static_cast<size_t>(0.02 * fs)));
         double modal = 0.0, directEnergy = 0.0;
         for (size_t n = 0; n < length; ++n) modal += 0.5 * (accL[n] * accL[n] + accR[n] * accR[n]);

@@ -21,111 +21,230 @@ constexpr uint32_t kBipolar = HK_PARAM_FLAG_BIPOLAR;
 using S = ParamScope;
 
 // clang-format off
+constexpr uint32_t kChoice = HK_PARAM_FLAG_CHOICE;
+constexpr uint32_t kToggle = HK_PARAM_FLAG_TOGGLE;
+constexpr uint32_t kDrawbar = HK_PARAM_FLAG_DRAWBAR | HK_PARAM_FLAG_INTEGER;
+constexpr uint32_t kHidden = HK_PARAM_FLAG_HIDDEN;
+constexpr uint32_t A = kMaskAcoustic;
+constexpr uint32_t E = kMaskElectric;
+constexpr uint32_t O = kMaskOrgan;
+constexpr uint32_t ALL = kMaskAll;
+
+constexpr std::array<GroupSpec, 16> kGroups = {{
+    {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
+    {"Mechanism", E}, {"Pickup", E}, {"Amp", E},
+    {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O}, {"Organ", O},
+    {"Keyboard", ALL}, {"Tuning", ALL}, {"Room", ALL}, {"Output", ALL},
+}};
+
+/** Drawbar row: footage label, default setting. */
+constexpr ParamSpec drawbar(const char* id, const char* name, const char* description, float def) {
+    return {id, name, "Drawbars", "", description, 0.0f, 8.0f, def, kDrawbar, S::Live, O, nullptr};
+}
+
 constexpr std::array<ParamSpec, kParamCount> kTable = {{
-    // ---- Hammer ---------------------------------------------------------------------------
+    // ---- Hammer (acoustic) -----------------------------------------------------------------
     {"hammer_hardness", "Hardness", "Hammer", "",
-     "Stiffness of the hammer felt. Harder felt gives a shorter contact and a brighter tone.",
-     0.0f, 1.0f, 0.5f, 0, S::Live},
+     "Stiffness of the hammer felt (or plectrum). Harder gives a shorter contact and a brighter tone.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, A},
     {"hammer_hardening", "Hardening", "Hammer", "",
      "How much the felt stiffens as you play louder (felt is strongly non-linear).",
-     0.0f, 1.0f, 0.5f, 0, S::Live},
+     0.0f, 1.0f, 0.5f, 0, S::Live, A},
     {"hammer_mass", "Mass", "Hammer", "x",
      "Hammer mass relative to a concert grand. Heavier hammers stay longer on the string: rounder, darker.",
-     0.5f, 2.0f, 1.0f, kLog, S::Live},
+     0.5f, 2.0f, 1.0f, kLog, S::Live, A},
     {"strike_point", "Strike Point", "Hammer", "x",
      "Where the hammer hits along the string, relative to the standard 1/8 ratio. Shapes which partials are excited.",
-     0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel},
-    {"velocity_curve", "Velocity Curve", "Hammer", "",
-     "Response curve from key velocity to hammer speed. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live},
+     0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
+    {"velocity_curve", "Velocity Curve", "Keyboard", "",
+     "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E},
 
-    // ---- Strings --------------------------------------------------------------------------
+    // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
      "String stiffness. Stretches the upper partials sharp, the signature of a real piano string.",
-     0.0f, 2.5f, 1.0f, kRebuild, S::KeyModel},
+     0.0f, 2.5f, 1.0f, kRebuild, S::KeyModel, A},
     {"unison_detune", "Unison Width", "Strings", "ct",
      "Detuning between the 2-3 strings of a note. Small values give a living chorus, large values a honky-tonk.",
-     0.0f, 20.0f, 0.5f, kRebuild, S::KeyModel},
+     0.0f, 20.0f, 0.5f, kRebuild, S::KeyModel, A},
     {"bridge_coupling", "Coupling", "Strings", "x",
      "How strongly the strings drive the bridge: more coupling means a louder, faster-decaying prompt sound.",
-     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel},
+     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
     {"sustain", "Sustain", "Strings", "x",
      "Scales the internal losses of the strings: the length of the aftersound.",
-     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel},
+     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
     {"string_hf_damping", "HF Damping", "Strings", "x",
      "Frequency-dependent string losses. Higher values make upper partials die away faster.",
-     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel},
+     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
 
-    // ---- Soundboard -----------------------------------------------------------------------
+    // ---- Soundboard (acoustic) -------------------------------------------------------------
     {"soundboard_resonance", "Resonance", "Soundboard", "",
      "Ring time of the soundboard modes (lower internal damping of the spruce board).",
-     0.0f, 1.0f, 0.5f, kRebuild, S::Soundboard},
+     0.0f, 1.0f, 0.5f, kRebuild, S::Soundboard, A},
     {"soundboard_brightness", "Brightness", "Soundboard", "",
      "Radiation balance of the soundboard between warm low modes and airy high modes.",
-     -1.0f, 1.0f, 0.0f, kRebuild | kBipolar, S::Soundboard},
+     -1.0f, 1.0f, 0.0f, kRebuild | kBipolar, S::Soundboard, A},
     {"soundboard_body", "Body", "Soundboard", "",
      "Amount of sound radiated through the soundboard versus the direct string sound.",
-     0.0f, 1.0f, 0.85f, 0, S::Live},
+     0.0f, 1.0f, 0.85f, 0, S::Live, A},
     {"sympathetic", "Sympathetic", "Soundboard", "",
      "Sympathetic resonance of undamped strings (most audible with the sustain pedal down).",
-     0.0f, 1.0f, 0.5f, 0, S::Live},
+     0.0f, 1.0f, 0.5f, 0, S::Live, A},
 
-    // ---- Action ---------------------------------------------------------------------------
+    // ---- Action (acoustic) -----------------------------------------------------------------
     {"damper_strength", "Dampers", "Action", "x",
      "Efficiency of the damper felts when a key is released.",
-     0.25f, 3.0f, 1.0f, kLog, S::Live},
+     0.25f, 3.0f, 1.0f, kLog, S::Live, A},
     {"damper_time", "Damper Time", "Action", "ms",
      "How long the damper takes to settle onto the strings after release.",
-     5.0f, 200.0f, 35.0f, kLog, S::Live},
+     5.0f, 200.0f, 35.0f, kLog, S::Live, A},
     {"mechanical_noise", "Mechanics", "Action", "",
      "Key release, damper and pedal noises of the action.",
-     0.0f, 1.0f, 0.3f, 0, S::Live},
+     0.0f, 1.0f, 0.3f, 0, S::Live, A},
     {"hammer_knock", "Knock", "Action", "",
      "Hammer and key-bed knock transmitted to the soundboard at each strike.",
-     0.0f, 1.0f, 0.35f, 0, S::Live},
+     0.0f, 1.0f, 0.35f, 0, S::Live, A},
 
-    // ---- Tuning ---------------------------------------------------------------------------
+    // ---- Tuning ------------------------------------------------------------------------------
     {"tuning_a4", "A4", "Tuning", "Hz",
-     "Concert pitch of A4.",
-     415.0f, 466.0f, 440.0f, kRebuild, S::KeyModel},
+     "Concert pitch of A4 (415 Hz for baroque, 430 Hz classical, 440 Hz modern).",
+     415.0f, 466.0f, 440.0f, kRebuild, S::KeyModel, ALL},
     {"stretch", "Stretch", "Tuning", "x",
      "Octave stretching applied by piano tuners to compensate for inharmonicity (1 = typical concert tuning).",
-     0.0f, 2.0f, 1.0f, kRebuild, S::KeyModel},
+     0.0f, 2.0f, 1.0f, kRebuild, S::KeyModel, A},
 
-    // ---- Room -----------------------------------------------------------------------------
-    {"reverb_mix", "Mix", "Room", "",
-     "Level of the room reverberation.",
-     0.0f, 1.0f, 0.2f, 0, S::Live},
-    {"reverb_size", "Size", "Room", "",
-     "Room dimensions, from a small studio to a concert hall.",
-     0.0f, 1.0f, 0.5f, 0, S::Live},
-    {"reverb_decay", "Decay", "Room", "s",
-     "Reverberation time (RT60) of the room.",
-     0.3f, 10.0f, 2.2f, kLog, S::Live},
-    {"reverb_damping", "Damping", "Room", "",
-     "High-frequency absorption of the room surfaces.",
-     0.0f, 1.0f, 0.5f, 0, S::Live},
-    {"reverb_predelay", "Pre-delay", "Room", "ms",
-     "Delay before the first reflections arrive.",
-     0.0f, 80.0f, 12.0f, 0, S::Live},
+    // ---- Room --------------------------------------------------------------------------------
+    {"reverb_mix", "Mix", "Room", "", "Level of the room reverberation.",
+     0.0f, 1.0f, 0.2f, 0, S::Live, ALL},
+    {"reverb_size", "Size", "Room", "", "Room dimensions, from a small studio to a concert hall.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"reverb_decay", "Decay", "Room", "s", "Reverberation time (RT60) of the room.",
+     0.3f, 10.0f, 2.2f, kLog, S::Live, ALL},
+    {"reverb_damping", "Damping", "Room", "", "High-frequency absorption of the room surfaces.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"reverb_predelay", "Pre-delay", "Room", "ms", "Delay before the first reflections arrive.",
+     0.0f, 80.0f, 12.0f, 0, S::Live, ALL},
 
-    // ---- Output ---------------------------------------------------------------------------
+    // ---- Output ------------------------------------------------------------------------------
     {"stereo_width", "Width", "Output", "",
-     "Stereo spread of the keyboard (bass left, treble right as heard from the bench).",
-     0.0f, 1.5f, 1.0f, 0, S::Live},
-    {"tone", "Tone", "Output", "dB",
-     "Tilt equaliser: negative is darker, positive is brighter.",
-     -12.0f, 12.0f, 0.0f, kBipolar, S::Live},
-    {"volume", "Volume", "Output", "dB",
-     "Master output level.",
-     -40.0f, 6.0f, 0.0f, 0, S::Live},
-    {"polyphony", "Polyphony", "Output", "",
-     "Maximum number of simultaneously vibrating keys (the quietest are released first).",
-     8.0f, 88.0f, 64.0f, kInt, S::Live},
+     "Stereo spread (keyboard spread for pianos, speaker spread for the organ).",
+     0.0f, 1.5f, 1.0f, 0, S::Live, ALL},
+    {"tone", "Tone", "Output", "dB", "Tilt equaliser: negative is darker, positive is brighter.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"volume", "Volume", "Output", "dB", "Master output level.",
+     -40.0f, 6.0f, 0.0f, 0, S::Live, ALL},
+    {"polyphony", "Polyphony", "Keyboard", "",
+     "Maximum number of simultaneously sounding keys (the quietest are released first).",
+     8.0f, 88.0f, 64.0f, kInt, S::Live, A | E},
+
+    // ---- Instrument selection (hidden; set by presets) ---------------------------------------
+    {"instrument", "Instrument", "Output", "",
+     "Active instrument engine.",
+     0.0f, 2.0f, 0.0f, kChoice | kHidden, S::Live, ALL, "Acoustic Piano|Electric Piano|Tonewheel Organ"},
+
+    // ---- Acoustic additions --------------------------------------------------------------------
+    {"piano_size", "Size", "Strings", "m",
+     "Length of the instrument: 1.2 m upright ... 2.74 m concert grand. Shorter means shorter, stiffer bass strings and a smaller soundboard.",
+     1.1f, 3.1f, 2.74f, kRebuild, S::KeyModelAndSoundboard, A},
+    {"excitation", "Action Type", "Hammer", "",
+     "Felt hammer (piano) or quill plectrum that plucks the string (harpsichord).",
+     0.0f, 1.0f, 0.0f, kChoice, S::Live, A, "Hammer|Plectrum"},
+    {"octave_choir", "4' Choir", "Strings", "",
+     "Level of an extra set of strings tuned an octave higher (harpsichord 4' stop).",
+     0.0f, 1.0f, 0.0f, kRebuild, S::KeyModel, A},
+
+    // ---- Electric piano ---------------------------------------------------------------------
+    {"ep_type", "Generator", "Mechanism", "",
+     "Tine and tonebar struck by a neoprene hammer (magnetic pickup), or a steel reed with an electrostatic pickup.",
+     0.0f, 1.0f, 0.0f, kChoice, S::Live, E, "Tine|Reed"},
+    {"ep_hardness", "Hammer Tip", "Mechanism", "",
+     "Hardness of the hammer tip: soft and round to hard and percussive.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, E},
+    {"ep_bell", "Bell", "Mechanism", "",
+     "Level of the tine's inharmonic overtones: the bell-like attack.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, E},
+    {"ep_decay", "Sustain", "Mechanism", "x",
+     "Decay time of the tines or reeds.",
+     0.3f, 3.0f, 1.0f, kLog, S::Live, E},
+    {"ep_tonebar", "Tonebar", "Mechanism", "",
+     "Coupling to the tonebar resonator: sustain and slow beating.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, E},
+    {"ep_damper", "Damper", "Mechanism", "x",
+     "Strength of the felt dampers when keys are released.",
+     0.3f, 3.0f, 1.0f, kLog, S::Live, E},
+    {"ep_pickup_symmetry", "Symmetry", "Pickup", "",
+     "Offset of the tine relative to the pickup centre. Centred is hollow and octave-heavy; offset adds fundamental and even harmonics.",
+     0.0f, 1.0f, 0.45f, 0, S::Live, E},
+    {"ep_pickup_proximity", "Proximity", "Pickup", "",
+     "Distance between tine/reed and pickup. Closer drives the pickup non-linearity: bark and growl.",
+     0.0f, 1.0f, 0.45f, 0, S::Live, E},
+    {"ep_drive", "Drive", "Amp", "", "Amplifier overdrive.",
+     0.0f, 1.0f, 0.12f, 0, S::Live, E},
+    {"ep_bass", "Bass", "Amp", "dB", "Amplifier bass control.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, E},
+    {"ep_treble", "Treble", "Amp", "dB", "Amplifier treble control.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, E},
+    {"ep_tremolo_depth", "Tremolo", "Amp", "", "Depth of the amplifier tremolo / auto-pan.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+    {"ep_tremolo_rate", "Rate", "Amp", "Hz", "Tremolo speed.",
+     1.0f, 10.0f, 4.5f, kLog, S::Live, E},
+    {"ep_tremolo_stereo", "Stereo Pan", "Amp", "",
+     "Tremolo as stereo auto-pan (suitcase style) instead of mono volume modulation.",
+     0.0f, 1.0f, 1.0f, kToggle, S::Live, E},
+
+    // ---- Tonewheel organ ----------------------------------------------------------------------
+    drawbar("drawbar_16", "16'", "Sub-octave (brown).", 8.0f),
+    drawbar("drawbar_5_1_3", "5\u2153'", "Sub-third: fifth above the sub-octave (brown).", 8.0f),
+    drawbar("drawbar_8", "8'", "Fundamental (white).", 8.0f),
+    drawbar("drawbar_4", "4'", "Octave (white).", 0.0f),
+    drawbar("drawbar_2_2_3", "2\u2154'", "Twelfth (black).", 0.0f),
+    drawbar("drawbar_2", "2'", "Fifteenth, two octaves up (white).", 0.0f),
+    drawbar("drawbar_1_3_5", "1\u2157'", "Seventeenth (black).", 0.0f),
+    drawbar("drawbar_1_1_3", "1\u2153'", "Nineteenth (black).", 0.0f),
+    drawbar("drawbar_1", "1'", "Twenty-second, three octaves up (white).", 0.0f),
+    {"perc_on", "Percussion", "Percussion", "",
+     "Decaying harmonic added to the attack of detached notes (single-trigger: legato notes do not retrigger).",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, O},
+    {"perc_harmonic", "Harmonic", "Percussion", "", "Percussion pitch: 4' (second) or 2 2/3' (third).",
+     0.0f, 1.0f, 1.0f, kChoice, S::Live, O, "Second|Third"},
+    {"perc_decay", "Decay", "Percussion", "", "Percussion decay time.",
+     0.0f, 1.0f, 0.0f, kChoice, S::Live, O, "Fast|Slow"},
+    {"perc_volume", "Level", "Percussion", "", "Percussion level.",
+     0.0f, 1.0f, 0.0f, kChoice, S::Live, O, "Normal|Soft"},
+    {"vibrato_mode", "Scanner", "Vibrato", "",
+     "Scanner vibrato (V1-V3) or chorus (C1-C3, vibrato mixed with the dry signal).",
+     0.0f, 6.0f, 0.0f, kChoice, S::Live, O, "Off|V1|V2|V3|C1|C2|C3"},
+    {"key_click", "Key Click", "Organ", "",
+     "Contact click when the nine busbar contacts of a key close and open.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, O},
+    {"leakage", "Leakage", "Organ", "",
+     "Crosstalk of neighbouring tonewheels: the faint breath behind a vintage tonewheel organ.",
+     0.0f, 1.0f, 0.3f, 0, S::Live, O},
+    {"organ_drive", "Overdrive", "Organ", "", "Tube preamp overdrive.",
+     0.0f, 1.0f, 0.1f, 0, S::Live, O},
+    {"organ_tone", "Tone", "Organ", "", "Treble control of the organ preamp.",
+     0.0f, 1.0f, 0.6f, 0, S::Live, O},
+    {"rotary_speed", "Speed", "Rotary", "",
+     "Rotary speaker speed (mod wheel toggles Slow/Fast). The rotors accelerate and brake with real inertia.",
+     0.0f, 2.0f, 0.0f, kChoice, S::Live, O, "Slow|Fast|Stop"},
+    {"rotary_mix", "Amount", "Rotary", "", "Rotary speaker versus direct (stationary) amplifier.",
+     0.0f, 1.0f, 1.0f, 0, S::Live, O},
+    {"rotary_balance", "Horn/Drum", "Rotary", "", "Level balance between the treble horn and the bass drum.",
+     -1.0f, 1.0f, 0.0f, kBipolar, S::Live, O},
+    {"rotary_mic_distance", "Mic Distance", "Rotary", "",
+     "Microphone distance: close is wide and swirling, far is softer with more cabinet and room.",
+     0.0f, 1.0f, 0.4f, 0, S::Live, O},
+
+    // ---- Acoustic: string non-linearity -------------------------------------------------------
+    {"phantom", "Phantom", "Strings", "",
+     "Longitudinal string vibration and phantom partials: the metallic clang of the bass, growing with playing strength.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, A},
 }};
 // clang-format on
 
 }  // namespace
+
+const std::array<GroupSpec, 16>& groupTable() noexcept { return kGroups; }
 
 const ParamSpec& paramSpec(ParamId id) noexcept { return kTable[static_cast<size_t>(id)]; }
 
@@ -143,12 +262,16 @@ void ParameterStore::set(ParamId id, float value) noexcept {
     const ParamSpec& spec = paramSpec(id);
     if (!std::isfinite(value)) return;
     value = std::clamp(value, spec.minValue, spec.maxValue);
-    if (spec.flags & HK_PARAM_FLAG_INTEGER) value = std::round(value);
+    if (spec.flags & (HK_PARAM_FLAG_INTEGER | HK_PARAM_FLAG_CHOICE | HK_PARAM_FLAG_TOGGLE)) value = std::round(value);
 
     auto& slot = values_[static_cast<size_t>(id)];
     if (slot.load(std::memory_order_relaxed) == value) return;
     slot.store(value, std::memory_order_relaxed);
-    generations_[static_cast<size_t>(spec.scope)].fetch_add(1, std::memory_order_acq_rel);
+    const auto scope = static_cast<uint8_t>(spec.scope);
+    if (scope == 0) generations_[0].fetch_add(1, std::memory_order_acq_rel);
+    if (scope & static_cast<uint8_t>(ParamScope::KeyModel)) generations_[1].fetch_add(1, std::memory_order_acq_rel);
+    if (scope & static_cast<uint8_t>(ParamScope::Soundboard)) generations_[2].fetch_add(1, std::memory_order_acq_rel);
+    anyGeneration_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void ParameterStore::resetToDefaults() noexcept {
@@ -157,6 +280,7 @@ void ParameterStore::resetToDefaults() noexcept {
     }
     // Make sure a reset always triggers a rebuild check even if values were equal.
     for (auto& g : generations_) g.fetch_add(1, std::memory_order_acq_rel);
+    anyGeneration_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 }  // namespace hk

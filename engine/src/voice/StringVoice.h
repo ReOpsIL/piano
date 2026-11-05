@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdint>
 
+#include "dsp/Filters.h"
 #include "dsp/Simd.h"
 #include "model/Hammer.h"
 #include "model/KeyModel.h"
@@ -38,11 +39,34 @@ public:
     void strike(const KeyModel& model, const ForcePulse& pulse, float unaCorda, uint32_t generation) noexcept;
 
     /**
+     * Adds longitudinal vibration / phantom partials to a rendered block (in place).
+     * Tension in a vibrating string grows with the *square* of its transverse motion, so the
+     * bridge also receives components at sum frequencies of the partials (phantom partials)
+     * and the string's longitudinal resonances ring — the clang of a piano bass. The motion is
+     * normalised by the key's output gain first, so the strength depends on how hard the key
+     * was played (quadratically), not on the loudness voicing.
+     * @param amount The "phantom" parameter, 0..1.
+     */
+    void addPhantom(float* block, int32_t frames, float amount) noexcept;
+
+    /**
      * Renders one block (<= kMaxKernelFrames) of the bridge force signal, *accumulating* into `out`.
      * @param damperEngagement 0 (damper lifted) ... 1 (fully resting on the strings).
      * @param damperStrength   Damper efficiency multiplier.
      */
     void render(float* out, int32_t frames, float damperEngagement, float damperStrength) noexcept;
+
+    /**
+     * Removes the quasi-static part of the bridge force from a rendered block (in place).
+     * While the hammer presses the string, every mode deflects statically and the bridge
+     * feels a slow push well below the fundamental. Through the soundboard's long low modes
+     * that push became a ringing "boing" under treble notes (the separate Knock control models
+     * the real hammer/key-bed thump). A 2nd-order high-pass at half the fundamental removes it
+     * without touching the partials.
+     */
+    void removeQuasiStatic(float* block, int32_t frames) noexcept {
+        for (int32_t n = 0; n < frames; ++n) block[n] = highpass_.process(block[n]);
+    }
 
     /** Starts a fast fade-out (voice stealing / all-notes-off). */
     void kill() noexcept { killing_ = true; }
@@ -60,6 +84,11 @@ private:
 
     AlignedBuffer zr_, zi_, ar_, ai_, cr_, ci_, damperRate_;
     float invSampleRate_ = 1.0f / 48000.0f;
+    Biquad highpass_;
+    // Non-linear (longitudinal) stage, copied from the key model.
+    float outputGain_ = 1.0f, phantomWeight_ = 0.0f;
+    std::array<float, 2> longAr_{}, longAi_{}, longC_{}, longZr_{}, longZi_{};
+    DcBlocker squareDc_;
     int32_t padded_ = 0;
     int32_t keyIndex_ = -1;
     uint32_t generation_ = 0;

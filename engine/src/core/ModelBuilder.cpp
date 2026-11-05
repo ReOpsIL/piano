@@ -30,6 +30,7 @@ DesignParams ModelBuilder::designParams(const ParameterStore& p) noexcept {
     d.stretch = p.get(ParamId::Stretch);
     d.inharmonicity = p.get(ParamId::Inharmonicity);
     d.strikePoint = p.get(ParamId::StrikePoint);
+    d.sizeM = p.get(ParamId::PianoSize);
     return d;
 }
 
@@ -39,6 +40,7 @@ StringParams ModelBuilder::stringParams(const ParameterStore& p) noexcept {
     s.bridgeCoupling = p.get(ParamId::BridgeCoupling);
     s.sustain = p.get(ParamId::Sustain);
     s.hfDamping = p.get(ParamId::StringHfDamping);
+    s.octaveChoir = p.get(ParamId::OctaveChoir);
     return s;
 }
 
@@ -46,6 +48,7 @@ SoundboardParams ModelBuilder::soundboardParams(const ParameterStore& p) noexcep
     SoundboardParams b;
     b.resonance = p.get(ParamId::SoundboardResonance);
     b.brightness = p.get(ParamId::SoundboardBrightness);
+    b.sizeM = p.get(ParamId::PianoSize);
     return b;
 }
 

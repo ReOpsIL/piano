@@ -1,22 +1,18 @@
 /**
  * @file Engine.h
- * @brief Top-level piano engine: owns every component and runs the signal flow.
+ * @brief Top-level engine: hosts the instruments, the room and the output stage.
  *
  * Signal flow per 64-sample block
  * -------------------------------
  *
- *   events ──► key/pedal state ──► hammer pulses ──► StringVoice (one per key, modal strings)
- *                                                        │ bridge force (panned)
- *   MechanicalNoise (knocks, dampers, pedal) ────────────┤
- *   SympatheticBank (open strings, driven by bridge) ◄───┤──► added back to the bridge bus
- *                                                        ▼
- *                                         Soundboard convolution (stereo IR)
- *                                                        ▼
- *                                         body/direct mix ──► Reverb (FDN) ──► OutputStage
+ *   events ──► active Instrument (acoustic piano | electric piano | tonewheel organ)
+ *                    │ (the previous instrument keeps rendering its release tail after a switch)
+ *                    ▼
+ *              Reverb (FDN room) ──► OutputStage (tone, width, volume, limiter) ──► host
  *
  * Threads: render() runs on the audio thread; note/pedal/parameter calls may
  * come from any thread (events go through a lock-free queue, parameters are
- * atomics). Model rebuilds run on the ModelBuilder worker.
+ * atomics). Acoustic-model rebuilds run on the ModelBuilder worker.
  *
  * The host may request any number of frames: the engine renders fixed
  * internal blocks of kBlockSize into a small FIFO, so with power-of-two host
@@ -33,22 +29,17 @@
 #include "core/MidiParser.h"
 #include "core/ModelBuilder.h"
 #include "core/Parameters.h"
-#include "dsp/PartitionedConvolver.h"
 #include "dsp/Simd.h"
-#include "fx/MechanicalNoise.h"
 #include "fx/OutputStage.h"
 #include "fx/Reverb.h"
-#include "model/Hammer.h"
-#include "voice/StringVoice.h"
-#include "voice/SympatheticBank.h"
+#include "instruments/Instrument.h"
 
 namespace hk {
 
-inline constexpr int32_t kNumKeys = 88;
-inline constexpr int32_t kBlockSize = 64;
-inline constexpr int32_t kScopeCapacity = 8192;
+class PianoInstrument;
 
-enum class Pedal : uint8_t { Sustain = 0, Sostenuto = 1, Soft = 2 };
+inline constexpr int32_t kScopeCapacity = 8192;
+inline constexpr int32_t kNumInstruments = 3;
 
 /** Monitoring snapshot (mirrors hk_status). */
 struct EngineStatus {
@@ -59,11 +50,14 @@ struct EngineStatus {
     uint32_t modelGeneration = 0;
     bool rebuilding = false;
     double sampleRate = 48000.0;
+    int32_t instrument = 0;
+    uint32_t paramGeneration = 0;
+    int32_t presetIndex = -1;
 };
 
 class Engine final : private MidiHandler {
 public:
-    /** Builds the initial model synchronously and starts the worker thread. */
+    /** Builds the initial acoustic model synchronously and starts the worker thread. */
     Engine(double sampleRate, int32_t maxBlockFrames);
     ~Engine() override;
 
@@ -81,15 +75,24 @@ public:
     void sendMidi(const uint8_t* bytes, int32_t length) noexcept;
     void allNotesOff() noexcept;
 
+    /** Applies factory preset `index` (any thread). Returns false if out of range. */
+    bool applyPreset(int32_t index) noexcept;
+
+    /** Resets every parameter to its default; the active factory preset becomes "none" (-1). */
+    void resetParams() noexcept {
+        params_.resetToDefaults();
+        presetIndex_.store(-1, std::memory_order_relaxed);
+    }
+
     /**
-     * Offline use only (renderer, tests): rebuilds the model and soundboard from the
+     * Offline use only (renderer, tests): rebuilds the acoustic model and soundboard from the
      * current parameters on the calling thread and installs them immediately.
      * Must not be called while another thread is inside render().
      */
     void rebuildNow();
 
-    /** Model currently used by the audio thread (offline inspection only). */
-    const ModelSet& currentModels() const noexcept { return *models_; }
+    /** Acoustic model currently used by the audio thread (offline inspection only). */
+    const ModelSet& currentModels() const noexcept;
 
     ParameterStore& params() noexcept { return params_; }
     const ParameterStore& params() const noexcept { return params_; }
@@ -104,21 +107,13 @@ private:
     void onNoteOn(int32_t note, float velocity) override { noteOn(note, velocity); }
     void onNoteOff(int32_t note) override { noteOff(note); }
     void onController(int32_t controller, float value) override;
+    void onProgramChange(int32_t program) override { applyPreset(program); }
 
     void pushEvent(const PerformanceEvent& e) noexcept;
-
-    /** Renders one internal block into blockL_/blockR_. */
     void renderBlock() noexcept;
-    void swapInNewModels() noexcept;
     void processEvents() noexcept;
-    void handleNoteOn(int32_t key, float velocity) noexcept;
-    void handleNoteOff(int32_t key) noexcept;
-    void handlePedal(Pedal pedal, float value) noexcept;
-    void handleAllNotesOff() noexcept;
-    void updateDampers() noexcept;
-    void enforcePolyphony() noexcept;
-    void renderStrings() noexcept;
-    void mixAndFinish() noexcept;
+    void selectInstrument() noexcept;
+    void finishBlock() noexcept;
     void publishMonitoring(float renderSeconds, int32_t frames) noexcept;
 
     // ---- Configuration -------------------------------------------------------------------
@@ -127,39 +122,29 @@ private:
     std::unique_ptr<ModelBuilder> builder_;
 
     // ---- Audio-thread state ----------------------------------------------------------------
-    ModelSet* models_ = nullptr;               ///< Owned; retired through the builder.
-    SoundboardResponse* soundboard_ = nullptr; ///< Owned; retired through the builder.
-    HammerSimulator hammer_;
-    ForcePulse pulse_{};
-    std::array<StringVoice, kNumKeys> voices_{};
-    SympatheticBank sympathetic_;
-    MechanicalNoise noise_;
-    PartitionedConvolver boardL_, boardR_;
+    PianoInstrument* piano_ = nullptr;  ///< Also stored in instruments_[0].
+    std::array<std::unique_ptr<Instrument>, kNumInstruments> instruments_{};
+    int32_t active_ = 0;
+    int32_t releasing_ = -1;  ///< Previous instrument still rendering its tail, or -1.
+    std::array<float, 3> pedals_{};
+    float expressionApplied_ = 1.0f;
+    std::array<bool, kNumKeys> keyHeld_{};
     Reverb reverb_;
     OutputStage output_;
-
-    std::array<bool, kNumKeys> keyHeld_{};
-    std::array<bool, kNumKeys> sostenutoLatched_{};
-    std::array<float, kNumKeys> damperTarget_{};
-    std::array<float, kNumKeys> damperEngagement_{};
-    std::array<bool, kNumKeys> voiceActive_{};
-    float sustainTarget_ = 0.0f, sustain_ = 0.0f;
-    float sostenuto_ = 0.0f, soft_ = 0.0f;
-    bool sustainDown_ = false;
-
-    // Block buffers.
-    AlignedBuffer voiceBuf_, busL_, busR_, bridge_, drive_, boardOutL_, boardOutR_, wetL_, wetR_;
-    AlignedBuffer blockL_, blockR_;
+    AlignedBuffer tailL_, tailR_, wetL_, wetR_, blockL_, blockR_;
     int32_t fifoPos_ = kBlockSize;  ///< Read position in blockL_/blockR_ (== kBlockSize: empty).
 
     // ---- Cross-thread ------------------------------------------------------------------------
     MpmcQueue<PerformanceEvent, 2048> events_;
+    std::atomic<int32_t> presetIndex_{-1};
+    std::atomic<float> expression_{1.0f};  ///< CC11 swell pedal, 0..1.
 
     std::atomic<int32_t> statActiveVoices_{0};
     std::atomic<float> statCpu_{0.0f};
     std::atomic<float> statPeakL_{0.0f}, statPeakR_{0.0f};
     std::atomic<float> statSustain_{0.0f}, statSostenuto_{0.0f}, statSoft_{0.0f};
     std::atomic<uint32_t> statGeneration_{0};
+    std::atomic<int32_t> statInstrument_{0};
     std::array<std::atomic<float>, kNumKeys> statKeyLevel_{};
     std::array<std::atomic<uint8_t>, kNumKeys> statKeyHeld_{};
     std::array<float, kScopeCapacity> scope_{};

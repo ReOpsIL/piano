@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The top bar, sharing its row with the window's traffic-light buttons:
-/// wordmark · preset selector · MIDI · CPU/voices · meter · volume.
+/// wordmark · preset pill · MIDI · CPU/voices · meter · volume.
 struct HeaderView: View {
     @Environment(EngineController.self) private var controller
 
@@ -12,7 +12,7 @@ struct HeaderView: View {
         HStack(spacing: 22) {
             Wordmark()
             Spacer(minLength: 12)
-            PresetSelector()
+            PresetPill()
             Spacer(minLength: 12)
             MIDIIndicator()
             divider
