@@ -54,11 +54,12 @@ typedef enum hk_instrument {
     HK_INSTRUMENT_ELECTRIC = 1, /**< Electro-mechanical piano (tine or reed, with pickups and amp). */
     HK_INSTRUMENT_ORGAN = 2,    /**< Tonewheel organ with drawbars, percussion, vibrato and rotary speaker. */
     HK_INSTRUMENT_SYNTH = 3,    /**< Subtractive synthesizer. */
-    HK_INSTRUMENT_COUNT = 4
+    HK_INSTRUMENT_PARTICLES = 4,/**< Granular clouds. */
+    HK_INSTRUMENT_COUNT = 5
 } hk_instrument;
 
 /** Bit mask with every instrument set. */
-#define HK_INSTRUMENT_MASK_ALL 0xFu
+#define HK_INSTRUMENT_MASK_ALL 0x1Fu
 
 /** Piano pedals. */
 typedef enum hk_pedal {
@@ -188,6 +189,7 @@ typedef struct hk_preset_info {
     const char* category;   /**< Library category, e.g. "Grand Pianos", "Tonewheel Organs". */
     const char* tags;       /**< Comma-separated search tags, e.g. "bright,pop,close". */
     int32_t instrument;     /**< hk_instrument this preset selects. */
+    int32_t layers;         /**< Extra parts of a layered patch; 0 for a single sound. */
 } hk_preset_info;
 
 /* ------------------------------------------------------------------ */
@@ -280,9 +282,10 @@ int32_t hk_preset_count(void);
 bool hk_preset_get_info(int32_t index, hk_preset_info* out);
 
 /**
- * Applies a preset to Main as a complete patch: its parameters become the preset's and the other
- * parts are disabled, returning to their role defaults. Changes between instruments leave the
- * outgoing sound and its effect tails to ring out.
+ * Applies a preset as a complete patch: Main takes its parameters, the other parts return to their
+ * role defaults, and a layered preset then sets up its own parts. Changes between instruments leave
+ * the outgoing sound and its effect tails to ring out. A layered preset builds parts it needs for
+ * the first time, which takes a few hundred milliseconds each, so call this off the main thread.
  */
 bool hk_engine_apply_preset(hk_engine* engine, int32_t index);
 

@@ -49,6 +49,7 @@ struct StringParams {
     double reactance = calib::kAdmittanceReactance;        ///< Bridge reactance / resistance.
     double admittanceSpread = calib::kAdmittanceSpread;    ///< Partial-to-partial board irregularity.
     double hammerImbalance = calib::kHammerImbalance;      ///< Hammer contact spread across a unison.
+    double aliquot = 0.0;                                  ///< Level of the sympathetic fourth string.
 };
 
 /** Coefficients of a bank of complex one-pole modes (structure of arrays, SIMD padded). */

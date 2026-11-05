@@ -13,6 +13,8 @@ struct FactoryPreset: Identifiable, Hashable, Sendable {
     let tags: [String]
     /// The instrument the preset selects (unknown values read as acoustic).
     let instrument: Instrument
+    /// True if the preset sets up more parts than Main.
+    let isLayered: Bool
 
     var id: Int { index }
 
@@ -32,7 +34,8 @@ struct FactoryPreset: Identifiable, Hashable, Sendable {
                     .split(separator: ",")
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty },
-                instrument: Instrument(engineValue: info.instrument) ?? .acoustic)
+                instrument: Instrument(engineValue: info.instrument) ?? .acoustic,
+                isLayered: info.layers > 0)
         }
     }
 }

@@ -20,8 +20,8 @@ dependency and sounds better at the same bitrate.
 - [x] **Single-part safety.** A one-part patch renders as it did before layers (test guarded).
 - [x] **Layered benchmark.** A heavy layered scenario in `hk_bench`; new budgets in `CLAUDE.md`.
 
-Budgets are in `CLAUDE.md`. Measured 2026-11-05 on an M2 Pro: one instrument 18 %, all four parts
-40 % (worst callback 58 % of its deadline), four idle parts 4.5 %. The 69 % spike did not recur in
+Budgets are in `CLAUDE.md`. Measured 2026-11-05 on an M2 Pro: one instrument 18 %, the heaviest
+patch 43 % (worst callback typically 55-75 % of its deadline), four idle parts 4.5 %. The 69 % spike did not recur in
 ten runs. Other work on the machine pre-empts hk_bench: with another build running, even the old
 engine reached 200 % on callbacks with no events, while p50 stayed the same.
 
@@ -46,14 +46,15 @@ engine reached 200 % on callbacks with no events, while p50 stayed the same.
 
 ## P2: sound sources and library
 
-- [ ] **Ambient sounds.** Generated in real time: rain, wind, ocean, room tone, vinyl. Plays with
+- [x] **Ambient sounds.** Generated in real time: rain, wind, ocean, room tone, vinyl. Plays with
       no keys held.
-- [ ] **Particles.** Granular sound engine: density, grain size, pitch spread, shimmer. Sound only.
-- [ ] **Organ types.** Transistor and pipe organs alongside the tonewheel.
-- [ ] **Layered library.** About 25 patches, new categories, and pads, strings, brass, choir and
+- [x] **Particles.** Granular sound engine: density, grain size, pitch spread, shimmer. Sound only.
+- [x] **Organ types.** Transistor and pipe organs alongside the tonewheel.
+- [x] **Layered library.** About 25 patches, new categories, and pads, strings, brass, choir and
       bass from the synth. Levels within ±3 dB (`preset_levels.py`).
 
 ## P3: string layouts
 
-- [ ] **Harpsichord string counts.** One string per register, not a grand's 1/2/3 layout.
-- [ ] **Aliquot mode.** Optional fourth string (the unison solver is limited to 3 today).
+- [x] **Harpsichord string counts.** One string per register, not a grand's 1/2/3 layout.
+- [x] **Aliquot mode.** Optional fourth string an octave up on the treble keys. It is not struck
+      and not part of the coupled unison, as on the real instruments, so the 3-string solver stays.

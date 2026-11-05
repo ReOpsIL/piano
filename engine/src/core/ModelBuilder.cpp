@@ -49,6 +49,7 @@ StringParams ModelBuilder::stringParams(const ParameterStore& p) noexcept {
     s.reactance = p.get(ParamId::BridgeReactance);
     s.admittanceSpread = p.get(ParamId::AdmittanceSpread);
     s.hammerImbalance = p.get(ParamId::HammerImbalance);
+    s.aliquot = p.get(ParamId::Aliquot);
     return s;
 }
 

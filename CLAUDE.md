@@ -2,9 +2,10 @@
 
 Guidance for working in this repository. Hammerklavier is a physical-modelling keyboard
 instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front end. The engine
-hosts three instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
-electric piano (tine or reed), and a tonewheel organ with a rotary speaker. Presets
-come from a factory library.
+hosts five instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
+electric piano (tine or reed), an organ (tonewheel with rotary speaker, transistor or pipe), a
+subtractive synthesizer and a granular instrument. Four keyboard parts can play them at once.
+Presets come from a factory library.
 
 **Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land.
 
@@ -42,7 +43,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
 - `engine/include/hk_engine.h`: the **only** host-facing API. Plain C, imported into Swift as
   `PianoEngine`. Keep it C-compatible and ABI-stable (append-only enums and structs).
 - `engine/src/instruments/`
-  - `Instrument.h`: the interface every instrument implements.
+  - `Instrument.h`: the interface every instrument implements. A new one needs a `hk_instrument`,
+    a mask in `Parameters.h`, a case in `Part.cpp`, and a case in `Instrument.swift`.
   - `piano/PianoInstrument`: strikes and plucks, dampers, pedals, two-way string coupling,
     sympathetic resonance, soundboard.
   - `electric/`: `EpVoice` (tine or reed modes, non-linear pickups), `EpAmp` (preamp and
@@ -50,6 +52,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     the shared `RotarySpeaker`).
   - `organ/`: `ToneGenerator` (91 wheels, gear-ratio tuning), `ScannerVibrato`,
     `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
+  - `synth/`: `SynthVoice` (polyBLEP oscillators, zero-delay filter, envelopes), `Synthesizer`.
+  - `particles/`: `Particles` (granular clouds from a fixed grain pool).
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
     Morph, the room, the output stage and monitoring.
@@ -58,7 +62,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     old settings. Parts are built on the control thread and never freed on the audio thread.
   - `Parameters`: the single parameter table, which drives the API, presets and UI.
   - `Presets`: the factory library, with category, tags and instrument for each preset,
-    stored as overrides of the defaults.
+    stored as overrides of the defaults. Layered patches name a base preset and extra parts.
   - `Capture`: lock-free rings for takes. `MidiFile`: Standard MIDI Files and playback sequences.
   - `ModelBuilder`: worker thread that rebuilds models.
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
@@ -76,8 +80,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `StringVoice`: one per key; a re-strike adds force to the ringing strings.
   - `SympatheticBank`.
 - `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
-- `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), mechanical noise, output
-  stage.
+- `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), ambience (generated scenes),
+  mechanical noise, output stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
@@ -104,7 +108,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `contextFor`.
 - **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
   contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
-  within ±3 dB.
+  within ±3 dB. `volume` stops at +6 dB, so a quiet sound may need more signal instead.
 - **Changing the physics or defaults**: re-run `compare.py` against both reference sets, then
   `voice_keys.py` (loudness trims depend on everything upstream), then `key_scan.py` (no key
   may brighten as it decays or jump in brightness from its neighbours), then `hk_tests`.
@@ -120,7 +124,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
 - Performance budget, on an Apple M2 Pro: `hk_bench` average ≤ 25 % of one core for one
   instrument, and `hk_bench 48000 - layered` (all four parts, two of them acoustic) ≤ 50 %. The
   worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-05:
-  18 % and 40 %, worst 38 % and 58 %. Check after touching voice, kernel, sympathetic,
+  18 % and 43 %, worst about 40 % and 55-75 %. Check after touching voice, kernel, sympathetic,
   convolution or part-mixing code, on an idle machine: `hk_bench` is not a real audio thread, so
   other work pre-empts it. A high worst callback on a callback with no events, with a normal
   p99.9, is the machine and not the engine.

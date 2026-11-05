@@ -32,7 +32,23 @@ extension EngineController {
         switch item.reference.kind {
         case .factory:
             guard let index = item.factoryIndex, let engine = currentEngine else { return }
-            if part == .main {
+            let isLayered = factoryPresets.first { $0.index == index }?.isLayered ?? false
+            if part == .main, isLayered || playsLayeredFactoryPatch {
+                // A factory patch brings its own parts and takes them away again, so browsing
+                // on from one does not leave its layers playing under the next sound.
+                playsLayeredFactoryPatch = isLayered
+                lastPresetIndex = Int32(index)
+                partQueue.async { engine.applyWholePreset(index) }
+                Task { @MainActor [weak self] in
+                    await self?.partQueueDrained()
+                    guard let self else { return }
+                    // A patch belongs to Main, even if another card was clicked while it built.
+                    self.selectPart(.main)
+                    self.adoptPartsFromEngine()
+                    self.syncFromEngine()
+                    self.finishLoading(item, recordsRecent: recordsRecent)
+                }
+            } else if part == .main {
                 engine.applyFactoryPreset(index, part: .main)
                 lastPresetIndex = Int32(index)
                 syncFromEngine()
@@ -42,7 +58,16 @@ extension EngineController {
                 sendToPart(part) { $0.applyFactoryPreset(index, part: part) }
                 Task { @MainActor [weak self] in
                     await self?.partQueueDrained()
-                    guard let self, self.selectedPart == part else { return }
+                    guard let self else { return }
+                    guard self.selectedPart == part else {
+                        // Another card was clicked meanwhile: the sound still went to this part.
+                        var state = self.presetStates[part] ?? PartPresetState()
+                        state.presetName = item.name
+                        state.loadedPreset = item.reference
+                        self.presetStates[part] = state
+                        self.updateLayout(part) { $0.enabled = true }
+                        return
+                    }
                     self.syncFromEngine()
                     self.finishLoading(item, recordsRecent: recordsRecent)
                 }

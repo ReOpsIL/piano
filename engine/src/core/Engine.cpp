@@ -40,6 +40,7 @@ void applyGain(float* left, float* right, float& gainL, float& gainR, float targ
 Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/) : fs_(sampleRate) {
     resetLayout();
     main_ = &ensurePart(HK_PART_MAIN);
+    ambience_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
     for (AlignedBuffer* b : {&partL_, &partR_, &sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_}) {
@@ -90,11 +91,30 @@ void Engine::allNotesOff() noexcept { pushEvent({PerformanceEvent::Type::AllNote
 
 void Engine::sendMidi(const uint8_t* bytes, int32_t length) noexcept { parseMidi(bytes, length, *this); }
 
-bool Engine::applyPreset(int32_t index) noexcept {
+bool Engine::applyPreset(int32_t index) {
     if (!hk::applyPreset(main_->params(), index)) return false;
     resetLayout();
     controls_[HK_PART_MAIN].presetIndex.store(index, std::memory_order_relaxed);
     presetIndex_.store(index, std::memory_order_relaxed);
+
+    for (const PresetLayer& layer : factoryPresets()[static_cast<size_t>(index)].layers) {
+        if (!applyPartPreset(layer.part, findPreset(layer.preset))) continue;
+        PartSettings s = partSettings(layer.part);
+        s.enabled = true;
+        s.levelDb = layer.levelDb;
+        s.pan = layer.pan;
+        s.transpose = layer.transpose;
+        if (layer.keyHigh != 0) s.keyHigh = layer.keyHigh;
+        setPart(layer.part, s);
+        // A split: the stacked parts play above it.
+        if (layer.part == HK_PART_LOWER) {
+            for (const int32_t above : {HK_PART_MAIN, HK_PART_COUPLED}) {
+                PartSettings upper = partSettings(above);
+                upper.keyLow = s.keyHigh + 1;
+                setPart(above, upper);
+            }
+        }
+    }
     return true;
 }
 
@@ -519,6 +539,15 @@ void Engine::finishBlock() noexcept {
     const auto B = static_cast<size_t>(kBlockSize);
     float* L = blockL_.data();
     float* R = blockR_.data();
+
+    // Ambience comes first, so it sits in the same room as the instruments.
+    const ParameterStore& store = main_->params();
+    AmbienceSettings scene;
+    scene.scene = static_cast<int32_t>(store.get(ParamId::AmbienceScene));
+    scene.level = store.get(ParamId::AmbienceLevel);
+    scene.tone = store.get(ParamId::AmbienceTone);
+    scene.motion = store.get(ParamId::AmbienceMotion);
+    ambience_.process(L, R, kBlockSize, scene);
 
     // Room. Mix is a send into the reverb rather than a level after it: the same in a steady state
     // (the reverb is linear), but a patch with a drier room lets the existing tail ring out.

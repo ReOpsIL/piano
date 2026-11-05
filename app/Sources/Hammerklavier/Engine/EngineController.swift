@@ -72,6 +72,8 @@ final class EngineController {
     var selectedPart = KeyboardPart.main
     /// Main/Coupled balance: 0 Main, 0.5 both, 1 Coupled.
     var morph: Float = 0.5
+    /// True while Main holds a layered factory patch.
+    @ObservationIgnored var playsLayeredFactoryPatch = false
     /// Preset state of the parts that are not selected.
     @ObservationIgnored var presetStates: [KeyboardPart: PartPresetState] = [:]
     /// Parts from the saved session, until the first engine takes them over.

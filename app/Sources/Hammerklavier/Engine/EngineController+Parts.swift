@@ -157,6 +157,22 @@ extension EngineController {
         morph = engine.morph
     }
 
+    /// Takes on the layout and part sounds a whole patch set up in the engine.
+    func adoptPartsFromEngine() {
+        syncLayoutsFromEngine()
+        guard let engine = currentEngine else { return }
+        for part in KeyboardPart.allCases where part != .main {
+            let index = Int(engine.partStatus(part).preset_index)
+            guard let preset = factoryPresets.first(where: { $0.index == index }) else {
+                presetStates[part] = nil
+                continue
+            }
+            presetStates[part] = PartPresetState(presetName: preset.name,
+                                                 loadedPreset: PresetReference(kind: .factory, name: preset.name),
+                                                 baseline: nil)
+        }
+    }
+
     // MARK: Patches
 
     /// Parameter values of Main, whichever part is selected.

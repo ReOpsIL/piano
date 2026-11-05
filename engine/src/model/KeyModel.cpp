@@ -289,6 +289,34 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         }
     }
 
+    // Optional aliquot: a fourth string an octave up on the treble keys, never struck by the
+    // hammer. It shares the bridge and takes its energy from the strings through it, so it is a
+    // separate resonator rather than part of the coupled unison, and it rings on as a quiet halo.
+    if (sp.aliquot > 0.0 && key.midi >= calib::kFirstAliquotKey) {
+        const double fOct = 2.0 * key.f0;
+        const double bOct = 4.0 * key.inharmonicity;
+        const double lOct = 0.5 * key.lengthM;
+        const double beta = key.strikeRatio;
+        for (int32_t n = 1; n <= calib::kAliquotPartials; ++n) {
+            const double nd = static_cast<double>(n);
+            const double fn = nd * fOct * std::sqrt(1.0 + bOct * nd * nd);
+            if (fn > fMax || static_cast<int32_t>(modes.size()) >= kMaxModesPerKey) break;
+            const double omega = kTwoPi * fn;
+            double reactance = 0.0;
+            const double sigmaBridge = 2.0 * fOct * key.impedance * bridgeAdmittance(key, n + 300, fn, sp, reactance) *
+                                       sp.bridgeCoupling * calib::kAliquotCoupling;
+            const double g = 2.0 * std::sin(nd * kPi * beta) / (key.densityKgM * lOct);
+            const double outFactor = key.tensionN * nd * kPi / lOct * ((n & 1) ? -1.0 : 1.0) * outScale;
+            ModeSpec spec;
+            spec.lambda = cplx(-(b1 + b3 * fn * fn + sigmaBridge), omega);
+            spec.weightAll = sp.aliquot * calib::kAliquotLevel * outFactor * cplx(0.0, -g / omega);
+            spec.weightLast = spec.weightAll;
+            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            spec.drive = cplx(4.0 * sigmaBridge, 0.0);
+            modes.push_back(spec);
+        }
+    }
+
     // Cull negligible modes.
     double strongest = 0.0;
     for (const ModeSpec& s : modes) strongest = std::max(strongest, std::abs(s.weightAll));

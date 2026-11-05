@@ -65,6 +65,7 @@ private:
 
     const ParameterStore& params_;
     double fs_;
+    int32_t organType_ = 0;  ///< 0 tonewheel, 1 transistor, 2 pipe.
     ToneGenerator generator_;
     ScannerVibrato vibrato_;
     RotarySpeaker rotary_;

@@ -13,7 +13,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     /// the instrument itself, so a new instrument's groups land on Sound.
     static func of(group: String) -> ParameterPage {
         switch group {
-        case "Effects", "Room", "Output": .effects
+        case "Effects", "Ambience", "Room", "Output": .effects
         case "Keyboard", "Tuning": .keyboard
         default: .sound
         }

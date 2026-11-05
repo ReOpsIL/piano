@@ -11,6 +11,10 @@
 
 namespace hk {
 namespace {
+constexpr int32_t kTransistor = 1, kPipe = 2;
+constexpr float kTransistorAttackSec = 0.0015f;  ///< Electronic keying: instant, without a click.
+constexpr float kPipeSpeechSec = 0.035f;         ///< A pipe takes tens of milliseconds to speak.
+constexpr double kChiffSec = 0.012;              ///< The breath of air as a pipe starts.
 
 /** Semitone offset of each drawbar's harmonic from the 8' fundamental. */
 constexpr int32_t kBarOffset[9] = {-12, 7, 0, 12, 19, 24, 28, 31, 36};
@@ -140,7 +144,11 @@ void TonewheelOrgan::readSettings() noexcept {
             gainsDirty_ = true;
         }
     }
-    clickLevel_ = params_.get(ParamId::KeyClick);
+    organType_ = static_cast<int32_t>(params_.get(ParamId::OrganType));
+    generator_.setType(organType_);
+    // Transistors switch electronically, so they have no contacts to click. On a pipe, the same
+    // control is the chiff of air starting to speak.
+    clickLevel_ = organType_ == kTransistor ? 0.0f : params_.get(ParamId::KeyClick);
     leakLevel_ = 0.0025f * params_.get(ParamId::Leakage);
 
     const float a4 = params_.get(ParamId::TuningA4);
@@ -195,11 +203,14 @@ void TonewheelOrgan::render(float* left, float* right) noexcept {
     readSettings();
 
     // Click softness: an abrupt contact (click 1) vs. a few-millisecond fade (click 0).
-    const float smoothSec = 0.004f * (1.0f - clickLevel_) + 0.00005f;
+    float smoothSec = 0.004f * (1.0f - clickLevel_) + 0.00005f;
+    if (organType_ == kTransistor) smoothSec = kTransistorAttackSec;
+    if (organType_ == kPipe) smoothSec = kPipeSpeechSec;
     const float smooth = 1.0f - std::exp(-1.0f / (smoothSec * static_cast<float>(fs_)));
     const bool slowPerc = params_.get(ParamId::PercDecay) >= 0.5f;
     const float percDecay = static_cast<float>(std::exp(-kLn1000 / ((slowPerc ? kPercSlowT60 : kPercFastT60) * fs_)));
-    const float clickDecay = static_cast<float>(std::exp(-1.0 / (0.0015 * fs_)));
+    const double clickSec = organType_ == kPipe ? kChiffSec : 0.0015;
+    const float clickDecay = static_cast<float>(std::exp(-1.0 / (clickSec * fs_)));
     const float leakTarget = heldCount_ > 0 ? 1.0f : 0.0f;
     leakEnv_ += (leakTarget - leakEnv_) * (leakTarget > leakEnv_ ? 0.2f : 0.01f);
     const float leak = leakLevel_ * leakEnv_;

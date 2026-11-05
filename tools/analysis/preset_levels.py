@@ -29,7 +29,12 @@ PRESETS = os.path.join(ROOT, "engine", "src", "core", "Presets.cpp")
 
 def preset_names() -> list[tuple[str, str]]:
     text = open(PRESETS).read()
-    return re.findall(r'P\("([^"]+)",\s*"([^"]+)"', text)
+    # P(name, category, ...) is one sound; L(name, description, ...) is a layered patch. The order
+    # must match the engine's, because presets are rendered by index.
+    rows = []
+    for kind, name, second in re.findall(r'\b([PL])\("([^"]+)",\s*"([^"]+)"', text):
+        rows.append((name, second if kind == "P" else "Layers & Splits"))
+    return rows
 
 
 def main() -> int:

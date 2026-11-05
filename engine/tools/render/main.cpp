@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
     hk::Engine engine(o.sampleRate, hk::kBlockSize);
     if (!o.preset.empty()) {
         const int idx = presetIndex(o.preset);
-        if (!hk::applyPreset(engine.params(), idx)) {
+        if (!engine.applyPreset(idx)) {
             std::fprintf(stderr, "unknown preset '%s'\n", o.preset.c_str());
             return 2;
         }

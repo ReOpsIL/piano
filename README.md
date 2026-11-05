@@ -8,10 +8,12 @@ and a SwiftUI front end lets you play it, browse its library and voice it.
 |---|---|
 | **Acoustic pianos**: concert, chamber and baby grands, uprights, honky-tonk, felt, fortepiano, harpsichord, electric grand | Felt hammers or quills, stiff coupled strings, longitudinal vibration, bridge, soundboard, dampers, pedals, sympathetic resonance, action noises |
 | **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
-| **Tonewheel organ** | 91 gear-ratio-tuned tonewheels, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
+| **Organs**: tonewheel, transistor combo and pipe | 91 gear-ratio-tuned generators, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
+| **Synthesizer** | Two band-limited oscillators, sub and noise, up to five panned unison voices, a zero-delay resonant filter, two envelopes and an LFO |
+| **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing |
 
-The library has **69 presets in 7 categories**, and the instruments expose about
-80 parameters. The acoustic engine belongs to the same family as Pianoteq:
+The library has **113 presets in 10 categories**, and the instruments expose about
+132 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -89,13 +91,29 @@ They sit in the row of cards under the header.
   part. The light on the card switches it on or off.
 - **Each part has:** level, pan, transpose, key range, velocity range, and options for pedals and
   low-note playing.
-- **Shared settings:** Room and Output apply to the whole patch.
+- **Shared settings:** Room, Output and Ambience apply to the whole patch.
+- **Morph:** the strip beside the pedals balances Main and Coupled. Drag or scroll it, press `M` to
+  glide from end to end, or `,` and `.` to nudge it. MIDI CC 16 drives it too.
+- **Chord display:** the chord you play appears in large type over the visualiser.
 - **Effects:** phaser, chorus and echo are available on every part, on the Effects & Room page.
 - **Changing sounds:** the old sound and its echoes ring out while the new one takes over.
 - **Saving:** a user preset saves the whole patch, with every part.
 
 Each part you enable uses more CPU: four parts playing heavily take about 40% of one core on an
 M2 Pro.
+
+## Ambient sounds
+
+Rain, wind, ocean, room tone and vinyl are generated in real time rather than played from
+recordings, on the Effects & Room page. They play with no keys held, sit in the same room as the
+instruments, and belong to the whole patch.
+
+## Advanced controls
+
+Cards with more to offer have an **advanced** switch in their corner. On the acoustic pianos this
+reveals strings per note by register, polarisation, bridge reactance, board irregularity, felt
+wear, soundboard onset and an aliquot string. Defaults are the calibrated values. The Keyboard &
+Tuning page has seven historical temperaments, and Output has a three-band master EQ.
 
 ## Recording and playback
 
@@ -123,7 +141,8 @@ Click the preset name in the header, or press ⌘L, to open the library.
   (expression) pedal.
 
 Categories: Grand Pianos (13), Uprights & Vintage (6), Felt & Creative (7),
-Early Keyboards (4), Electric Pianos (24), Tonewheel Organs (13) and Studio
+Early Keyboards (5), Electric Pianos (24), Tonewheel Organs (13), Combo & Pipe
+Organs (6), Synthesizers (8), Particles (6), Layers & Splits (23) and Studio
 Tools (2). Every preset is level-matched to within ±3 dB of the library
 median.
 

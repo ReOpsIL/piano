@@ -25,8 +25,6 @@ struct MorphStrip: View {
                 HStack {
                     Text("main")
                     Spacer()
-                    Text("morph").foregroundStyle(isActive ? Palette.accent : Palette.textTertiary)
-                    Spacer()
                     Text("coupled")
                 }
                 .font(Typography.caption)

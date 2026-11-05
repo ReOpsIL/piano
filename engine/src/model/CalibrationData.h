@@ -127,6 +127,16 @@ inline constexpr double kPolarizationLevel = 0.12;
 inline constexpr double kPolarizationCoupling = 0.04;
 inline constexpr double kPolarizationDetuneCents = 0.25;
 
+/**
+ * Aliquot string: first key it appears on, partials modelled, its bridge coupling relative to a
+ * struck string, and its level. It takes energy through the bridge rather than from the hammer, so
+ * this is the small fraction of the strike that reaches it.
+ */
+inline constexpr int kFirstAliquotKey = 60;  // C4
+inline constexpr int kAliquotPartials = 8;
+inline constexpr double kAliquotCoupling = 0.15;
+inline constexpr double kAliquotLevel = 0.2;
+
 /** Random spread of the hammer contact across the strings of a unison (uneven felt wear). */
 inline constexpr double kHammerImbalance = 0.08;
 

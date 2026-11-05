@@ -29,6 +29,9 @@ public:
     /** Computes wheel frequencies (scaled from A = 440 to `a4Hz`) and levels. */
     void prepare(double sampleRate, double a4Hz);
 
+    /** Selects what the generators are: 0 tonewheels, 1 transistor dividers, 2 organ pipes. */
+    void setType(int32_t type) noexcept { type_ = type; }
+
     /** Re-tunes all wheels (motor speed change). Cheap; call when A4 changes. */
     void setTuning(double a4Hz) noexcept;
 
@@ -43,11 +46,19 @@ public:
 
 private:
     static constexpr int32_t kTableSize = 4096;
+    /** Wheels from here up use the plainer table, which keeps their harmonics below Nyquist. */
+    static constexpr int32_t kFirstHighWheel = 48;
+
+    /** The other generator types: wave tables instead of near-sines. */
+    float tickShaped(const float* gain) noexcept;
 
     double fs_ = 48000.0;
     double tuning_ = 1.0;
     std::array<double, kWheels> frequency_{};
     std::array<float, kWheels> phase_{};
+    int32_t type_ = 0;
+    /** [type - 1][low or high wheels]: transistor and pipe wave shapes. */
+    std::array<std::array<std::array<float, kTableSize + 1>, 2>, 2> shaped_{};
     std::array<float, kWheels> increment_{};
     std::array<float, kWheels> level_{};
     std::array<float, kWheels> third_{};  ///< Third-harmonic content.

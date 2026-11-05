@@ -42,6 +42,7 @@
 #include "core/Parameters.h"
 #include "core/Part.h"
 #include "dsp/Simd.h"
+#include "fx/Ambience.h"
 #include "fx/OutputStage.h"
 #include "fx/Reverb.h"
 #include "instruments/Instrument.h"
@@ -108,8 +109,11 @@ public:
     void sendMidi(const uint8_t* bytes, int32_t length) noexcept;
     void allNotesOff() noexcept;
 
-    /** Applies factory preset `index` (any thread). Returns false if out of range. */
-    bool applyPreset(int32_t index) noexcept;
+    /**
+     * Applies factory preset `index` as a whole patch (any thread except audio). A layered preset
+     * builds the parts it needs. Returns false if out of range.
+     */
+    bool applyPreset(int32_t index);
 
     /** Resets Main to its defaults and disables the other parts. */
     void resetParams() noexcept;
@@ -239,6 +243,7 @@ private:
     std::array<float, 3> pedals_{};
     float expressionApplied_ = 1.0f;
     std::array<bool, kNumKeys> keyHeld_{};
+    Ambience ambience_;
     Reverb reverb_;
     OutputStage output_;
     AlignedBuffer partL_, partR_, sendL_, sendR_, wetL_, wetR_, blockL_, blockR_;

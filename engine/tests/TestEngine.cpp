@@ -781,3 +781,244 @@ TEST_CASE("synth: every preset is silent at rest and finite when played hard") {
         for (float sample : played) CHECK(std::isfinite(sample));
     }
 }
+
+// ---- Ambience ---------------------------------------------------------------------------------
+
+namespace {
+
+/** Renders the scene alone, with no notes played. */
+std::vector<float> ambience(float scene, float level = 0.5f, float motion = 0.5f) {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::AmbienceScene, scene);
+    engine.params().set(hk::ParamId::AmbienceLevel, level);
+    engine.params().set(hk::ParamId::AmbienceMotion, motion);
+    std::vector<float> out;
+    renderSeconds(engine, 3.0, out);
+    return out;
+}
+
+/** Zero-crossing rate: a rough measure of brightness. */
+double crossingRate(const std::vector<float>& x) {
+    size_t crossings = 0;
+    for (size_t i = 1; i < x.size(); ++i) crossings += (x[i - 1] < 0.0f) != (x[i] < 0.0f);
+    return static_cast<double>(crossings) / static_cast<double>(x.size());
+}
+
+}  // namespace
+
+TEST_CASE("ambience: off is exact silence") {
+    CHECK(rmsOf(ambience(0.0f)) == 0.0);
+}
+
+TEST_CASE("ambience: every scene plays with no keys held, finite and below clipping") {
+    for (float scene : {1.0f, 2.0f, 3.0f, 4.0f, 5.0f}) {
+        const std::vector<float> x = ambience(scene);
+        CHECK(rmsOf(x, 4800) > 1e-4);
+        for (float sample : x) CHECK(std::isfinite(sample) && std::abs(sample) < 2.0f);
+    }
+}
+
+TEST_CASE("ambience: scenes differ, and level scales them") {
+    constexpr float kRain = 1.0f, kRoom = 4.0f;
+    CHECK(crossingRate(ambience(kRain)) > 2.0 * crossingRate(ambience(kRoom)));
+    CHECK(rmsOf(ambience(kRain, 0.8f), 4800) > 2.0 * rmsOf(ambience(kRain, 0.3f), 4800));
+}
+
+TEST_CASE("ambience: changing scene does not click") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::AmbienceScene, 4.0f);
+    std::vector<float> out;
+    renderSeconds(engine, 0.5, out);
+    engine.params().set(hk::ParamId::AmbienceScene, 3.0f);
+    renderSeconds(engine, 0.5, out);
+    float worst = 0.0f;
+    for (size_t i = 1; i < out.size(); ++i) worst = std::max(worst, std::abs(out[i] - out[i - 1]));
+    CHECK(worst < 0.1f);
+}
+
+// ---- Particles --------------------------------------------------------------------------------
+
+TEST_CASE("particles: a held note is a cloud that fades after release") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Glass Rain"));
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::ParticleFade, 0.2f);
+    std::vector<float> rest, out;
+    renderSeconds(engine, 0.2, rest);
+    CHECK(rmsOf(rest) == 0.0);
+    engine.noteOn(72, 0.8f);
+    renderSeconds(engine, 0.6, out);
+    CHECK(rmsOf(out) > 1e-3);
+    CHECK(engine.status().activeVoices == 1);
+    engine.noteOff(72);
+    renderSeconds(engine, 2.0, out);
+    CHECK(engine.status().activeVoices == 0);
+}
+
+TEST_CASE("particles: pitch centres on the note") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Deep Drift"));
+    for (const auto& [id, value] : std::vector<std::pair<hk::ParamId, float>>{
+             {hk::ParamId::ReverbMix, 0.0f}, {hk::ParamId::FxChorus, 0.0f}, {hk::ParamId::ParticleShimmer, 0.0f},
+             {hk::ParamId::ParticleSpread, 0.0f}, {hk::ParamId::ParticleBloom, 0.01f},
+             {hk::ParamId::ParticleScatter, 0.0f}}) {
+        engine.params().set(id, value);
+    }
+    std::vector<float> out;
+    engine.noteOn(69, 0.8f);
+    renderSeconds(engine, 1.5, out);
+    CHECK_NEAR(crossingHz(out, 24000), 440.0, 2.0);
+}
+
+TEST_CASE("particles: density is not a volume knob") {
+    const auto level = [](float density) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset("Glass Rain"));
+        engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+        engine.params().set(hk::ParamId::ParticleDensity, density);
+        engine.params().set(hk::ParamId::ParticleSize, 100.0f);
+        std::vector<float> out;
+        engine.noteOn(72, 0.8f);
+        renderSeconds(engine, 1.5, out);
+        return rmsOf(out, 24000);
+    };
+    const double sparse = level(20.0f), dense = level(120.0f);
+    CHECK(dense < 2.0 * sparse);
+    CHECK(sparse < 2.0 * dense);
+}
+
+TEST_CASE("particles: an overfull pool stays finite and every key still ends") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Shimmer Haze"));
+    engine.params().set(hk::ParamId::ParticleDensity, 200.0f);
+    engine.params().set(hk::ParamId::ParticleSize, 800.0f);
+    engine.params().set(hk::ParamId::ParticleFade, 0.05f);
+    std::vector<float> out;
+    for (int note = 40; note < 90; note += 2) engine.noteOn(note, 1.0f);
+    renderSeconds(engine, 1.0, out);
+    for (float sample : out) CHECK(std::isfinite(sample));
+    for (int note = 40; note < 90; note += 2) engine.noteOff(note);
+    renderSeconds(engine, 3.0, out);
+    CHECK(engine.status().activeVoices == 0);
+}
+
+// ---- Organ types ------------------------------------------------------------------------------
+
+TEST_CASE("organ types: transistor is brighter than tonewheel, and a pipe speaks slowly") {
+    const auto play = [](float type) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset("Flute 8'"));
+        engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+        engine.params().set(hk::ParamId::RotaryMix, 0.0f);
+        engine.params().set(hk::ParamId::OrganType, type);
+        engine.params().set(hk::ParamId::KeyClick, 0.0f);
+        std::vector<float> settle, out;
+        renderSeconds(engine, 0.05, settle);
+        engine.noteOn(60, 0.8f);
+        renderSeconds(engine, 1.0, out);
+        return out;
+    };
+    const auto brightness = [](const std::vector<float>& x) {  // high-frequency energy share
+        double energy = 0.0, slope = 0.0;
+        for (size_t i = 1; i < x.size(); ++i) {
+            energy += static_cast<double>(x[i]) * x[i];
+            slope += std::pow(static_cast<double>(x[i]) - x[i - 1], 2.0);
+        }
+        return slope / std::max(energy, 1e-12);
+    };
+    const auto tonewheel = play(0.0f), transistor = play(1.0f), pipe = play(2.0f);
+    CHECK(brightness(transistor) > 1.5 * brightness(tonewheel));
+
+    const auto earlyLevel = [](const std::vector<float>& x) {
+        return rmsOf(std::vector<float>(x.begin(), x.begin() + 480));
+    };
+    CHECK(earlyLevel(pipe) < 0.7 * rmsOf(pipe, 9600));
+    CHECK(earlyLevel(transistor) > 0.7 * rmsOf(transistor, 9600));
+}
+
+TEST_CASE("organ types: tonewheel is unchanged by the new tables") {
+    const auto play = [](bool touchType) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset("Gospel"));
+        if (touchType) engine.params().set(hk::ParamId::OrganType, 0.0f);
+        return playChord(engine, 0.5);
+    };
+    CHECK(differenceRms(play(false), play(true)) == 0.0);
+}
+
+// ---- Layered library --------------------------------------------------------------------------
+
+TEST_CASE("layered presets: every layer names a real preset") {
+    for (const hk::Preset& preset : hk::factoryPresets()) {
+        if (preset.base != nullptr) CHECK(hk::findPreset(preset.base) >= 0);
+        for (const hk::PresetLayer& layer : preset.layers) {
+            if (hk::findPreset(layer.preset) < 0) std::printf("    missing: %s\n", layer.preset);
+            CHECK(hk::findPreset(layer.preset) >= 0);
+        }
+    }
+}
+
+TEST_CASE("layered presets: a stack enables its parts, a split moves Main up") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Grand & Warm Pad"));
+    CHECK(engine.partSettings(HK_PART_COUPLED).enabled);
+    CHECK(engine.partStatus(HK_PART_COUPLED).instrument == HK_INSTRUMENT_SYNTH);
+    CHECK(engine.partStatus(HK_PART_COUPLED).presetIndex == factoryPreset("Warm Pad"));
+    CHECK(engine.partStatus(HK_PART_MAIN).instrument == HK_INSTRUMENT_ACOUSTIC);
+
+    engine.applyPreset(factoryPreset("Bass & Tines"));
+    CHECK(!engine.partSettings(HK_PART_COUPLED).enabled);
+    CHECK(engine.partSettings(HK_PART_LOWER).enabled);
+    CHECK(engine.partSettings(HK_PART_LOWER).keyHigh == 47);
+    CHECK(engine.partSettings(HK_PART_MAIN).keyLow == 48);
+
+    engine.applyPreset(factoryPreset("Concert Grand"));
+    CHECK(!engine.partSettings(HK_PART_LOWER).enabled);
+    CHECK(engine.partSettings(HK_PART_MAIN).keyLow == 21);
+}
+
+TEST_CASE("layered presets: a patch can bring its ambience") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Felt & Rain"));
+    CHECK(engine.params().get(hk::ParamId::AmbienceScene) == 1.0f);
+    std::vector<float> out;
+    renderSeconds(engine, 0.5, out);
+    CHECK(rmsOf(out, 4800) > 1e-4);
+    CHECK(engine.params().get(hk::ParamId::Sustain) ==
+          [] { hk::ParameterStore s; hk::applyPreset(s, factoryPreset("Felt Piano")); return s.get(hk::ParamId::Sustain); }());
+}
+
+// ---- String layouts ---------------------------------------------------------------------------
+
+TEST_CASE("string layouts: harpsichord registers have their real string counts") {
+    const auto strings = [](const char* preset, int key) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset(preset));
+        engine.rebuildNow();
+        return engine.currentModels().keys[static_cast<size_t>(key)].design.stringCount;
+    };
+    for (int key : {0, 40, 80}) {
+        CHECK(strings("Harpsichord 8'", key) == 2);
+        CHECK(strings("Harpsichord Single 8'", key) == 1);
+    }
+    CHECK(strings("Concert Grand", 0) == 1);
+    CHECK(strings("Concert Grand", 80) == 3);
+}
+
+TEST_CASE("string layouts: the aliquot adds a halo only to the treble") {
+    const auto play = [](int midi, float aliquot) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.applyPreset(factoryPreset("Anechoic"));
+        engine.params().set(hk::ParamId::Aliquot, aliquot);
+        engine.rebuildNow();
+        std::vector<float> out;
+        engine.noteOn(midi, 0.7f);
+        renderSeconds(engine, 1.0, out);
+        return out;
+    };
+    CHECK(differenceRms(play(48, 0.0f), play(48, 1.0f)) == 0.0);  // below C4
+    const auto plain = play(72, 0.0f), halo = play(72, 1.0f);
+    CHECK(differenceRms(plain, halo) > 1e-4 * rmsOf(plain));
+}

@@ -9,7 +9,8 @@
  *
  * Usage: hk_bench [sampleRate] [sympathetic|-] [layered]
  * "layered" plays the heaviest patch the engine supports: all four parts across the whole
- * keyboard, two of them full acoustic pianos, with effects on the rest.
+ * keyboard, two of them full acoustic pianos, the others a unison pad and dense particles, over
+ * rain.
  */
 #include <algorithm>
 #include <chrono>
@@ -78,8 +79,9 @@ int main(int argc, char** argv) {
     const bool layered = argc > 3 && std::strcmp(argv[3], "layered") == 0;
     if (layered) {
         addFullRangePart(engine, HK_PART_COUPLED, "Concert Grand");
-        addFullRangePart(engine, HK_PART_LOWER, "Tine Space Echo");
-        addFullRangePart(engine, HK_PART_PEDAL, "Gospel");
+        addFullRangePart(engine, HK_PART_LOWER, "Warm Pad");
+        addFullRangePart(engine, HK_PART_PEDAL, "Shimmer Haze");
+        engine.params().set(hk::ParamId::AmbienceScene, 1.0f);
     }
     engine.setPedal(hk::Pedal::Sustain, 1.0f);
     std::vector<float> l(callback), r(callback);

@@ -30,14 +30,15 @@ constexpr uint32_t A = kMaskAcoustic;
 constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t Y = kMaskSynth;
+constexpr uint32_t P = kMaskParticles;
 constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
-    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y},
-    {"Keyboard", ALL}, {"Tuning", ALL}, {"Room", ALL}, {"Output", ALL},
+    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y}, {"Particles", P},
+    {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -61,7 +62,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
     {"velocity_curve", "Velocity Curve", "Keyboard", "",
      "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y},
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P},
 
     // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
@@ -143,8 +144,8 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Instrument selection (hidden; set by presets) ---------------------------------------
     {"instrument", "Instrument", "Output", "",
      "Active instrument engine.",
-     0.0f, 3.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
-     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer"},
+     0.0f, 4.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
+     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
     {"piano_size", "Size", "Strings", "m",
@@ -281,18 +282,18 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
     {"temperament", "Temperament", "Tuning", "",
      "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
-     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y,
+     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P,
      "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
     {"temperament_key", "Key", "Tuning", "",
      "The key the temperament is centred on: its sweetest key.",
-     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y,
+     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P,
      "C|D♭|D|E♭|E|F|F♯|G|A♭|A|B♭|B"},
 
     // ---- Acoustic: advanced model values -------------------------------------------------------
     {"single_strings_top", "1 String To", "Strings", "note",
-     "Highest key with one string per note. A grand changes to two strings at F1; a harpsichord "
-     "register has one string on every key.",
-     21.0f, 108.0f, 28.0f, kInt | kRebuild | kAdvanced, S::KeyModel, A},
+     "Highest key with one string per note. A grand changes to two strings at F1; a single "
+     "harpsichord register has one string on every key. Below A0 means none.",
+     20.0f, 108.0f, 28.0f, kInt | kRebuild | kAdvanced, S::KeyModel, A},
     {"double_strings_top", "2 Strings To", "Strings", "note",
      "Highest key with two strings per note; keys above it have three.",
      21.0f, 108.0f, 41.0f, kInt | kRebuild | kAdvanced, S::KeyModel, A},
@@ -365,6 +366,43 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.0f, 0, S::Live, Y},
     {"synth_tremolo", "Tremolo", "Modulation", "", "LFO to the level.",
      0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+
+    // ---- Ambience (patch-wide, like Room and Output) -----------------------------------------------
+    {"ambience_scene", "Scene", "Ambience", "", "A sound of the surroundings, generated in real time. Plays with no keys held.",
+     0.0f, 5.0f, 0.0f, kChoice, S::Live, ALL, "Off|Rain|Wind|Ocean|Room|Vinyl"},
+    {"ambience_level", "Level", "Ambience", "", "Level of the scene.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"ambience_tone", "Tone", "Ambience", "", "Darker or brighter.",
+     -1.0f, 1.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"ambience_motion", "Motion", "Ambience", "", "How busy the scene is: heavier rain, stronger gusts, shorter waves.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+
+    // ---- Particles ---------------------------------------------------------------------------------
+    {"particle_source", "Source", "Particles", "", "What each grain is made of.",
+     0.0f, 4.0f, 1.0f, kChoice, S::Live, P, "Sine|Bell|Glass|Reed|Air"},
+    {"particle_density", "Density", "Particles", "/s", "Grains per second, per note: from separate glints to a solid texture.",
+     1.0f, 200.0f, 30.0f, kLog, S::Live, P},
+    {"particle_size", "Size", "Particles", "ms", "Length of each grain.",
+     10.0f, 800.0f, 180.0f, kLog, S::Live, P},
+    {"particle_spread", "Pitch Spread", "Particles", "ct", "Random pitch of each grain around the note.",
+     0.0f, 1200.0f, 12.0f, 0, S::Live, P},
+    {"particle_shimmer", "Shimmer", "Particles", "", "Chance of a grain jumping up an octave or two.",
+     0.0f, 1.0f, 0.2f, 0, S::Live, P},
+    {"particle_scatter", "Scatter", "Particles", "", "Stereo spread of the grains.",
+     0.0f, 1.0f, 0.7f, 0, S::Live, P},
+    {"particle_bloom", "Bloom", "Particles", "s", "Time for a cloud to reach full level.",
+     0.01f, 8.0f, 0.2f, kLog, S::Live, P},
+    {"particle_fade", "Fade", "Particles", "s", "Time for a cloud to die away after the key is released.",
+     0.05f, 12.0f, 1.5f, kLog, S::Live, P},
+
+    // ---- Organ types and the aliquot string --------------------------------------------------------
+    {"organ_type", "Type", "Organ", "",
+     "Tonewheels are near-sine and click at the key. Transistor organs are buzzy and instant. Pipes "
+     "speak slowly, with a breathy chiff (Key Click sets its level).",
+     0.0f, 2.0f, 0.0f, kChoice, S::Live, O, "Tonewheel|Transistor|Pipe"},
+    {"aliquot", "Aliquot", "Strings", "",
+     "An extra string an octave above each treble note. It is not struck, but rings in sympathy.",
+     0.0f, 1.0f, 0.0f, kRebuild | kAdvanced, S::KeyModel, A},
 }};
 // clang-format on
 

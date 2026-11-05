@@ -9,7 +9,11 @@
  *
  * Categories (contiguous, in display order):
  *   Grand Pianos, Uprights & Vintage, Felt & Creative, Early Keyboards,
- *   Electric Pianos, Tonewheel Organs, Synthesizers, Studio Tools.
+ *   Electric Pianos, Tonewheel Organs, Combo & Pipe Organs, Synthesizers, Particles,
+ *   Layers & Splits, Studio Tools.
+ *
+ * A layered preset names a base preset for Main and other presets for its extra parts, so it
+ * keeps up with any recalibration of those sounds.
  *
  * Organ registrations are written as the conventional nine-digit drawbar
  * string (16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1') via the `bars()` helper.
@@ -17,6 +21,7 @@
 #include "core/Presets.h"
 
 #include <array>
+#include <cstring>
 
 #include "core/Parameters.h"
 #include "hk_engine.h"
@@ -29,6 +34,7 @@ constexpr int32_t kAcoustic = HK_INSTRUMENT_ACOUSTIC;
 constexpr int32_t kElectric = HK_INSTRUMENT_ELECTRIC;
 constexpr int32_t kOrgan = HK_INSTRUMENT_ORGAN;
 constexpr int32_t kSynth = HK_INSTRUMENT_SYNTH;
+constexpr int32_t kParticles = HK_INSTRUMENT_PARTICLES;
 
 /** Expands a 9-digit drawbar registration ("888000000") into parameter values (prefix of a preset). */
 constexpr std::array<PresetValue, 9> bars(const char (&r)[10]) {
@@ -84,8 +90,9 @@ constexpr std::array kWideOpen = std::to_array<V>({{"stereo_width", 1.5f}, {"sym
 
 // ---- Early Keyboards ----------------------------------------------------------------------------
 constexpr std::array kFortepiano = std::to_array<V>({{"piano_size", 2.2f}, {"hammer_mass", 0.55f}, {"hammer_hardness", 0.8f}, {"hammer_hardening", 0.3f}, {"bridge_coupling", 1.6f}, {"sustain", 0.55f}, {"unison_detune", 1.0f}, {"soundboard_resonance", 0.3f}, {"stretch", 0.3f}, {"tuning_a4", 430.0f}, {"damper_strength", 1.6f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}, {"volume", 5.0f}});
-constexpr std::array kHarpsichord = std::to_array<V>({{"excitation", 1.0f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}});
-constexpr std::array kHarpsichord84 = std::to_array<V>({{"excitation", 1.0f}, {"octave_choir", 0.7f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.22f}, {"reverb_size", 0.5f}, {"volume", -2.0f}});
+constexpr std::array kHarpsichord = std::to_array<V>({{"single_strings_top", 20}, {"double_strings_top", 108}, {"excitation", 1.0f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}});
+constexpr std::array kHarpsichordSingle = std::to_array<V>({{"single_strings_top", 108}, {"excitation", 1.0f}, {"piano_size", 2.3f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}});
+constexpr std::array kHarpsichord84 = std::to_array<V>({{"single_strings_top", 20}, {"double_strings_top", 108}, {"excitation", 1.0f}, {"octave_choir", 0.7f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.22f}, {"reverb_size", 0.5f}, {"volume", -2.0f}});
 constexpr std::array kLute = std::to_array<V>({{"excitation", 1.0f}, {"piano_size", 2.3f}, {"unison_detune", 0.6f}, {"inharmonicity", 0.4f}, {"sustain", 0.4f}, {"string_hf_damping", 3.5f}, {"hammer_hardness", 0.35f}, {"soundboard_resonance", 0.6f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.35f}});
 
 // ---- Electric Pianos ------------------------------------------------------------------------------
@@ -124,12 +131,21 @@ constexpr auto kOrganRock = organ("888000000", std::to_array<V>({{"organ_drive",
 constexpr auto kOrganBlues = organ("888800000", std::to_array<V>({{"perc_on", 1.0f}, {"perc_harmonic", 0.0f}, {"vibrato_mode", 6.0f}, {"organ_drive", 0.25f}, {"volume", -3.0f}}));
 constexpr auto kOrganBallad = organ("008800000", std::to_array<V>({{"vibrato_mode", 5.0f}, {"key_click", 0.2f}, {"organ_tone", 0.45f}, {"reverb_mix", 0.25f}, {"volume", 1.5f}}));
 constexpr auto kOrganSoul = organ("888600000", std::to_array<V>({{"vibrato_mode", 6.0f}, {"rotary_speed", 1.0f}, {"organ_drive", 0.35f}, {"volume", -3.0f}}));
-constexpr auto kOrganReggae = organ("008000000", std::to_array<V>({{"perc_on", 1.0f}, {"perc_harmonic", 1.0f}, {"perc_decay", 0.0f}, {"rotary_mix", 0.0f}, {"key_click", 0.3f}}));
+constexpr auto kOrganReggae = organ("008000000", std::to_array<V>({{"perc_on", 1.0f}, {"perc_harmonic", 1.0f}, {"perc_decay", 0.0f}, {"rotary_mix", 0.0f}, {"key_click", 0.3f}, {"volume", 0.8f}}));
 constexpr auto kOrganFlute = organ("008000000", std::to_array<V>({{"key_click", 0.25f}, {"leakage", 0.15f}, {"rotary_speed", 0.0f}, {"reverb_mix", 0.22f}, {"volume", 3.5f}}));
 constexpr auto kOrganPad = organ("838000000", std::to_array<V>({{"vibrato_mode", 3.0f}, {"key_click", 0.1f}, {"organ_tone", 0.4f}, {"reverb_mix", 0.3f}, {"reverb_size", 0.7f}}));
 constexpr auto kOrganWhistle = organ("800000008", std::to_array<V>({{"rotary_speed", 1.0f}, {"key_click", 0.5f}, {"volume", 1.5f}}));
 constexpr auto kOrganModern = organ("888500000", std::to_array<V>({{"leakage", 0.05f}, {"key_click", 0.3f}, {"perc_on", 1.0f}, {"perc_volume", 1.0f}, {"vibrato_mode", 6.0f}, {"organ_drive", 0.15f}}));
 constexpr auto kOrganChurch = organ("868868868", std::to_array<V>({{"rotary_mix", 0.0f}, {"vibrato_mode", 2.0f}, {"key_click", 0.15f}, {"reverb_mix", 0.45f}, {"reverb_size", 1.0f}, {"reverb_decay", 4.5f}, {"volume", -5.0f}}));
+
+// ---- Combo & Pipe Organs ------------------------------------------------------------------------------
+
+constexpr auto kComboBright = organ("808080800", std::to_array<V>({{"organ_type", 1}, {"key_click", 0}, {"leakage", 0}, {"rotary_mix", 0}, {"vibrato_mode", 2}, {"organ_tone", 0.8f}, {"reverb_mix", 0.15f}}));
+constexpr auto kComboSoft = organ("008800000", std::to_array<V>({{"organ_type", 1}, {"key_click", 0}, {"leakage", 0}, {"rotary_mix", 0}, {"vibrato_mode", 1}, {"organ_tone", 0.45f}, {"reverb_mix", 0.2f}}));
+constexpr auto kComboGarage = organ("888800000", std::to_array<V>({{"organ_type", 1}, {"key_click", 0}, {"leakage", 0}, {"rotary_mix", 0}, {"organ_drive", 0.35f}, {"organ_tone", 0.7f}, {"reverb_mix", 0.1f}, {"volume", -5}}));
+constexpr auto kPipePrincipal = organ("008080000", std::to_array<V>({{"organ_type", 2}, {"key_click", 0.5f}, {"leakage", 0}, {"rotary_mix", 0}, {"vibrato_mode", 0}, {"organ_tone", 0.6f}, {"reverb_mix", 0.55f}, {"reverb_decay", 5}, {"reverb_size", 0.9f}, {"volume", 3}}));
+constexpr auto kPipeFull = organ("878878878", std::to_array<V>({{"organ_type", 2}, {"key_click", 0.4f}, {"leakage", 0}, {"rotary_mix", 0}, {"vibrato_mode", 0}, {"organ_tone", 0.75f}, {"reverb_mix", 0.6f}, {"reverb_decay", 6}, {"reverb_size", 1}, {"volume", -3.5}}));
+constexpr auto kPipeFlute = organ("608400000", std::to_array<V>({{"organ_type", 2}, {"key_click", 0.7f}, {"leakage", 0}, {"rotary_mix", 0}, {"vibrato_mode", 0}, {"organ_tone", 0.3f}, {"reverb_mix", 0.5f}, {"reverb_decay", 4}, {"reverb_size", 0.8f}, {"volume", 6}}));
 
 // ---- Synthesizers -----------------------------------------------------------------------------------
 
@@ -142,11 +158,50 @@ constexpr auto kSynthLead = std::to_array<V>({{"synth_unison", 3}, {"synth_sprea
 constexpr auto kSynthGlass = std::to_array<V>({{"synth_wave1", 3}, {"synth_wave2", 3}, {"synth_osc2_semitones", 12}, {"synth_osc2_mix", 0.6f}, {"synth_detune", 4}, {"synth_cutoff", 7000}, {"synth_filter_env", 0.1f}, {"synth_decay", 2.4f}, {"synth_sustain", 0.25f}, {"synth_release", 1.2f}, {"fx_chorus", 0.3f}, {"reverb_mix", 0.45f}, {"volume", 6}});
 constexpr auto kSynthSweep = std::to_array<V>({{"synth_unison", 3}, {"synth_spread", 24}, {"synth_cutoff", 300}, {"synth_resonance", 0.55f}, {"synth_filter_env", 0.5f}, {"synth_filter_attack", 3}, {"synth_filter_decay", 4}, {"synth_filter_sustain", 0.5f}, {"synth_filter_release", 2}, {"synth_attack", 0.3f}, {"synth_sustain", 1}, {"synth_release", 2}, {"fx_phaser", 0.5f}, {"fx_phaser_rate", 0.15f}, {"reverb_mix", 0.5f}});
 
+// ---- Particles ----------------------------------------------------------------------------------------
+
+constexpr auto kPartStardust = std::to_array<V>({{"particle_density", 14}, {"particle_size", 120}, {"particle_shimmer", 0.4f}, {"particle_spread", 8}, {"reverb_mix", 0.5f}, {"reverb_decay", 4}, {"fx_delay", 0.25f}, {"fx_delay_time", 420}});
+constexpr auto kPartBells = std::to_array<V>({{"particle_density", 7}, {"particle_size", 500}, {"particle_shimmer", 0.25f}, {"particle_spread", 2}, {"particle_bloom", 0.02f}, {"particle_fade", 4}, {"reverb_mix", 0.55f}, {"reverb_decay", 5}});
+constexpr auto kPartGlassRain = std::to_array<V>({{"particle_source", 2}, {"particle_density", 45}, {"particle_size", 40}, {"particle_spread", 30}, {"particle_shimmer", 0.5f}, {"particle_scatter", 1}, {"particle_bloom", 0.05f}, {"reverb_mix", 0.4f}});
+constexpr auto kPartBreath = std::to_array<V>({{"particle_source", 4}, {"particle_density", 60}, {"particle_size", 300}, {"particle_spread", 25}, {"particle_shimmer", 0.05f}, {"particle_bloom", 1.2f}, {"particle_fade", 3}, {"reverb_mix", 0.5f}, {"volume", 2}});
+constexpr auto kPartDrift = std::to_array<V>({{"particle_source", 0}, {"particle_density", 20}, {"particle_size", 700}, {"particle_spread", 6}, {"particle_shimmer", 0.1f}, {"particle_bloom", 1.5f}, {"particle_fade", 6}, {"reverb_mix", 0.6f}, {"reverb_decay", 6}, {"fx_chorus", 0.3f}, {"volume", 5}});
+constexpr auto kPartHaze = std::to_array<V>({{"particle_source", 3}, {"particle_density", 80}, {"particle_size", 220}, {"particle_spread", 14}, {"particle_shimmer", 0.6f}, {"particle_bloom", 0.8f}, {"particle_fade", 2.5f}, {"reverb_mix", 0.45f}, {"fx_phaser", 0.3f}, {"fx_phaser_rate", 0.2f}});
+
+// ---- Layers & Splits ----------------------------------------------------------------------------------
+
+constexpr int32_t kLower = HK_PART_LOWER, kCoupled = HK_PART_COUPLED, kPedal = HK_PART_PEDAL;
+constexpr auto kAddPad = std::to_array<PresetLayer>({{kCoupled, "Warm Pad", -9}});
+constexpr auto kAddPadSoft = std::to_array<PresetLayer>({{kCoupled, "Warm Pad", -12}});
+constexpr auto kAddStrings = std::to_array<PresetLayer>({{kCoupled, "Analog Strings", -8}});
+constexpr auto kAddChoir = std::to_array<PresetLayer>({{kCoupled, "Choir Pad", -9}});
+constexpr auto kAddStardust = std::to_array<PresetLayer>({{kCoupled, "Stardust", -8}});
+constexpr auto kAddBells = std::to_array<PresetLayer>({{kCoupled, "Frozen Bells", -9}});
+constexpr auto kAddHaze = std::to_array<PresetLayer>({{kCoupled, "Shimmer Haze", -8}});
+constexpr auto kAddDrift = std::to_array<PresetLayer>({{kCoupled, "Deep Drift", -6}});
+constexpr auto kAddGlassRain = std::to_array<PresetLayer>({{kCoupled, "Glass Rain", -9}});
+constexpr auto kAddBallad = std::to_array<PresetLayer>({{kCoupled, "Ballad Organ", -8}});
+constexpr auto kAddGospel = std::to_array<PresetLayer>({{kCoupled, "Gospel", -6}});
+constexpr auto kAddBrass = std::to_array<PresetLayer>({{kCoupled, "Brass Stabs", -6}});
+constexpr auto kSplitOrgan = std::to_array<PresetLayer>({{kLower, "Gospel", -2}});
+constexpr auto kSplitBass = std::to_array<PresetLayer>({{kLower, "Sub Bass", 0, 0, 0, 47}});
+constexpr auto kSplitPiano = std::to_array<PresetLayer>({{kLower, "Studio Grand", 0, 0, 0, 59}});
+constexpr auto kPedalBass = std::to_array<PresetLayer>({{kPedal, "Sub Bass", -2}});
+constexpr auto kPedalOrgan = std::to_array<PresetLayer>({{kPedal, "Full Pipe", -2}});
+
+constexpr std::array<V, 0> kNoChange{};
+constexpr auto kRain = std::to_array<V>({{"ambience_scene", 1}, {"ambience_level", 0.5f}});
+constexpr auto kRainSoft = std::to_array<V>({{"ambience_scene", 1}, {"ambience_level", 0.4f}, {"ambience_motion", 0.3f}, {"ambience_tone", -0.3f}});
+constexpr auto kVinyl = std::to_array<V>({{"ambience_scene", 5}, {"ambience_level", 0.55f}});
+constexpr auto kOcean = std::to_array<V>({{"ambience_scene", 3}, {"ambience_level", 0.5f}});
+constexpr auto kWind = std::to_array<V>({{"ambience_scene", 2}, {"ambience_level", 0.45f}});
+constexpr auto kRoomTone = std::to_array<V>({{"ambience_scene", 4}, {"ambience_level", 0.5f}});
+
 // ---- Studio Tools ---------------------------------------------------------------------------------
 constexpr std::array kAnechoic = std::to_array<V>({{"reverb_mix", 0.0f}, {"mechanical_noise", 0.0f}, {"hammer_knock", 0.0f}});
 constexpr std::array kDryStrings = std::to_array<V>({{"reverb_mix", 0.0f}, {"soundboard_body", 0.0f}, {"sympathetic", 0.0f}, {"mechanical_noise", 0.0f}, {"hammer_knock", 0.0f}, {"volume", 3.5f}});
 
 #define P(name, cat, desc, tags, inst, values) Preset{name, cat, desc, tags, inst, values}
+#define L(name, desc, tags, inst, base, values, layers) Preset{name, "Layers & Splits", desc, tags, inst, values, base, layers}
 constexpr std::array kPresets = std::to_array<Preset>({
     P("Concert Grand", "Grand Pianos", "Nine-foot concert grand on stage, balanced and articulate.", "classical,balanced,stage", kAcoustic, kConcert),
     P("Concert Grand Bright", "Grand Pianos", "The concert grand with harder, freshly voiced hammers.", "bright,pop,present", kAcoustic, kConcertBright),
@@ -179,6 +234,7 @@ constexpr std::array kPresets = std::to_array<Preset>({
 
     P("Fortepiano", "Early Keyboards", "Viennese fortepiano c. 1800: light leather hammers, quick decay, A = 430 Hz.", "classical,period,mozart,beethoven", kAcoustic, kFortepiano),
     P("Harpsichord 8'", "Early Keyboards", "Two 8' choirs plucked by quills, A = 415 Hz.", "baroque,bach,plucked", kAcoustic, kHarpsichord),
+    P("Harpsichord Single 8'", "Early Keyboards", "One register: a single string on every key, plain and clear.", "baroque,bach,plucked,single", kAcoustic, kHarpsichordSingle),
     P("Harpsichord 8' + 4'", "Early Keyboards", "Full registration with the bright 4' octave choir.", "baroque,plucked,bright,full", kAcoustic, kHarpsichord84),
     P("Lute Stop", "Early Keyboards", "Harpsichord with the buff stop: muted, lute-like plucks.", "baroque,plucked,muted,lute", kAcoustic, kLute),
 
@@ -221,6 +277,12 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Modern Tonewheel", "Tonewheel Organs", "Clean modern tonewheel clone: low leakage, soft percussion.", "organ,modern,clean,percussion,hammond,b3,leslie", kOrgan, kOrganModern),
     P("Chapel", "Tonewheel Organs", "Stationary speaker, light vibrato, stone room.", "organ,church,reverb,classical,hammond,b3", kOrgan, kOrganChurch),
 
+    P("Combo Organ", "Combo & Pipe Organs", "Bright transistor buzz with vibrato: 60s garage and surf.", "organ,combo,transistor,farfisa,vox,60s", kOrgan, kComboBright),
+    P("Soft Combo", "Combo & Pipe Organs", "Mellow reedy transistor organ.", "organ,combo,transistor,farfisa,vox,soft", kOrgan, kComboSoft),
+    P("Garage Combo", "Combo & Pipe Organs", "Driven and rude.", "organ,combo,transistor,vox,drive,rock", kOrgan, kComboGarage),
+    P("Church Principal", "Combo & Pipe Organs", "8' and 4' principals in a stone nave.", "organ,pipe,church,classical,bach", kOrgan, kPipePrincipal),
+    P("Full Pipe", "Combo & Pipe Organs", "Full registration in a long reverberant space.", "organ,pipe,church,classical,full", kOrgan, kPipeFull),
+    P("Pipe Flute", "Combo & Pipe Organs", "A single soft flute stop, with a breathy chiff.", "organ,pipe,flute,soft,classical", kOrgan, kPipeFlute),
     P("Warm Pad", "Synthesizers", "Slow, wide and soft: a bed under anything.", "synth,pad,warm,soft,ambient", kSynth, kSynthWarmPad),
     P("Analog Strings", "Synthesizers", "String-machine ensemble with slow vibrato.", "synth,strings,ensemble,pad", kSynth, kSynthStrings),
     P("Brass Stabs", "Synthesizers", "Bright attack that opens with velocity.", "synth,brass,stab,bright", kSynth, kSynthBrass),
@@ -229,6 +291,35 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Unison Lead", "Synthesizers", "Three detuned saws with echo.", "synth,lead,solo,bright", kSynth, kSynthLead),
     P("Glass Keys", "Synthesizers", "Pure sine octaves that ring and fade.", "synth,keys,bell,glass,soft", kSynth, kSynthGlass),
     P("Slow Sweep", "Synthesizers", "A resonant filter opening over seconds.", "synth,pad,sweep,evolving,ambient", kSynth, kSynthSweep),
+    P("Stardust", "Particles", "Sparse bell glints rising into a long room.", "particles,granular,bell,ambient,sparkle", kParticles, kPartStardust),
+    P("Frozen Bells", "Particles", "Long slow bell grains that hang in the air.", "particles,granular,bell,ambient", kParticles, kPartBells),
+    P("Glass Rain", "Particles", "Dense, fast glass particles across the stereo field.", "particles,granular,glass,bright", kParticles, kPartGlassRain),
+    P("Breath Cloud", "Particles", "Pitched air that swells and hangs.", "particles,granular,air,breath,pad", kParticles, kPartBreath),
+    P("Deep Drift", "Particles", "Slow sine grains blooming over seconds.", "particles,granular,sine,pad,ambient", kParticles, kPartDrift),
+    P("Shimmer Haze", "Particles", "A reedy cloud with octave sparkle.", "particles,granular,shimmer,pad", kParticles, kPartHaze),
+    L("Grand & Warm Pad", "A concert grand with a soft pad underneath. Morph blends them.", "layer,piano,pad", kAcoustic, "Concert Grand", kNoChange, kAddPad),
+    L("Hall & Strings", "Concert hall piano with a string ensemble.", "layer,piano,strings", kAcoustic, "Concert Hall", kNoChange, kAddStrings),
+    L("Grand & Choir", "Piano with a breathy choir.", "layer,piano,choir", kAcoustic, "Concert Grand", kNoChange, kAddChoir),
+    L("Cinematic Particles", "Cinematic grand with glints of light above it.", "layer,piano,particles,film", kAcoustic, "Cinematic Grand", kNoChange, kAddStardust),
+    L("Dream Stack", "Dream Hall over a shimmering haze.", "layer,piano,particles,ambient", kAcoustic, "Dream Hall", kNoChange, kAddHaze),
+    L("Felt & Rain", "Felt piano by a rainy window.", "layer,felt,rain,ambience,sleep", kAcoustic, "Felt Piano", kRain, std::span<const PresetLayer>{}),
+    L("Rainy Evening", "Ambient felt, a faint pad and soft rain.", "layer,felt,rain,pad,ambience,sleep", kAcoustic, "Ambient Felt", kRainSoft, kAddPadSoft),
+    L("Felt & Frozen Bells", "Quiet felt piano with slow bells hanging above it.", "layer,felt,bell,particles,ambient", kAcoustic, "Ambient Felt", kNoChange, kAddBells),
+    L("Lullaby Room", "A soft upright sound in a quiet room.", "layer,lullaby,room,ambience,sleep", kAcoustic, "Lullaby", kRoomTone, std::span<const PresetLayer>{}),
+    L("Harpsichord & Strings", "Continuo: harpsichord with a string pad.", "layer,baroque,strings", kAcoustic, "Harpsichord 8'", kNoChange, kAddStrings),
+    L("Lo-Fi Keys", "Worn tines on a dusty record.", "layer,electric,lofi,vinyl,ambience", kElectric, "Tine Lo-Fi", kVinyl, std::span<const PresetLayer>{}),
+    L("Tine & Pad", "Chorused tines over a pad: the 80s ballad.", "layer,electric,rhodes,pad,80s", kElectric, "Tine Chorus Ballad", kNoChange, kAddPad),
+    L("Tine & Strings", "Tines with a string ensemble.", "layer,electric,rhodes,strings", kElectric, "Tine Stage", kNoChange, kAddStrings),
+    L("Reed & Organ", "Reed electric piano with a quiet organ behind it.", "layer,electric,wurlitzer,organ", kElectric, "Reed Classic", kNoChange, kAddBallad),
+    L("Gospel Stack", "Bright grand doubled by a gospel organ.", "layer,piano,organ,gospel,hammond", kAcoustic, "Concert Grand Bright", kNoChange, kAddGospel),
+    L("Organ & Brass", "Full organ with synth brass on top.", "layer,organ,brass,hammond", kOrgan, "Full Organ", kNoChange, kAddBrass),
+    L("Neo Soul Split", "Tines on the right, gospel organ on the left.", "split,electric,rhodes,organ,soul", kElectric, "Tine Neo Soul", kNoChange, kSplitOrgan),
+    L("Bass & Tines", "Sub bass under B2, tines above.", "split,electric,bass", kElectric, "Tine Stage", kNoChange, kSplitBass),
+    L("Piano & Lead", "Grand on the left, a solo lead on the right.", "split,piano,lead", kSynth, "Unison Lead", kNoChange, kSplitPiano),
+    L("Jazz Trio", "Piano with a bass line under your left hand.", "pedal,piano,bass,jazz", kAcoustic, "Jazz Club", kNoChange, kPedalBass),
+    L("Cathedral Pedals", "Church principals with full pipes on the bass notes.", "pedal,organ,pipe,church", kOrgan, "Church Principal", kNoChange, kPedalOrgan),
+    L("Ocean Drift", "A pad and slow sine grains over breaking waves.", "layer,pad,particles,ocean,ambience", kSynth, "Warm Pad", kOcean, kAddDrift),
+    L("Wind Chimes", "Glass keys and particles in the wind.", "layer,glass,particles,wind,ambience", kSynth, "Glass Keys", kWind, kAddGlassRain),
     P("Anechoic", "Studio Tools", "Strings and soundboard only: no room, no mechanical noise.", "dry,analysis,reference", kAcoustic, kAnechoic),
     P("Dry Strings", "Studio Tools", "Bare string vibration without soundboard or room.", "dry,strings,analysis", kAcoustic, kDryStrings),
 });
@@ -239,6 +330,13 @@ constexpr std::array kPresets = std::to_array<Preset>({
 
 std::span<const Preset> factoryPresets() noexcept { return kPresets; }
 
+int32_t findPreset(const char* name) noexcept {
+    for (size_t i = 0; i < kPresets.size(); ++i) {
+        if (std::strcmp(kPresets[i].name, name) == 0) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
 bool applyPreset(ParameterStore& store, int32_t index) noexcept {
     if (index < 0 || index >= static_cast<int32_t>(kPresets.size())) return false;
     const Preset& preset = kPresets[static_cast<size_t>(index)];
@@ -247,6 +345,13 @@ bool applyPreset(ParameterStore& store, int32_t index) noexcept {
     // defaults" state: it would switch instruments for a block and cut the outgoing sound.
     ParameterStore next;
     next.set(ParamId::Instrument, static_cast<float>(preset.instrument));
+    const int32_t base = preset.base != nullptr ? findPreset(preset.base) : -1;
+    if (base >= 0) {
+        for (const PresetValue& v : kPresets[static_cast<size_t>(base)].values) {
+            const int32_t p = findParam(v.paramId);
+            if (p >= 0) next.set(static_cast<ParamId>(p), v.value);
+        }
+    }
     for (const PresetValue& v : preset.values) {
         const int32_t p = findParam(v.paramId);
         if (p >= 0) next.set(static_cast<ParamId>(p), v.value);

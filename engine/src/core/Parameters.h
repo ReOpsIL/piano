@@ -154,6 +154,23 @@ enum class ParamId : int32_t {
     SynthVibrato,
     SynthLfoFilter,
     SynthTremolo,
+    // Ambience (1.4)
+    AmbienceScene,
+    AmbienceLevel,
+    AmbienceTone,
+    AmbienceMotion,
+    // Particles (1.4)
+    ParticleSource,
+    ParticleDensity,
+    ParticleSize,
+    ParticleSpread,
+    ParticleShimmer,
+    ParticleScatter,
+    ParticleBloom,
+    ParticleFade,
+    // Organ types and the aliquot string (1.4)
+    OrganType,
+    Aliquot,
 
     Count
 };
@@ -173,7 +190,8 @@ inline constexpr uint32_t kMaskAcoustic = 1u << 0;
 inline constexpr uint32_t kMaskElectric = 1u << 1;
 inline constexpr uint32_t kMaskOrgan = 1u << 2;
 inline constexpr uint32_t kMaskSynth = 1u << 3;
-inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth;
+inline constexpr uint32_t kMaskParticles = 1u << 4;
+inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles;
 
 /** Display group (mirrors hk_group_info). */
 struct GroupSpec {
@@ -198,7 +216,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 21;
+inline constexpr size_t kNumGroups = 23;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

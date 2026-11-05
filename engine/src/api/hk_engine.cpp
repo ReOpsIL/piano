@@ -122,11 +122,17 @@ bool hk_preset_get_info(int32_t index, hk_preset_info* out) {
     out->category = p.category;
     out->tags = p.tags;
     out->instrument = p.instrument;
+    out->layers = static_cast<int32_t>(p.layers.size());
     return true;
 }
 
 bool hk_engine_apply_preset(hk_engine* engine, int32_t index) {
-    return engine != nullptr && engine->engine.applyPreset(index);
+    if (engine == nullptr) return false;
+    try {
+        return engine->engine.applyPreset(index);
+    } catch (...) {
+        return false;
+    }
 }
 
 bool hk_engine_set_part(hk_engine* engine, hk_part part, const hk_part_settings* settings) {

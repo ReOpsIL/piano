@@ -94,6 +94,18 @@ final class EngineHandle: @unchecked Sendable {
         return PartLayout(settings)
     }
 
+    /// Applies a factory preset as a whole patch. A layered one may build parts.
+    @discardableResult
+    func applyWholePreset(_ index: Int) -> Bool {
+        hk_engine_apply_preset(pointer, Int32(index))
+    }
+
+    func partStatus(_ part: KeyboardPart) -> hk_part_status {
+        var status = hk_part_status()
+        hk_engine_get_part_status(pointer, part.cValue, &status)
+        return status
+    }
+
     /// Applies a factory preset to one part, leaving the others as they are.
     @discardableResult
     func applyFactoryPreset(_ index: Int, part: KeyboardPart) -> Bool {

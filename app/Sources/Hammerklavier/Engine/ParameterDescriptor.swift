@@ -153,9 +153,9 @@ enum ParameterControlKind: Sendable, Hashable {
 }
 
 extension ParameterDescriptor {
-    /// Room and Output belong to the whole patch, so they always live on Main.
+    /// Room, Output and Ambience belong to the whole patch, so they always live on Main.
     /// The instrument is filed under Output but is chosen per part.
     var isShared: Bool {
-        (group == "Room" || group == "Output") && id != "instrument"
+        (group == "Room" || group == "Output" || group == "Ambience") && id != "instrument"
     }
 }
