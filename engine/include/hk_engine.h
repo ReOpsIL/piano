@@ -157,6 +157,29 @@ typedef struct hk_status {
     int32_t preset_index;      /**< Last factory preset applied (also via MIDI program change), or -1. */
 } hk_status;
 
+/** One MIDI message of a take, stamped with its frame from the start of the take. */
+typedef struct hk_midi_event {
+    uint32_t frame;
+    uint8_t status;
+    uint8_t data1;
+    uint8_t data2;
+} hk_midi_event;
+
+/** State of the take being recorded. */
+typedef struct hk_capture_status {
+    bool active;
+    uint32_t frames;           /**< Length of the take so far. */
+    uint32_t dropped_frames;   /**< Frames lost because the reader fell behind; 0 in a clean take. */
+    uint32_t dropped_messages; /**< MIDI messages lost for the same reason. */
+} hk_capture_status;
+
+/** State of MIDI playback. */
+typedef struct hk_player_status {
+    bool playing;
+    double position_seconds;
+    double length_seconds; /**< Length of the loaded sequence, 0 if none. */
+} hk_player_status;
+
 /** Factory preset description. Strings have static lifetime. */
 typedef struct hk_preset_info {
     const char* name;
@@ -287,6 +310,44 @@ bool hk_engine_apply_part_preset(hk_engine* engine, hk_part part, int32_t index)
  */
 void hk_engine_set_morph(hk_engine* engine, float value);
 float hk_engine_get_morph(const hk_engine* engine);
+
+/* ------------------------------------------------------------------ */
+/* Recording (any thread except audio)                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Starts a take of the final output and the performance. While it runs, call the read functions
+ * several times a second: if the reader falls behind, data is dropped and counted, never waited
+ * for, so recording cannot disturb the sound. The first call allocates.
+ */
+void hk_engine_capture_start(hk_engine* engine);
+void hk_engine_capture_stop(hk_engine* engine);
+void hk_engine_capture_get_status(const hk_engine* engine, hk_capture_status* out);
+
+/** Copies up to `max_frames` recorded frames. One reader only. @return Frames copied. */
+int32_t hk_engine_capture_read_audio(hk_engine* engine, float* left, float* right, int32_t max_frames);
+/** Copies up to `max_events` recorded messages. One reader only. @return Messages copied. */
+int32_t hk_engine_capture_read_midi(hk_engine* engine, hk_midi_event* out, int32_t max_events);
+
+/**
+ * Encodes messages as a Standard MIDI File.
+ * @return The size of the file in bytes. Nothing is written unless `capacity` is large enough, so
+ *         call once with NULL to learn the size.
+ */
+int32_t hk_midi_file_encode(const hk_midi_event* events, int32_t count, double sample_rate,
+                            uint8_t* out, int32_t capacity);
+
+/* ------------------------------------------------------------------ */
+/* MIDI playback (any thread except audio)                             */
+/* ------------------------------------------------------------------ */
+
+/** Loads a Standard MIDI File, format 0 or 1. @return False if it cannot be read. */
+bool hk_engine_player_load(hk_engine* engine, const uint8_t* bytes, int32_t length);
+/** Plays from the start, through the same path as live playing, so it can itself be recorded. */
+void hk_engine_player_play(hk_engine* engine);
+/** Stops and releases every note and pedal the sequence was holding. */
+void hk_engine_player_stop(hk_engine* engine);
+void hk_engine_player_get_status(const hk_engine* engine, hk_player_status* out);
 
 /* ------------------------------------------------------------------ */
 /* Monitoring (any thread, lock-free, values may be a few ms old)      */

@@ -57,6 +57,18 @@ extension EngineController {
         }
     }
 
+    /// Loads a preset that is not in the library, such as a take's saved patch.
+    func load(patch: UserPreset) {
+        selectPart(.main)
+        apply(values: patch.parameters)
+        restoreLayers(of: patch)
+        presetName = patch.name
+        loadedPreset = nil
+        baseline = parameters.map(\.value)
+        if isModified { isModified = false }
+        scheduleSave()
+    }
+
     /// Records a loaded item, and switches on the part it went to.
     private func finishLoading(_ item: LibraryItem, recordsRecent: Bool) {
         adopt(item.reference)

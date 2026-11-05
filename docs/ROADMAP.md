@@ -34,10 +34,10 @@ ten runs and has not been explained.
       calibration constants. Defaults must not change the calibrated sound.
 - [x] **Master EQ.** Three bands, alongside Tone.
 - [x] **Temperaments.** Historical preset tunings. No per-note editing.
-- [ ] **Recording.** WAV (32-bit float) and AAC of the final output, written off the audio thread;
+- [x] **Recording.** WAV (32-bit float) and AAC of the final output, written off the audio thread;
       AAC is converted when recording stops. Standard MIDI files of the performance, saved with
       the patch.
-- [ ] **MIDI playback.** Play and stop for a recorded take, on its own patch or any other.
+- [x] **MIDI playback.** Play and stop for a recorded take, on its own patch or any other.
 - [x] **Chord display.** Large type above the keyboard, computed in Swift from the held keys.
       Triads to 13ths, altered notes, inversions as slash chords, two-note intervals. The bass note
       resolves ambiguity (`C6` or `Am7`). The last chord stays, then dims.

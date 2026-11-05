@@ -97,6 +97,17 @@ They sit in the row of cards under the header.
 Each part you enable uses more CPU: four parts playing heavily take about 40% of one core on an
 M2 Pro.
 
+## Recording and playback
+
+The transport sits at the end of the page tabs. Choose any of WAV (32-bit float), AAC and MIDI,
+then press record. Takes are saved in `~/Music/Hammerklavier`, each with a `.hkpatch` file holding
+the sound it was played on, because a MIDI file records only the performance.
+
+The last take is ready to play at once, through whatever sound is selected, so one performance can
+be tried on any preset. **Open Take…** in the `…` menu loads a saved take or any other MIDI file,
+restoring its patch if it has one. Playback goes through the engine like live playing, so recording
+while a take plays captures it on the new sound.
+
 ## Preset library
 
 Click the preset name in the header, or press ⌘L, to open the library.

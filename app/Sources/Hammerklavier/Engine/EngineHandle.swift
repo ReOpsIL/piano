@@ -1,3 +1,4 @@
+import Foundation
 import PianoEngine
 
 /// Owns a single `hk_engine*` instance and destroys it when the last reference
@@ -103,6 +104,60 @@ final class EngineHandle: @unchecked Sendable {
 
     func setMorph(_ value: Float) {
         hk_engine_set_morph(pointer, value)
+    }
+
+    // MARK: Recording and playback (any thread except audio)
+
+    func startCapture() { hk_engine_capture_start(pointer) }
+
+    func stopCapture() { hk_engine_capture_stop(pointer) }
+
+    func captureStatus() -> hk_capture_status {
+        var status = hk_capture_status()
+        hk_engine_capture_get_status(pointer, &status)
+        return status
+    }
+
+    /// Copies recorded frames into the buffers. One reader only.
+    func readCapturedAudio(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, maximum: Int) -> Int {
+        Int(hk_engine_capture_read_audio(pointer, left, right, Int32(maximum)))
+    }
+
+    /// Takes the recorded MIDI messages so far. One reader only.
+    func readCapturedMIDI() -> [hk_midi_event] {
+        var result: [hk_midi_event] = []
+        var buffer = [hk_midi_event](repeating: hk_midi_event(), count: 1024)
+        while true {
+            let count = Int(hk_engine_capture_read_midi(pointer, &buffer, Int32(buffer.count)))
+            result.append(contentsOf: buffer[0..<count])
+            if count < buffer.count { return result }
+        }
+    }
+
+    /// Encodes messages as a Standard MIDI File.
+    static func midiFile(from events: [hk_midi_event], sampleRate: Double) -> Data {
+        let size = hk_midi_file_encode(events, Int32(events.count), sampleRate, nil, 0)
+        var bytes = [UInt8](repeating: 0, count: Int(size))
+        _ = hk_midi_file_encode(events, Int32(events.count), sampleRate, &bytes, size)
+        return Data(bytes)
+    }
+
+    @discardableResult
+    func loadSequence(_ data: Data) -> Bool {
+        data.withUnsafeBytes { buffer in
+            guard let bytes = buffer.bindMemory(to: UInt8.self).baseAddress else { return false }
+            return hk_engine_player_load(pointer, bytes, Int32(buffer.count))
+        }
+    }
+
+    func playSequence() { hk_engine_player_play(pointer) }
+
+    func stopSequence() { hk_engine_player_stop(pointer) }
+
+    func playerStatus() -> hk_player_status {
+        var status = hk_player_status()
+        hk_engine_player_get_status(pointer, &status)
+        return status
     }
 
     // MARK: Monitoring (any thread)

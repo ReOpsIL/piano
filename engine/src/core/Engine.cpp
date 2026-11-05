@@ -49,7 +49,9 @@ Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/) : fs_(sampleRate) 
     statGeneration_.store(main_->modelGeneration());
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() {
+    delete sequence_;
+}
 
 void Engine::rebuildNow() {
     for (auto& part : owned_) {
@@ -200,6 +202,16 @@ bool Engine::applyPartPreset(int32_t part, int32_t index) {
     return true;
 }
 
+bool Engine::loadSequence(const uint8_t* bytes, size_t length) {
+    std::vector<TimedMessage> messages;
+    if (!parseMidiFile(bytes, length, messages)) return false;
+    auto sequence = std::make_unique<Sequence>(makeSequence(messages, fs_));
+    sequenceFrames_.store(sequence->lengthFrames, std::memory_order_relaxed);
+    sequenceExchange_.publish(std::move(sequence));
+    sequenceExchange_.collectGarbage();
+    return true;
+}
+
 void Engine::setMorph(float value) noexcept {
     if (std::isfinite(value)) morph_.store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
 }
@@ -339,46 +351,116 @@ void Engine::routeNoteOff(size_t part, int32_t key) noexcept {
     if (control.lowNotePriority.load(std::memory_order_relaxed)) refreshLowNote(route, control);
 }
 
-void Engine::processEvents() noexcept {
-    PerformanceEvent e;
-    for (int32_t i = 0; i < kMaxEventsPerBlock && events_.pop(e); ++i) {
-        switch (e.type) {
-            case PerformanceEvent::Type::NoteOn:
-                keyHeld_[e.index] = true;
-                for (size_t p = 0; p < routes_.size(); ++p) {
-                    if (routes_[p].live) routeNoteOn(p, e.index, e.value);
+void Engine::dispatch(const PerformanceEvent& e) noexcept {
+    const auto byte = [](float value) {
+        return static_cast<uint8_t>(std::clamp(static_cast<int32_t>(std::lround(value * 127.0f)), 0, 127));
+    };
+    switch (e.type) {
+        case PerformanceEvent::Type::NoteOn:
+            keyHeld_[e.index] = true;
+            capture_.addMidi(0x90, static_cast<uint8_t>(e.index + HK_FIRST_KEY), std::max<uint8_t>(byte(e.value), 1));
+            for (size_t p = 0; p < routes_.size(); ++p) {
+                if (routes_[p].live) routeNoteOn(p, e.index, e.value);
+            }
+            break;
+        case PerformanceEvent::Type::NoteOff:
+            keyHeld_[e.index] = false;
+            capture_.addMidi(0x80, static_cast<uint8_t>(e.index + HK_FIRST_KEY), 0);
+            for (size_t p = 0; p < routes_.size(); ++p) {
+                if (routes_[p].live) routeNoteOff(p, e.index);
+            }
+            break;
+        case PerformanceEvent::Type::Pedal:
+            if (e.index < pedals_.size()) {
+                pedals_[e.index] = e.value;
+                static constexpr std::array<uint8_t, 3> kPedalControllers = {64, 66, 67};
+                capture_.addMidi(0xB0, kPedalControllers[e.index], byte(e.value));
+            }
+            for (size_t p = 0; p < routes_.size(); ++p) {
+                if (routes_[p].live && controls_[p].receivePedals.load(std::memory_order_relaxed)) {
+                    routes_[p].part->setPedal(static_cast<Pedal>(e.index), e.value);
                 }
-                break;
-            case PerformanceEvent::Type::NoteOff:
-                keyHeld_[e.index] = false;
-                for (size_t p = 0; p < routes_.size(); ++p) {
-                    if (routes_[p].live) routeNoteOff(p, e.index);
-                }
-                break;
-            case PerformanceEvent::Type::Pedal:
-                if (e.index < pedals_.size()) pedals_[e.index] = e.value;
-                for (size_t p = 0; p < routes_.size(); ++p) {
-                    if (routes_[p].live && controls_[p].receivePedals.load(std::memory_order_relaxed)) {
-                        routes_[p].part->setPedal(static_cast<Pedal>(e.index), e.value);
-                    }
-                }
-                break;
-            case PerformanceEvent::Type::AllNotesOff:
-                keyHeld_.fill(false);
-                pedals_.fill(0.0f);
-                for (PartRoute& route : routes_) {
-                    if (route.part != nullptr) route.part->allNotesOff();
-                    clearRoute(route);
-                }
-                break;
+            }
+            break;
+        case PerformanceEvent::Type::AllNotesOff:
+            keyHeld_.fill(false);
+            pedals_.fill(0.0f);
+            capture_.addMidi(0xB0, 123, 0);
+            for (PartRoute& route : routes_) {
+                if (route.part != nullptr) route.part->allNotesOff();
+                clearRoute(route);
+            }
+            break;
+        case PerformanceEvent::Type::Morph:
+            setMorph(e.value);
+            break;
+        case PerformanceEvent::Type::Expression:
+            expression_.store(e.value, std::memory_order_relaxed);
+            break;
+    }
+}
+
+void Engine::stopPlayer() noexcept {
+    playing_ = false;
+    for (int32_t k = 0; k < kNumKeys; ++k) {
+        if (playerHeld_[static_cast<size_t>(k)]) {
+            dispatch({PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(k), 0.0f});
         }
     }
+    playerHeld_.fill(false);
+    for (uint8_t pedal = 0; pedal < pedals_.size(); ++pedal) {
+        if (pedals_[pedal] > 0.0f) dispatch({PerformanceEvent::Type::Pedal, pedal, 0.0f});
+    }
+}
+
+void Engine::updatePlayer() noexcept {
+    const int32_t command = playerCommand_.exchange(kPlayerNone, std::memory_order_acq_rel);
+    if (command != kPlayerNone) {
+        if (playing_) stopPlayer();
+        if (command == kPlayerPlay) {
+            // A new sequence only ever goes live here, between plays.
+            if (Sequence* next = sequenceExchange_.acquire()) {
+                if (sequence_ != nullptr) sequenceExchange_.retire(sequence_);
+                sequence_ = next;
+            }
+            if (sequence_ != nullptr) {
+                playing_ = true;
+                playerIndex_ = 0;
+                playerFrame_ = 0;
+            }
+        }
+    }
+    if (!playing_) return;
+
+    const std::vector<SequenceEvent>& events = sequence_->events;
+    const int64_t blockEnd = playerFrame_ + kBlockSize;
+    while (playerIndex_ < events.size() && events[playerIndex_].frame < blockEnd) {
+        const PerformanceEvent& e = events[playerIndex_].event;
+        if (e.type == PerformanceEvent::Type::NoteOn) playerHeld_[e.index] = true;
+        if (e.type == PerformanceEvent::Type::NoteOff) playerHeld_[e.index] = false;
+        dispatch(e);
+        ++playerIndex_;
+    }
+    playerFrame_ = blockEnd;
+    if (playerIndex_ >= events.size()) stopPlayer();
+}
+
+void Engine::processEvents() noexcept {
+    PerformanceEvent e;
+    for (int32_t i = 0; i < kMaxEventsPerBlock && events_.pop(e); ++i) dispatch(e);
+
     const float expression = expression_.load(std::memory_order_relaxed);
     if (expression != expressionApplied_) {
         expressionApplied_ = expression;
+        capture_.addMidi(0xB0, 11, static_cast<uint8_t>(std::lround(expression * 127.0f)));
         for (PartRoute& route : routes_) {
             if (route.live) route.part->setExpression(expression);
         }
+    }
+    const float morph = morph_.load(std::memory_order_relaxed);
+    if (morph != capturedMorph_) {
+        capturedMorph_ = morph;
+        capture_.addMidi(0xB0, kMorphController, static_cast<uint8_t>(std::lround(morph * 127.0f)));
     }
 }
 
@@ -421,10 +503,16 @@ void Engine::mixParts() noexcept {
 }
 
 void Engine::renderBlock() noexcept {
+    // The first block of a take writes the current Morph, so the take starts from it.
+    if (capture_.beginBlock() && capture_.framesRecorded() == 0) capturedMorph_ = -1.0f;
     updateParts();
+    updatePlayer();
     processEvents();
     mixParts();
     finishBlock();
+    capture_.addAudio(blockL_.data(), blockR_.data(), kBlockSize);
+    statPlaying_.store(playing_, std::memory_order_relaxed);
+    statPlayerFrame_.store(playerFrame_, std::memory_order_relaxed);
 }
 
 void Engine::finishBlock() noexcept {

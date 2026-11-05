@@ -100,6 +100,7 @@ final class EngineController {
     let meters = LevelMeterModel()
     let keyboard = KeyboardModel()
     let chordDisplay = ChordDisplayModel()
+    let take = TakeModel()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
     /// Notes currently held with the mouse (drawn pressed immediately, before
@@ -114,6 +115,8 @@ final class EngineController {
     // MARK: Private
 
     @ObservationIgnored let store = PresetStore()
+    /// The take being recorded, if any.
+    @ObservationIgnored var takeRecorder: TakeRecorder?
     @ObservationIgnored private let router = MIDIEventRouter()
     @ObservationIgnored private var audioHost: AudioHost?
     @ObservationIgnored private var midiInput: MIDIInput?
@@ -219,10 +222,29 @@ final class EngineController {
         if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
         let notes = DebugLaunchOptions.notes
-        if !notes.isEmpty {
+        let recordSeconds = DebugLaunchOptions.recordSeconds
+        if !notes.isEmpty || recordSeconds != nil {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))  // audio needs a moment to start
+                if recordSeconds != nil {
+                    self?.take.formats = TakeFormats(wav: true, aac: true, midi: true)
+                    self?.toggleRecording()
+                }
                 for note in notes { self?.currentEngine?.noteOn(note, velocity: 0.7) }
+                if let recordSeconds {
+                    try? await Task.sleep(for: .seconds(recordSeconds))
+                    for note in notes { self?.currentEngine?.noteOff(note) }
+                    try? await Task.sleep(for: .seconds(0.3))
+                    self?.toggleRecording()
+                    try? await Task.sleep(for: .seconds(1))
+                    self?.togglePlayback()  // proves the take loaded
+                    try? await Task.sleep(for: .seconds(1))
+                    if let engine = self?.currentEngine {
+                        let player = engine.playerStatus()
+                        FileHandle.standardError.write(Data(
+                            "take: playing \(player.playing) at \(player.position_seconds) of \(player.length_seconds), voices \(engine.status().active_voices)\n".utf8))
+                    }
+                }
             }
         }
     }
@@ -365,6 +387,7 @@ final class EngineController {
         chordDisplay.update(held: keyboard.held, sustain: snapshot.sustain_pedal > 0.5, now: now)
 
         midi.update(eventCount: router.eventCount, now: now)
+        pollTakes(engine: engine)
 
         if snapshot.param_generation != lastParamGeneration || snapshot.preset_index != lastPresetIndex {
             lastParamGeneration = snapshot.param_generation

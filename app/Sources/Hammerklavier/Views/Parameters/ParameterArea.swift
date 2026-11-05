@@ -90,6 +90,7 @@ private struct ParameterPagePicker: View {
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
             Spacer(minLength: 0)
+            TransportBar()
         }
     }
 }

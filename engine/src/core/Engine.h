@@ -33,8 +33,11 @@
 #include <memory>
 #include <mutex>
 
+#include "core/Capture.h"
 #include "core/LockFreeQueue.h"
+#include "core/MidiFile.h"
 #include "core/MidiParser.h"
+#include "core/ObjectExchange.h"
 #include "core/ModelBuilder.h"
 #include "core/Parameters.h"
 #include "core/Part.h"
@@ -144,6 +147,27 @@ public:
     ParameterStore& params() noexcept { return main_->params(); }
     const ParameterStore& params() const noexcept { return main_->params(); }
 
+    // ---- Recording and playback (any thread except audio) --------------------------------
+    /** Starts recording the output and the performance. Allocates on first use. */
+    void startCapture() { capture_.start(); }
+    void stopCapture() noexcept { capture_.stop(); }
+    Capture& capture() noexcept { return capture_; }
+    const Capture& capture() const noexcept { return capture_; }
+
+    /** Loads a Standard MIDI File for playback. Returns false if it cannot be read. */
+    bool loadSequence(const uint8_t* bytes, size_t length);
+    /** Plays the loaded sequence from the start, through the same path as live playing. */
+    void startPlayback() noexcept { playerCommand_.store(kPlayerPlay, std::memory_order_release); }
+    /** Stops playback and releases everything it was holding. */
+    void stopPlayback() noexcept { playerCommand_.store(kPlayerStop, std::memory_order_release); }
+    bool isPlaying() const noexcept { return statPlaying_.load(std::memory_order_relaxed); }
+    double playbackSeconds() const noexcept {
+        return static_cast<double>(statPlayerFrame_.load(std::memory_order_relaxed)) / fs_;
+    }
+    double sequenceSeconds() const noexcept {
+        return static_cast<double>(sequenceFrames_.load(std::memory_order_relaxed)) / fs_;
+    }
+
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
     int32_t readScope(float* out, int32_t count) const noexcept;
@@ -155,6 +179,8 @@ private:
     void onNoteOff(int32_t note) override { noteOff(note); }
     void onController(int32_t controller, float value) override;
     void onProgramChange(int32_t program) override { applyPreset(program); }
+
+    static constexpr int32_t kPlayerNone = 0, kPlayerPlay = 1, kPlayerStop = 2;
 
     /** Everything the audio thread keeps for one part. */
     struct PartRoute {
@@ -178,6 +204,9 @@ private:
     void renderBlock() noexcept;
     void updateParts() noexcept;
     void processEvents() noexcept;
+    void dispatch(const PerformanceEvent& e) noexcept;
+    void updatePlayer() noexcept;
+    void stopPlayer() noexcept;
     void routeNoteOn(size_t part, int32_t key, float velocity) noexcept;
     void routeNoteOff(size_t part, int32_t key) noexcept;
     void startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept;
@@ -201,6 +230,12 @@ private:
 
     // ---- Audio-thread state ----------------------------------------------------------------
     std::array<PartRoute, kNumParts> routes_{};
+    Sequence* sequence_ = nullptr;  ///< Owned; retired through sequenceExchange_.
+    size_t playerIndex_ = 0;
+    int64_t playerFrame_ = 0;
+    bool playing_ = false;
+    std::array<bool, kNumKeys> playerHeld_{};
+    float capturedMorph_ = -1.0f;  ///< Last Morph written to a take, to notice moves.
     std::array<float, 3> pedals_{};
     float expressionApplied_ = 1.0f;
     std::array<bool, kNumKeys> keyHeld_{};
@@ -213,6 +248,12 @@ private:
     MpmcQueue<PerformanceEvent, 2048> events_;
     std::array<std::atomic<Part*>, kNumParts> parts_{};
     std::array<PartControl, kNumParts> controls_{};
+    Capture capture_;
+    ObjectExchange<Sequence> sequenceExchange_;
+    std::atomic<int64_t> sequenceFrames_{0};
+    std::atomic<int32_t> playerCommand_{kPlayerNone};
+    std::atomic<bool> statPlaying_{false};
+    std::atomic<int64_t> statPlayerFrame_{0};
     std::array<std::atomic<int32_t>, kNumParts> statPartVoices_{};
     std::atomic<float> morph_{kMorphBoth};
     std::atomic<int32_t> presetIndex_{-1};

@@ -16,6 +16,7 @@ import Foundation
 ///     HK_PAGE=effects          show this parameter page (sound, effects, keyboard)
 ///     HK_NOTES=57,60,64,67     hold these MIDI notes
 ///     HK_ADVANCED=1            switch every card to its advanced view
+///     HK_RECORD=2              record a take of this many seconds in every format
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
         value("HK_SUPPORT_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -34,6 +35,8 @@ enum DebugLaunchOptions {
     static var page: ParameterPage? {
         value("HK_PAGE").flatMap { name in ParameterPage.allCases.first { $0.rawValue.lowercased().hasPrefix(name) } }
     }
+
+    static var recordSeconds: Double? { value("HK_RECORD").flatMap(Double.init) }
 
     static var showsAdvanced: Bool { value("HK_ADVANCED") == "1" }
 

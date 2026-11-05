@@ -59,6 +59,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Parameters`: the single parameter table, which drives the API, presets and UI.
   - `Presets`: the factory library, with category, tags and instrument for each preset,
     stored as overrides of the defaults.
+  - `Capture`: lock-free rings for takes. `MidiFile`: Standard MIDI Files and playback sequences.
   - `ModelBuilder`: worker thread that rebuilds models.
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
   - `MidiParser`.
@@ -79,7 +80,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
-  - `Audio/`: AVAudioEngine host.
+  - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
   - `MIDI/`: CoreMIDI and UMP decoding.
   - `Views/`, `Theme/`, `Input/`.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.

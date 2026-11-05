@@ -7,7 +7,9 @@
  */
 #include "hk_engine.h"
 
+#include <algorithm>
 #include <new>
+#include <vector>
 
 #include "core/Engine.h"
 #include "core/Parameters.h"
@@ -201,6 +203,83 @@ void hk_engine_set_morph(hk_engine* engine, float value) {
 }
 
 float hk_engine_get_morph(const hk_engine* engine) { return engine ? engine->engine.morph() : 0.5f; }
+
+void hk_engine_capture_start(hk_engine* engine) {
+    if (engine == nullptr) return;
+    try {
+        engine->engine.startCapture();
+    } catch (...) {
+    }
+}
+
+void hk_engine_capture_stop(hk_engine* engine) {
+    if (engine) engine->engine.stopCapture();
+}
+
+void hk_engine_capture_get_status(const hk_engine* engine, hk_capture_status* out) {
+    if (engine == nullptr || out == nullptr) return;
+    const hk::Capture& capture = engine->engine.capture();
+    out->active = capture.active();
+    out->frames = capture.framesRecorded();
+    out->dropped_frames = capture.droppedFrames();
+    out->dropped_messages = capture.droppedMessages();
+}
+
+int32_t hk_engine_capture_read_audio(hk_engine* engine, float* left, float* right, int32_t max_frames) {
+    if (engine == nullptr || left == nullptr || right == nullptr || max_frames <= 0) return 0;
+    return engine->engine.capture().readAudio(left, right, max_frames);
+}
+
+int32_t hk_engine_capture_read_midi(hk_engine* engine, hk_midi_event* out, int32_t max_events) {
+    if (engine == nullptr || out == nullptr || max_events <= 0) return 0;
+    int32_t done = 0;
+    hk::TimedMidi message;
+    while (done < max_events && engine->engine.capture().readMidi(&message, 1) == 1) {
+        out[done++] = {message.frame, message.status, message.data1, message.data2};
+    }
+    return done;
+}
+
+int32_t hk_midi_file_encode(const hk_midi_event* events, int32_t count, double sample_rate,
+                            uint8_t* out, int32_t capacity) {
+    if (count < 0 || (events == nullptr && count > 0) || !(sample_rate > 0.0)) return 0;
+    try {
+        std::vector<hk::TimedMidi> messages(static_cast<size_t>(count));
+        for (int32_t i = 0; i < count; ++i) {
+            messages[static_cast<size_t>(i)] = {events[i].frame, events[i].status, events[i].data1, events[i].data2};
+        }
+        const std::vector<uint8_t> file = hk::encodeMidiFile(messages.data(), messages.size(), sample_rate);
+        const auto size = static_cast<int32_t>(file.size());
+        if (out != nullptr && capacity >= size) std::copy(file.begin(), file.end(), out);
+        return size;
+    } catch (...) {
+        return 0;
+    }
+}
+
+bool hk_engine_player_load(hk_engine* engine, const uint8_t* bytes, int32_t length) {
+    if (engine == nullptr || bytes == nullptr || length <= 0) return false;
+    try {
+        return engine->engine.loadSequence(bytes, static_cast<size_t>(length));
+    } catch (...) {
+        return false;
+    }
+}
+
+void hk_engine_player_play(hk_engine* engine) {
+    if (engine) engine->engine.startPlayback();
+}
+
+void hk_engine_player_stop(hk_engine* engine) {
+    if (engine) engine->engine.stopPlayback();
+}
+
+void hk_engine_player_get_status(const hk_engine* engine, hk_player_status* out) {
+    if (engine == nullptr || out == nullptr) return;
+    out->playing = engine->engine.isPlaying();
+    out->position_seconds = engine->engine.playbackSeconds();
+    out->length_seconds = engine->engine.sequenceSeconds();
+}
 
 void hk_engine_get_status(const hk_engine* engine, hk_status* out) {
     if (engine == nullptr || out == nullptr) return;

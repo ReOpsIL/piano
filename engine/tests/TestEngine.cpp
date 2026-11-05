@@ -393,3 +393,278 @@ TEST_CASE("seamless: switching back and forth never cuts a tail") {
     for (size_t i = 1; i < out.size(); ++i) worst = std::max(worst, std::abs(out[i] - out[i - 1]));
     CHECK(worst < 0.5f);
 }
+
+// ---- Recording and playback -------------------------------------------------------------------
+
+namespace {
+
+/** Drains a take through the public reader functions. */
+struct Take {
+    std::vector<float> audioL, audioR;
+    std::vector<hk::TimedMidi> midi;
+};
+
+void drain(hk::Engine& engine, Take& take) {
+    std::vector<float> l(4096), r(4096);
+    for (;;) {
+        const int32_t n = engine.capture().readAudio(l.data(), r.data(), 4096);
+        if (n == 0) break;
+        take.audioL.insert(take.audioL.end(), l.begin(), l.begin() + n);
+        take.audioR.insert(take.audioR.end(), r.begin(), r.begin() + n);
+    }
+    hk::TimedMidi message;
+    while (engine.capture().readMidi(&message, 1) == 1) take.midi.push_back(message);
+}
+
+void renderDraining(hk::Engine& engine, double seconds, std::vector<float>& out, Take& take) {
+    const int chunks = static_cast<int>(seconds / 0.1);
+    for (int i = 0; i < chunks; ++i) {
+        renderSeconds(engine, 0.1, out);
+        drain(engine, take);
+    }
+}
+
+/** Velocities that survive 7-bit MIDI exactly, so playback can null against the original. */
+float midiVelocity(int value) { return static_cast<float>(value) / 127.0f; }
+
+}  // namespace
+
+TEST_CASE("capture: the take is exactly what came out") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    std::vector<float> settle, out;
+    renderSeconds(engine, 0.2, settle);
+
+    engine.startCapture();
+    Take take;
+    engine.noteOn(60, 0.7f);
+    renderDraining(engine, 0.5, out, take);
+    engine.stopCapture();
+    renderSeconds(engine, 0.1, settle);
+    drain(engine, take);
+
+    CHECK(take.audioL.size() == out.size());
+    float worst = 0.0f;
+    for (size_t i = 0; i < std::min(out.size(), take.audioL.size()); ++i) {
+        worst = std::max(worst, std::abs(take.audioL[i] + take.audioR[i] - out[i]));
+    }
+    CHECK(worst == 0.0f);
+    CHECK(engine.capture().droppedFrames() == 0);
+    CHECK(engine.capture().droppedMessages() == 0);
+}
+
+TEST_CASE("capture: notes, pedals and Morph are stamped in order") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    std::vector<float> out;
+    engine.startCapture();
+    Take take;
+    engine.noteOn(60, midiVelocity(100));
+    renderSeconds(engine, 0.1, out);
+    engine.setPedal(hk::Pedal::Sustain, 1.0f);
+    engine.setMorph(1.0f);
+    renderSeconds(engine, 0.1, out);
+    engine.noteOff(60);
+    renderSeconds(engine, 0.1, out);
+    engine.stopCapture();
+    drain(engine, take);
+
+    const auto find = [&](uint8_t status, uint8_t data1) -> const hk::TimedMidi* {
+        for (const hk::TimedMidi& m : take.midi) {
+            if (m.status == status && m.data1 == data1) return &m;
+        }
+        return nullptr;
+    };
+    const hk::TimedMidi* on = find(0x90, 60);
+    const hk::TimedMidi* pedal = find(0xB0, 64);
+    const hk::TimedMidi* off = find(0x80, 60);
+    CHECK(on != nullptr && pedal != nullptr && off != nullptr);
+    if (on && pedal && off) {
+        CHECK(on->data2 == 100);
+        CHECK(pedal->data2 == 127);
+        CHECK(on->frame < pedal->frame);
+        CHECK(pedal->frame < off->frame);
+        CHECK_NEAR(static_cast<double>(off->frame) / kPartFs, 0.2, 0.01);
+    }
+    int morphMoves = 0;
+    for (const hk::TimedMidi& m : take.midi) morphMoves += m.status == 0xB0 && m.data1 == 16;
+    CHECK(morphMoves == 2);  // where the take started, and the move
+}
+
+TEST_CASE("capture: a second take starts its clock from zero") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    std::vector<float> out;
+    engine.startCapture();
+    renderSeconds(engine, 0.3, out);
+    engine.stopCapture();
+    renderSeconds(engine, 0.05, out);
+    engine.startCapture();
+    Take take;
+    drain(engine, take);
+    renderSeconds(engine, 0.1, out);
+    engine.noteOn(60, 0.7f);
+    renderSeconds(engine, 0.05, out);
+    engine.stopCapture();
+    drain(engine, take);
+    CHECK(!take.midi.empty());
+    CHECK(take.midi.back().frame < static_cast<uint32_t>(0.2 * kPartFs));
+}
+
+TEST_CASE("midi file: a take survives writing and reading") {
+    const std::vector<hk::TimedMidi> take = {
+        {0, 0xB0, 16, 64}, {4800, 0x90, 60, 100}, {4800, 0x90, 64, 90}, {24000, 0xB0, 64, 127},
+        {48000, 0x80, 60, 0}, {48000, 0x80, 64, 0}, {96000, 0xB0, 64, 0},
+    };
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    CHECK(file.size() > 20);
+    CHECK(file[0] == 'M' && file[1] == 'T' && file[2] == 'h' && file[3] == 'd');
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(hk::parseMidiFile(file.data(), file.size(), parsed));
+    CHECK(parsed.size() == take.size());
+    for (size_t i = 0; i < std::min(parsed.size(), take.size()); ++i) {
+        CHECK(parsed[i].status == take[i].status);
+        CHECK(parsed[i].data1 == take[i].data1);
+        CHECK(parsed[i].data2 == take[i].data2);
+        CHECK_NEAR(parsed[i].seconds, take[i].frame / kPartFs, 0.001);
+    }
+}
+
+TEST_CASE("midi file: a format 1 file with a tempo change is timed correctly") {
+    // Division 480. Track 1 is the tempo map: 120 BPM, then 60 BPM from tick 480.
+    // Track 2 has a note at tick 480 (0.5 s) and uses running status for a note at 960 (1.5 s).
+    const std::vector<uint8_t> file = {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 1, 0, 2, 0x01, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 19,
+        0x00, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20,
+        0x83, 0x60, 0xFF, 0x51, 3, 0x0F, 0x42, 0x40,
+        0x00, 0xFF, 0x2F, 0x00,
+        'M', 'T', 'r', 'k', 0, 0, 0, 13,
+        0x83, 0x60, 0x90, 60, 100,
+        0x83, 0x60, 62, 90,
+        0x00, 0xFF, 0x2F, 0x00,
+    };
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(hk::parseMidiFile(file.data(), file.size(), parsed));
+    CHECK(parsed.size() == 2);
+    if (parsed.size() == 2) {
+        CHECK_NEAR(parsed[0].seconds, 0.5, 1e-9);
+        CHECK_NEAR(parsed[1].seconds, 1.5, 1e-9);
+        CHECK(parsed[1].data1 == 62);
+    }
+}
+
+TEST_CASE("midi file: damaged files are refused, not crashed on") {
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(!hk::parseMidiFile(nullptr, 0, parsed));
+    const std::vector<uint8_t> notMidi(64, 0x41);
+    CHECK(!hk::parseMidiFile(notMidi.data(), notMidi.size(), parsed));
+
+    const std::vector<hk::TimedMidi> take = {{0, 0x90, 60, 100}, {4800, 0x80, 60, 0}};
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    for (size_t cut = 0; cut < file.size(); ++cut) {
+        (void)hk::parseMidiFile(file.data(), cut, parsed);  // must simply return
+    }
+    std::vector<uint8_t> scrambled = file;
+    for (size_t i = 14; i < scrambled.size(); ++i) {
+        std::vector<uint8_t> damaged = scrambled;
+        damaged[i] = 0xFF;
+        (void)hk::parseMidiFile(damaged.data(), damaged.size(), parsed);
+    }
+}
+
+TEST_CASE("playback: a replayed take sounds like the performance") {
+    const auto setUp = [](hk::Engine& engine) {
+        engine.applyPreset(factoryPreset("Tine Stage"));
+        engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+        std::vector<float> settle;
+        renderSeconds(engine, 0.2, settle);
+    };
+
+    hk::Engine live(kPartFs, hk::kBlockSize);
+    setUp(live);
+    live.startCapture();
+    Take take;
+    std::vector<float> played;
+    live.noteOn(60, midiVelocity(90));
+    renderSeconds(live, 0.1, played);
+    live.noteOn(64, midiVelocity(70));
+    live.setPedal(hk::Pedal::Sustain, 1.0f);
+    renderSeconds(live, 0.2, played);
+    live.noteOff(60);
+    live.noteOff(64);
+    live.setPedal(hk::Pedal::Sustain, 0.0f);
+    renderSeconds(live, 0.3, played);
+    live.stopCapture();
+    drain(live, take);
+
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.midi.data(), take.midi.size(), kPartFs);
+    hk::Engine replay(kPartFs, hk::kBlockSize);
+    setUp(replay);
+    CHECK(replay.loadSequence(file.data(), file.size()));
+    CHECK_NEAR(replay.sequenceSeconds(), 0.3, 0.01);
+    replay.startPlayback();
+    std::vector<float> replayed;
+    renderSeconds(replay, 0.6, replayed);
+
+    CHECK(played.size() == replayed.size());
+    // Ticks round to half a millisecond and events land on 64-sample blocks, so an event can move
+    // by one block: the signals line up closely but are not sample-identical.
+    CHECK(differenceRms(played, replayed) < 0.35 * rmsOf(played));
+    CHECK(rmsOf(replayed) > 0.25 * rmsOf(played));
+}
+
+TEST_CASE("playback: stop releases what the sequence was holding") {
+    const std::vector<hk::TimedMidi> take = {{0, 0xB0, 64, 127}, {0, 0x90, 60, 100}, {480000, 0x80, 60, 0}};
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    engine.startPlayback();
+    std::vector<float> out;
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.isPlaying());
+    CHECK(engine.status().activeVoices == 1);
+    CHECK(engine.status().sustain > 0.5f);
+
+    engine.stopPlayback();
+    renderSeconds(engine, 3.0, out);
+    CHECK(!engine.isPlaying());
+    CHECK(engine.status().activeVoices == 0);
+    CHECK(engine.status().sustain == 0.0f);
+}
+
+TEST_CASE("playback: it stops by itself at the end and can be recorded") {
+    const std::vector<hk::TimedMidi> take = {{0, 0x90, 60, 100}, {4800, 0x80, 60, 0}};
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    engine.startCapture();
+    Take recorded;
+    engine.startPlayback();
+    std::vector<float> out;
+    renderSeconds(engine, 0.3, out);
+    CHECK(!engine.isPlaying());
+    engine.stopCapture();
+    drain(engine, recorded);
+    int notes = 0;
+    for (const hk::TimedMidi& m : recorded.midi) notes += m.status == 0x90;
+    CHECK(notes == 1);
+}
+
+TEST_CASE("playback: a loaded sequence can be replaced") {
+    const std::vector<hk::TimedMidi> first = {{0, 0x90, 60, 100}, {48000, 0x80, 60, 0}};
+    const std::vector<hk::TimedMidi> second = {{0, 0x90, 72, 100}, {96000, 0x80, 72, 0}};
+    const std::vector<uint8_t> a = hk::encodeMidiFile(first.data(), first.size(), kPartFs);
+    const std::vector<uint8_t> b = hk::encodeMidiFile(second.data(), second.size(), kPartFs);
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    CHECK(engine.loadSequence(a.data(), a.size()));
+    engine.startPlayback();
+    std::vector<float> out;
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.loadSequence(b.data(), b.size()));
+    CHECK_NEAR(engine.sequenceSeconds(), 2.0, 0.01);
+    engine.startPlayback();
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.isPlaying());
+    CHECK(!engine.loadSequence(a.data(), 10));  // a bad file leaves the good one loaded
+    CHECK_NEAR(engine.sequenceSeconds(), 2.0, 0.01);
+}
