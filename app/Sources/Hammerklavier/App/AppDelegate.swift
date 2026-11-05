@@ -1,0 +1,27 @@
+import AppKit
+
+/// Makes the app behave like a proper foreground application even when it is
+/// launched as a bare SwiftPM executable (`swift run`), which has no
+/// Info.plist and would otherwise start as a background/accessory process
+/// without a Dock icon or key window.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.applicationIconImage = AppIcon.render()
+        NSApp.activate()
+        // Give the window a dark appearance and transparent title bar so the
+        // background gradient runs edge to edge behind the traffic lights.
+        for window in NSApp.windows {
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.backgroundColor = NSColor(red: 0.06, green: 0.058, blue: 0.065, alpha: 1)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+}

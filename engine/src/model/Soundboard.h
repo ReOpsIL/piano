@@ -11,8 +11,10 @@
  *    frequencies jittered around a regular grid;
  *  - damping: loss factor rising with frequency, so low modes ring for
  *    ~0.5 s and high modes for a few tens of ms (`resonance` scales it);
- *  - radiation: inefficient below ~70 Hz, rolled off at high frequencies,
+ *  - radiation: inefficient below ~120 Hz (6th order), rolled off at high frequencies,
  *    with a tilt controlled by `brightness`;
+ *  - a direct (non-modal) radiation path that keeps the response from being
+ *    dominated by random modal peaks and dips;
  *  - amplitudes ~ sqrt(decay rate) so that the *steady-state* response is
  *    flat on average (long-ringing modes are not over-weighted);
  *  - two partially correlated amplitude sets give the left/right "microphone"

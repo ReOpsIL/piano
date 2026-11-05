@@ -13,14 +13,7 @@
 namespace hk {
 
 double stretchCents(double midi) noexcept {
-    // Railsback curve: nearly flat in the middle, increasingly stretched towards both ends.
-    // Normalised so that C8 is ~+30 cents and A0 ~-25 cents for stretch = 1.
-    if (midi >= 69.0) {
-        const double x = (midi - 69.0) / 39.0;
-        return 4.0 * x + 26.0 * x * x * x;
-    }
-    const double x = (69.0 - midi) / 48.0;
-    return -(3.0 * x + 22.0 * x * x * x);
+    return interpolateTable(calib::kStretchMidi, calib::kStretchCents, midi);
 }
 
 namespace {

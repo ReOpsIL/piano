@@ -8,11 +8,18 @@
  *   internal loss    s_n   = b1 + b3 f_n^2                               (air + material)
  *   bridge loss      sb_n  = 2 f0 Z Re(Y(f_n))                           (energy into the board)
  *   hammer input     g_n   = 2 sin(n pi beta) / (mu L)                   (mode shape at strike point)
- *   bridge output    o_n   = T (n pi / L) (-1)^n                         (string slope at the bridge)
+ *   bridge output    o_n   = T (n pi / L) (-1)^n * v(f_n)                (string slope at the bridge,
+ *                                                                          v = treble voicing low-pass)
  *
  * The S strings of the unison are coupled through the bridge and solved with
- * solveUnison(); every eigenmode becomes one complex oscillator. Modes whose
- * contribution is below -90 dB of the strongest are culled.
+ * solveUnison(); every eigenmode becomes one complex oscillator. Two further
+ * mechanisms feed the long aftersound that real pianos have:
+ *   - the hammer never hits the strings of a unison exactly equally
+ *     (kHammerImbalance), which directly excites the slowly decaying
+ *     out-of-phase eigenmodes;
+ *   - the horizontal polarisation (one extra mode per partial), which is
+ *     weakly coupled to the bridge and therefore rings much longer.
+ * Modes whose contribution is below -90 dB of the strongest are culled.
  */
 #include "model/KeyModel.h"
 
@@ -25,6 +32,7 @@
 #include "model/CalibrationData.h"
 #include "model/Hammer.h"
 #include "model/UnisonSolver.h"
+#include "model/VoicingTable.h"
 
 namespace hk {
 namespace {
@@ -57,13 +65,28 @@ std::array<double, 3> unisonCents(const KeyDesign& key, double widthCents) {
     return c;
 }
 
+/** Normalised hammer contact weights per string (sum = 1), slightly uneven like a real hammer. */
+std::array<double, 3> hammerWeights(const KeyDesign& key) {
+    Random rng(hashSeed(static_cast<uint64_t>(key.index), 0x4A33));
+    std::array<double, 3> h{};
+    double sum = 0.0;
+    for (int32_t s = 0; s < key.stringCount; ++s) {
+        h[static_cast<size_t>(s)] = 1.0 + calib::kHammerImbalance * rng.bipolar();
+        sum += h[static_cast<size_t>(s)];
+    }
+    for (double& v : h) v /= sum;
+    return h;
+}
+
 /** Real part of the bridge admittance seen by partial n (smooth trend * modal irregularity). */
 double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, double& reactanceOut) {
     Random rng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0xB41D));
     const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(fn / calib::kAdmittanceRolloffHz, 2.0));
     const double irregular = std::exp(calib::kAdmittanceSpread * std::clamp(rng.gaussian(), -2.5, 2.5));
     reactanceOut = calib::kAdmittanceReactance * rng.bipolar();
-    return calib::kBridgeAdmittance * rolloff * irregular;
+    const double keyScale = interpolateTable(calib::kAdmittanceMidi, calib::kAdmittanceScale,
+                                             static_cast<double>(key.midi));
+    return calib::kBridgeAdmittance * keyScale * rolloff * irregular;
 }
 
 void storeMode(ModeArrays& arr, int32_t i, cplx a, cplx c) {
@@ -87,9 +110,12 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
     const double b1 = interpolateTable(calib::kLossMidi, calib::kLossB1, m) / sustain;
     const double b3 = interpolateTable(calib::kLossMidi, calib::kLossB3, m) * sp.hfDamping / sustain;
     const double fMax = std::min(0.45 * fs, kMaxModeFrequency);
-    const double outScale = calib::kOutputScale * dbToGain(static_cast<float>(
-                                interpolateTable(calib::kGainTrimMidi, calib::kGainTrimDb, m)));
+    const double outScale =
+        calib::kOutputScale * std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] / 20.0);
     const std::array<double, 3> cents = unisonCents(key, sp.unisonDetuneCents);
+    const std::array<double, 3> hammer = hammerWeights(key);
+    const double voicingCorner =
+        key.targetHz * std::pow(10.0, interpolateTable(calib::kVoicingMidi, calib::kVoicingLog10Ratio, m));
 
     std::vector<ModeSpec> modes;
     modes.reserve(static_cast<size_t>(kMaxModesPerKey));
@@ -101,7 +127,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         const double nd = static_cast<double>(n);
         const double fn = nd * key.f0 * std::sqrt(1.0 + key.inharmonicity * nd * nd);
         if (fn > fMax) break;
-        if (static_cast<int32_t>(modes.size()) + S > kMaxModesPerKey) break;
+        if (static_cast<int32_t>(modes.size()) + S + 1 > kMaxModesPerKey) break;
         ++partials;
 
         const double omega = kTwoPi * fn;
@@ -122,17 +148,23 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         const double modeShape = std::sin(nd * kPi * key.strikeRatio);
         const double g = 2.0 * modeShape / (key.densityKgM * key.lengthM);
         const cplx inFactor = cplx(0.0, -g / omega);
-        const double outFactor = key.tensionN * nd * kPi / key.lengthM * ((n & 1) ? -1.0 : 1.0) * outScale;
+        const double voicing = 1.0 / std::sqrt(1.0 + std::pow(fn / voicingCorner, 8.0));
+        const double outFactor =
+            key.tensionN * nd * kPi / key.lengthM * ((n & 1) ? -1.0 : 1.0) * outScale * voicing;
         const double damperSigma =
             key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
 
         for (int32_t k = 0; k < unison.count; ++k) {
             const auto& v = unison.vec[static_cast<size_t>(k)];
             cplx uv = 0.0;  // u^T v: projection on the bridge (all strings push it equally)
-            for (int32_t s = 0; s < S; ++s) uv += v[static_cast<size_t>(s)];
+            cplx hv = 0.0;  // v^T h: projection of the (uneven) hammer force distribution
+            for (int32_t s = 0; s < S; ++s) {
+                uv += v[static_cast<size_t>(s)];
+                hv += v[static_cast<size_t>(s)] * hammer[static_cast<size_t>(s)];
+            }
             ModeSpec spec;
             spec.lambda = unison.lambda[static_cast<size_t>(k)];
-            spec.weightAll = outFactor * uv * (uv / static_cast<double>(S)) * inFactor;
+            spec.weightAll = outFactor * uv * hv * inFactor;
             spec.weightLast = outFactor * uv * v[static_cast<size_t>(S - 1)] * inFactor;
             spec.damperSigma = damperSigma;
             modes.push_back(spec);
@@ -142,6 +174,19 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
                 model.promptT60 = model.promptT60 == 0.0 ? t60 : std::min(model.promptT60, t60);
                 model.aftersoundT60 = std::max(model.aftersoundT60, t60);
             }
+        }
+
+        // Horizontal polarisation: weakly coupled to the bridge, hence the long aftersound.
+        {
+            Random prng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0x9013));
+            const double offset = calib::kPolarizationDetuneCents * (prng.uniform() < 0.5 ? -1.0 : 1.0);
+            ModeSpec pol;
+            pol.lambda = cplx(-(sigmaInternal + calib::kPolarizationCoupling * S * sigmaBridge),
+                              omega * centsToRatio(offset));
+            pol.weightAll = calib::kPolarizationLevel * outFactor * inFactor;
+            pol.weightLast = pol.weightAll;
+            pol.damperSigma = damperSigma;
+            modes.push_back(pol);
         }
 
         // Sympathetic subset: the in-phase unison mode responds to bridge motion.

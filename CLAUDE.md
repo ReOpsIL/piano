@@ -1,0 +1,81 @@
+# CLAUDE.md
+
+Guidance for working in this repository: Hammerklavier, a physical-modelling piano made of a
+C++20 engine with a plain-C API and a SwiftUI macOS front end.
+
+## Build, test, run
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # engine, tools, tests
+./build/engine/hk_tests [filter]          # test suite (must stay green)
+./build/engine/hk_bench                   # real-time performance (watch "worst callback")
+./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
+swift build                               # app + engine via SwiftPM
+swift run -c release Hammerklavier        # launch the app
+scripts/build_app.sh                      # build/Hammerklavier.app bundle
+python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
+python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
+```
+
+The engine is built twice, by CMake (`engine/CMakeLists.txt` globs `src/**/*.cpp`) and by
+SwiftPM (`Package.swift`, target `PianoEngine`, `sources: ["src"]`). New source *directories*
+under `engine/src` are picked up by both. New top-level engine folders must be added to both.
+
+## Architecture (where things live)
+
+- `engine/include/hk_engine.h`: the **only** host-facing API. Plain C, imported into Swift as
+  `PianoEngine`. Keep it C-compatible and ABI-stable (append-only enums and structs).
+- `engine/src/core/`
+  - `Engine`: signal flow, event handling, dampers, polyphony, monitoring.
+  - `Parameters`: the single parameter table, which drives the API, presets and UI.
+  - `Presets`: factory presets, stored as overrides of the defaults.
+  - `ModelBuilder`: worker thread that rebuilds models.
+  - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
+  - `MidiParser`.
+- `engine/src/model/`: the physics. All of it runs off the audio thread except
+  `HammerSimulator::simulate`, which runs at note-on.
+  - `KeyDesign`: per-key scale design (lengths, tensions, B, hammer data).
+  - `CalibrationData.h`: the tunable curves. `VoicingTable.h` is **generated**; don't hand-edit it.
+  - `UnisonSolver`: Weinreich coupled strings.
+  - `KeyModel`: modal coefficients.
+  - `Hammer`: non-linear felt and travelling-wave interaction.
+  - `Soundboard`: procedural impulse response.
+- `engine/src/voice/`
+  - `ModalKernel`: the SIMD hot loop.
+  - `StringVoice`: one per key; a re-strike adds force to the ringing strings.
+  - `SympatheticBank`.
+- `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
+- `engine/src/fx/`: reverb (FDN), mechanical noise, output stage.
+- `app/Sources/Hammerklavier/`
+  - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
+  - `Audio/`: AVAudioEngine host.
+  - `MIDI/`: CoreMIDI and UMP decoding.
+  - `Views/`, `Theme/`, `Input/`.
+- `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
+  only; the audio is gitignored.
+
+## Rules that matter
+
+- **Audio thread is sacred.** No allocation, locks, logging, or unbounded work inside
+  `Engine::render` and everything it calls. Allocate in `prepare()` or constructors; build
+  heavy objects on the `ModelBuilder` worker and publish them through `ObjectExchange`.
+- **Adding a parameter**: append to `ParamId` *and* `kTable` in `core/Parameters.*`, in the
+  same position. Pick its `ParamScope`: `Live` is read per block or at note-on; `KeyModel` and
+  `Soundboard` trigger a rebuild. Then read it in the engine. The UI picks it up automatically.
+- **Changing the physics or defaults**: re-run `compare.py` against both reference sets, then
+  `voice_keys.py` (loudness trims depend on everything upstream), then `hk_tests`. Record
+  notable findings in `docs/CALIBRATION.md`.
+- Modal arrays are structure-of-arrays, padded to 4 floats (`padToSimd`) and 64-byte aligned
+  (`AlignedBuffer`). Kernels assume that padding.
+- Performance budget: `hk_bench` average ≲ 15 % of one core, worst 256-frame callback well
+  below its deadline. Check after touching voice, kernel, sympathetic or convolution code.
+
+## Conventions
+
+- C++20, namespace `hk`; one module per header/source pair; Doxygen `/** */` on every type
+  and non-trivial function, explaining the *physics or reasoning*, not just the signature.
+- Units are SI throughout the model (m, kg, N, s, Hz). Decay rates are amplitude rates σ
+  in 1/s (T60 = ln(1000)/σ).
+- Swift: Swift 6 language mode, `@Observable` on the main actor, `///` doc comments, no
+  force-unwraps on external data. All C API calls go through `EngineHandle`.
+- Tests: add to `engine/tests/Test*.cpp` with `TEST_CASE` / `CHECK` / `CHECK_NEAR`.

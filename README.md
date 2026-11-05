@@ -53,7 +53,8 @@ engine/                 Portable C++20 engine (no dependencies)
 app/                    SwiftUI macOS front end (SwiftPM target "Hammerklavier")
 tools/analysis/         Python calibration tools (reference vs. engine comparison)
 reference/              Manifest + licences of the reference recordings (audio not versioned)
-docs/                   Design notes and calibration reports
+docs/                   Calibration method (CALIBRATION.md) and latest reports
+CLAUDE.md               Contributor guide: build commands, architecture, real-time rules
 ```
 
 ## Building
@@ -77,9 +78,20 @@ swift run -c release Hammerklavier     # build and launch
 scripts/build_app.sh                   # assemble build/Hammerklavier.app
 ```
 
-The app plays from any connected MIDI keyboard. You can also play it with
-the mouse or the computer keyboard (`A W S E D …` for notes, `Z`/`X` to
-change octave, `Space` for the sustain pedal).
+The app plays from any connected MIDI keyboard; sources are connected
+automatically, including hot-plugged ones. You can also play it:
+
+- **Mouse**: click a key; the lower you click on the key, the louder the note.
+  Drag across keys for a glissando.
+- **Computer keyboard**: `A W S E D F T G Y H U J K O L P ;` play the notes,
+  `Z`/`X` change octave, `C`/`V` change velocity, and `Space` holds the
+  sustain pedal.
+
+Every engine parameter appears as a knob, grouped by section: drag to turn,
+hold Shift for fine control, use the scroll wheel, or double-click to reset.
+There is also a live spectrum analyser, level meters, CPU and voice readouts,
+pedal controls, and factory plus user presets. User presets and the last
+session are stored in `~/Library/Application Support/Hammerklavier/`.
 
 ## Offline rendering
 
@@ -110,7 +122,21 @@ with recordings of real concert grands, using identical analysis on both:
 ```sh
 python3 -P tools/analysis/compare.py --source iowa_mis --dyn mf,ff
 python3 -P tools/analysis/compare.py --source salamander_v3 --dyn v8,v16
+python3 -P tools/analysis/voice_keys.py      # per-key loudness voicing (generated table)
 ```
+
+Current agreement with the two reference pianos (median over 26 notes each):
+
+| Metric | Difference |
+|---|---|
+| Stretch tuning | 1–3 cents |
+| Attack spectral tilt | 2–4 dB/oct |
+| Inharmonicity | within ×1.2–1.3 |
+| Prompt decay rate | within ×1.4–1.8 |
+
+That is about the size of the differences between the two real instruments.
+[docs/CALIBRATION.md](docs/CALIBRATION.md) covers the method, every fitted change and its
+physical justification, and the known limitations.
 
 The reference audio is not in the repository. It comes from:
 

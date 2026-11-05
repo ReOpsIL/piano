@@ -8,6 +8,7 @@
 #include <cmath>
 #include <complex>
 
+#include "dsp/Filters.h"
 #include "dsp/MathUtil.h"
 #include "dsp/Random.h"
 
@@ -16,12 +17,37 @@ namespace {
 
 constexpr double kLowestModeHz = 38.0;
 constexpr double kMeanModeSpacingHz = 16.0;      ///< ~0.06 modes/Hz, typical of a grand soundboard.
-constexpr double kRadiationCornerHz = 70.0;      ///< Below this the board radiates poorly.
-constexpr double kHighRolloffHz = 7500.0;
+constexpr double kRadiationCornerHz = 120.0;     ///< Below this the board radiates poorly (6th order).
+constexpr double kHighRolloffHz = 5500.0;
 constexpr double kDampingCornerHz = 350.0;
 constexpr double kMaxLengthSec = 0.85;
 constexpr double kChannelCorrelation = 0.35;
 constexpr double kModeCutoff = 1e-5;             ///< Stop synthesising a mode below this envelope.
+/**
+ * Energy of the direct (non-reverberant) radiation relative to the modal part. The board's
+ * earliest response is a smooth, spectrally shaped impulse before its modes build up; without
+ * it the purely modal response has Rayleigh-distributed +-10 dB peaks and dips that make
+ * sparse treble notes change timbre randomly from key to key.
+ */
+constexpr double kDirectEnergyRatio = 0.6;
+
+/** Impulse response of the smooth radiation filter (same shaping as the modal amplitudes). */
+std::vector<double> directRadiation(double fs, double highCorner, double brightness, size_t length) {
+    Biquad hp1, hp2, hp3, lp1, lp2, tilt;  // 6th-order Butterworth high-pass, 4th-order low-pass
+    hp1.setHighpass(kRadiationCornerHz, 0.518, fs);
+    hp2.setHighpass(kRadiationCornerHz, 0.707, fs);
+    hp3.setHighpass(kRadiationCornerHz, 1.932, fs);
+    lp1.setLowpass(highCorner, 0.54, fs);
+    lp2.setLowpass(highCorner, 1.31, fs);
+    tilt.setHighShelf(1000.0, 6.0 * brightness, fs);
+    std::vector<double> h(length, 0.0);
+    for (size_t n = 0; n < length; ++n) {
+        float x = n == 0 ? 1.0f : 0.0f;
+        x = tilt.process(lp2.process(lp1.process(hp3.process(hp2.process(hp1.process(x))))));
+        h[n] = x;
+    }
+    return h;
+}
 
 /** Low-frequency T60 (seconds) for a resonance setting. */
 double lowT60(double resonance) noexcept { return 0.22 + 0.95 * std::clamp(resonance, 0.0, 1.0); }
@@ -48,7 +74,11 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
         const double sigma = kLn1000 / t60;
 
         const double x = f / kRadiationCornerHz;
-        const double radiation = (x * x) / (1.0 + x * x);
+        // Sixth-order high-pass: a finite, unbaffled board short-circuits its low modes
+        // acoustically (front and back radiate in antiphase), so deep fundamentals are weak —
+        // both reference pianos show bass fundamentals 25-45 dB below the strongest partial.
+        const double x6 = x * x * x * x * x * x;
+        const double radiation = x6 / (1.0 + x6);
         const double tilt = std::pow(f / 1000.0, tiltExponent);
         const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(f / highCorner, 4.0));
         const double shape = radiation * tilt * rolloff * std::sqrt(sigma);
@@ -70,6 +100,20 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
             z *= a;
             envelope *= decayPerSample;
             if (envelope < kModeCutoff) break;
+        }
+    }
+
+    // Direct radiation path, scaled relative to the modal energy (see kDirectEnergyRatio).
+    {
+        const std::vector<double> direct = directRadiation(fs, highCorner, params.brightness,
+                                                           std::min(length, static_cast<size_t>(0.02 * fs)));
+        double modal = 0.0, directEnergy = 0.0;
+        for (size_t n = 0; n < length; ++n) modal += 0.5 * (accL[n] * accL[n] + accR[n] * accR[n]);
+        for (double v : direct) directEnergy += v * v;
+        const double g = directEnergy > 0.0 ? std::sqrt(kDirectEnergyRatio * modal / directEnergy) : 0.0;
+        for (size_t n = 0; n < direct.size(); ++n) {
+            accL[n] += g * direct[n];
+            accR[n] += g * direct[n];
         }
     }
 

@@ -55,7 +55,7 @@ struct DesignParams {
 /** Builds the physical design of key `index` (0..87). Pure function, thread-safe. */
 KeyDesign designKey(int32_t index, const DesignParams& params);
 
-/** Stretch-tuning offset in cents for a MIDI note (Railsback-like curve), for stretch = 1. */
+/** Stretch-tuning offset in cents for a MIDI note at stretch = 1 (calibrated Railsback curve). */
 double stretchCents(double midi) noexcept;
 
 }  // namespace hk

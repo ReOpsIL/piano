@@ -16,7 +16,16 @@ constexpr double kTargetSimRate = 384000.0;
 constexpr double kMaxSimulationMs = 16.0;
 constexpr double kSeparationHoldMs = 0.6;   ///< Stop once separated (and receding) this long.
 constexpr double kReflection = 0.985;       ///< |r| at agraffe/bridge (velocity waves invert).
-constexpr double kReflectionSmoothing = 0.25;
+/**
+ * Returning waves are low-passed (2 poles). A stiff string disperses the reflected pulse —
+ * high frequencies travel faster and smear out — and the terminations absorb them, so the
+ * wave that comes back to the hammer is smoother than the one that left. Smearing grows with
+ * the distance travelled, so each side's cutoff is kReflectionCutoffHarmonic * f0 divided by
+ * the segment's share of the string: the long bridge side is filtered strongly, the short
+ * agraffe side (a stiff "spring" in the treble) hardly at all. Without this, forte treble
+ * pulses get jagged steps and sound glassy.
+ */
+constexpr double kReflectionCutoffHarmonic = 4.0;
 constexpr double kReferenceCompression = 4e-4;  ///< m; pivot for the hardening knob.
 }  // namespace
 
@@ -90,7 +99,14 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
 
     double yHammer = 0.0, vHammer = strike.speed;
     double yString = 0.0, vString = 0.0;
-    double reflL = 0.0, reflR = 0.0;  // smoothed reflections (crude loss/dispersion)
+    // Two cascaded one-pole low-passes per side model dispersion + termination losses.
+    auto sideCoeff = [&](double segmentShare) {
+        const double cutoff = std::min(0.2 * fsSim_, kReflectionCutoffHarmonic * key.f0 / segmentShare);
+        return std::exp(-kTwoPi * cutoff / fsSim_);
+    };
+    const double lpLeft = sideCoeff(key.strikeRatio);
+    const double lpRight = sideCoeff(1.0 - key.strikeRatio);
+    double reflL = 0.0, reflR = 0.0, reflL1 = 0.0, reflR1 = 0.0;
     int32_t contactStart = -1, lastContact = -1, separatedFor = 0;
     double peak = 0.0;
     double sampleAccum = 0.0;
@@ -100,8 +116,10 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
         // Returning (reflected, inverted) waves arriving at the strike point.
         const double inL = leftReturns ? -kReflection * readDelayed(leftWave_, t, roundTripLeft) : 0.0;
         const double inR = rightReturns ? -kReflection * readDelayed(rightWave_, t, roundTripRight) : 0.0;
-        reflL += (inL - reflL) * (1.0 - kReflectionSmoothing);
-        reflR += (inR - reflR) * (1.0 - kReflectionSmoothing);
+        reflL1 = inL + lpLeft * (reflL1 - inL);
+        reflR1 = inR + lpRight * (reflR1 - inR);
+        reflL = reflL1 + lpLeft * (reflL - reflL1);
+        reflR = reflR1 + lpRight * (reflR - reflR1);
 
         const double compression = yHammer - yString;
         double force = 0.0;
