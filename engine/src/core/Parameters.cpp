@@ -25,6 +25,7 @@ constexpr uint32_t kChoice = HK_PARAM_FLAG_CHOICE;
 constexpr uint32_t kToggle = HK_PARAM_FLAG_TOGGLE;
 constexpr uint32_t kDrawbar = HK_PARAM_FLAG_DRAWBAR | HK_PARAM_FLAG_INTEGER;
 constexpr uint32_t kHidden = HK_PARAM_FLAG_HIDDEN;
+constexpr uint32_t kAdvanced = HK_PARAM_FLAG_ADVANCED;
 constexpr uint32_t A = kMaskAcoustic;
 constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
@@ -265,6 +266,48 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"hammer_noise", "Hammer Noise", "Action", "",
      "Hammer and key-bed knock on/off (level: Knock).",
      0.0f, 1.0f, 1.0f, kToggle, S::Live, A},
+
+    // ---- Master EQ -----------------------------------------------------------------------------
+    {"eq_low", "Low", "Output", "dB", "Master low shelf, below 200 Hz.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"eq_mid", "Mid", "Output", "dB", "Master mid band, around 1 kHz.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"eq_high", "High", "Output", "dB", "Master high shelf, above 4 kHz.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+
+    // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
+    {"temperament", "Temperament", "Tuning", "",
+     "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
+     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E,
+     "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
+    {"temperament_key", "Key", "Tuning", "",
+     "The key the temperament is centred on: its sweetest key.",
+     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E,
+     "C|D♭|D|E♭|E|F|F♯|G|A♭|A|B♭|B"},
+
+    // ---- Acoustic: advanced model values -------------------------------------------------------
+    {"single_strings_top", "1 String To", "Strings", "note",
+     "Highest key with one string per note. A grand changes to two strings at F1; a harpsichord "
+     "register has one string on every key.",
+     21.0f, 108.0f, 28.0f, kInt | kRebuild | kAdvanced, S::KeyModel, A},
+    {"double_strings_top", "2 Strings To", "Strings", "note",
+     "Highest key with two strings per note; keys above it have three.",
+     21.0f, 108.0f, 41.0f, kInt | kRebuild | kAdvanced, S::KeyModel, A},
+    {"polarization", "Polarisation", "Strings", "",
+     "Energy in the string's sideways vibration, which barely moves the board and so rings on.",
+     0.0f, 0.4f, 0.12f, kRebuild | kAdvanced, S::KeyModel, A},
+    {"bridge_reactance", "Reactance", "Strings", "",
+     "How far the bridge pulls unison strings in frequency: changes the beating between them.",
+     0.0f, 1.0f, 0.3f, kRebuild | kAdvanced, S::KeyModel, A},
+    {"admittance_spread", "Irregularity", "Soundboard", "",
+     "How unevenly the board loads each partial. Real boards are never smooth.",
+     0.0f, 0.6f, 0.15f, kRebuild | kAdvanced, S::KeyModel, A},
+    {"hammer_imbalance", "Felt Wear", "Hammer", "",
+     "How unevenly the hammer meets the strings of a note, which feeds the aftersound.",
+     0.0f, 0.5f, 0.08f, kRebuild | kAdvanced, S::KeyModel, A},
+    {"board_onset", "Onset", "Soundboard", "ms",
+     "Time the soundboard takes to build up after the strike.",
+     0.0f, 20.0f, 6.0f, kRebuild | kAdvanced, S::Soundboard, A},
 }};
 // clang-format on
 

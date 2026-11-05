@@ -12,6 +12,8 @@ struct ParameterCard: View {
     let name: String
     /// The parameters to show (already filtered for the active instrument).
     let parameters: [ParameterState]
+    /// True if the card has an advanced view to switch to.
+    var hasAdvanced = false
 
     @Environment(EngineController.self) private var controller
 
@@ -33,6 +35,9 @@ struct ParameterCard: View {
                         .transition(.opacity)
                 }
                 Spacer(minLength: 0)
+                if hasAdvanced {
+                    advancedToggle
+                }
             }
             .frame(height: 14)
             .animation(.easeInOut(duration: 0.25), value: isRebuilding)
@@ -61,6 +66,24 @@ struct ParameterCard: View {
         // Fill the row height so cards next to the taller drawbar card line up.
         .frame(maxHeight: .infinity, alignment: .top)
         .raisedPanel()
+    }
+
+    private var advancedToggle: some View {
+        let isOn = controller.advancedGroups.contains(name)
+        return Button {
+            controller.toggleAdvanced(name)
+        } label: {
+            Text("advanced")
+                .font(Typography.caption)
+                .tracking(1)
+                .foregroundStyle(isOn ? Palette.accent : Palette.textTertiary)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help(isOn ? "Hide the advanced controls" : "Show the advanced controls")
+        .accessibilityLabel("Advanced \(name) controls")
+        .accessibilityValue(isOn ? "Shown" : "Hidden")
     }
 
     @ViewBuilder

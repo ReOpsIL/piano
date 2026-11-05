@@ -37,6 +37,7 @@ struct ChordDisplay: View {
             } label: {
                 Text("chord")
                     .font(Typography.caption)
+                    .fixedSize()
                     .foregroundStyle(showsChord ? Palette.accent : Palette.textTertiary)
                     .padding(6)
                     .contentShape(Rectangle())

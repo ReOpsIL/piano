@@ -62,6 +62,9 @@ final class EngineController {
     /// The page of parameter cards on show.
     var parameterPage = ParameterPage.sound
 
+    /// Cards switched to their advanced view, by group name.
+    var advancedGroups: Set<String> = []
+
     /// The four keyboard parts, indexed by `KeyboardPart.rawValue`.
     let parts = KeyboardPart.allCases.map { PartModel(part: $0) }
     /// The part shown in the parameter cards and targeted by the library. The
@@ -213,6 +216,7 @@ final class EngineController {
         }
         if let part = DebugLaunchOptions.part { selectPart(part) }
         if let page = DebugLaunchOptions.page { parameterPage = page }
+        if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
         let notes = DebugLaunchOptions.notes
         if !notes.isEmpty {

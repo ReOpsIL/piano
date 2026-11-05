@@ -457,6 +457,9 @@ void Engine::finishBlock() noexcept {
     os.toneDb = params.get(ParamId::Tone);
     os.width = std::min(params.get(ParamId::StereoWidth), 1.5f);
     os.volumeDb = params.get(ParamId::Volume);
+    os.eqLowDb = params.get(ParamId::EqLow);
+    os.eqMidDb = params.get(ParamId::EqMid);
+    os.eqHighDb = params.get(ParamId::EqHigh);
     output_.setSettings(os);
     output_.process(L, R, kBlockSize);
 

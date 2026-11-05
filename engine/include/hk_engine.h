@@ -76,7 +76,8 @@ typedef enum hk_param_flags {
     HK_PARAM_FLAG_CHOICE = 1u << 4,  /**< Integer index into `choices` (show as segmented control / menu). */
     HK_PARAM_FLAG_TOGGLE = 1u << 5,  /**< On/off switch (0 or 1). */
     HK_PARAM_FLAG_DRAWBAR = 1u << 6, /**< Organ drawbar, integer 0..8 (show as a pull-out drawbar). */
-    HK_PARAM_FLAG_HIDDEN = 1u << 7   /**< Not shown as a control (e.g. "instrument", set by presets). */
+    HK_PARAM_FLAG_HIDDEN = 1u << 7,  /**< Not shown as a control (e.g. "instrument", set by presets). */
+    HK_PARAM_FLAG_ADVANCED = 1u << 8 /**< Shown only when its card is switched to advanced. */
 } hk_param_flags;
 
 /** Static description of one parameter. All strings have static lifetime. */

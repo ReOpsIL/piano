@@ -23,6 +23,7 @@ enum ParameterFormatter {
             break
         }
         if descriptor.isInteger {
+            if descriptor.unit == "note" { return NoteName.of(Int(value.rounded())) }
             return "\(Int(value.rounded()))\(suffix(descriptor.unit))"
         }
         if descriptor.unit.isEmpty, span <= 2.0001, descriptor.maxValue <= 1.0001 {

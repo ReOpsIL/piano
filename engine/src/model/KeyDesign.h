@@ -13,6 +13,8 @@
  */
 #pragma once
 
+#include "model/CalibrationData.h"
+
 #include <cstdint>
 
 namespace hk {
@@ -52,6 +54,10 @@ struct DesignParams {
     double inharmonicity = 1.0;  ///< Multiplier for B.
     double strikePoint = 1.0;    ///< Multiplier for the strike ratio.
     double sizeM = 2.74;         ///< Instrument length; shortens the bass and mid strings of smaller pianos.
+    int32_t temperament = 0;     ///< See Temperament.h; 0 is equal.
+    int32_t temperamentKey = 0;  ///< Pitch class the temperament is centred on.
+    int32_t singleStringsTop = calib::kLastMonochord;  ///< Highest MIDI note with 1 string.
+    int32_t doubleStringsTop = calib::kLastBichord;    ///< Highest MIDI note with 2 strings.
 };
 
 /** Builds the physical design of key `index` (0..87). Pure function, thread-safe. */

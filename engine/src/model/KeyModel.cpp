@@ -67,12 +67,12 @@ std::array<double, 3> unisonCents(const KeyDesign& key, double widthCents) {
 }
 
 /** Normalised hammer contact weights per string (sum = 1), slightly uneven like a real hammer. */
-std::array<double, 3> hammerWeights(const KeyDesign& key) {
+std::array<double, 3> hammerWeights(const KeyDesign& key, double imbalance) {
     Random rng(hashSeed(static_cast<uint64_t>(key.index), 0x4A33));
     std::array<double, 3> h{};
     double sum = 0.0;
     for (int32_t s = 0; s < key.stringCount; ++s) {
-        h[static_cast<size_t>(s)] = 1.0 + calib::kHammerImbalance * rng.bipolar();
+        h[static_cast<size_t>(s)] = 1.0 + imbalance * rng.bipolar();
         sum += h[static_cast<size_t>(s)];
     }
     for (double& v : h) v /= sum;
@@ -80,11 +80,11 @@ std::array<double, 3> hammerWeights(const KeyDesign& key) {
 }
 
 /** Real part of the bridge admittance seen by partial n (smooth trend * modal irregularity). */
-double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, double& reactanceOut) {
+double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, const StringParams& params, double& reactanceOut) {
     Random rng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0xB41D));
     const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(fn / calib::kAdmittanceRolloffHz, 2.0));
-    const double irregular = std::exp(calib::kAdmittanceSpread * std::clamp(rng.gaussian(), -1.5, 1.5));
-    reactanceOut = calib::kAdmittanceReactance * rng.bipolar();
+    const double irregular = std::exp(params.admittanceSpread * std::clamp(rng.gaussian(), -1.5, 1.5));
+    reactanceOut = params.reactance * rng.bipolar();
     const double keyScale = interpolateTable(calib::kAdmittanceMidi, calib::kAdmittanceScale,
                                              static_cast<double>(key.midi));
     return calib::kBridgeAdmittance * keyScale * rolloff * irregular;
@@ -145,7 +145,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
     const double outScale = calib::kOutputScale * key.lengthScale *
                             std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] / 20.0);
     const std::array<double, 3> cents = unisonCents(key, sp.unisonDetuneCents);
-    const std::array<double, 3> hammer = hammerWeights(key);
+    const std::array<double, 3> hammer = hammerWeights(key, sp.hammerImbalance);
     // Treble voicing only: the table's "no effect" value (log ratio 2) must not become a real
     // low-pass in the bass, where 100 x f1 is only a few kHz (it used to cut A0 at 2.7 kHz).
     const double voicingLog = interpolateTable(calib::kVoicingMidi, calib::kVoicingLog10Ratio, m);
@@ -167,7 +167,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         const double omega = kTwoPi * fn;
         const double sigmaInternal = b1 + b3 * fn * fn;
         double reactance = 0.0;
-        const double admittance = bridgeAdmittance(key, n, fn, reactance);
+        const double admittance = bridgeAdmittance(key, n, fn, sp, reactance);
         const double sigmaBridge = 2.0 * key.f0 * key.impedance * admittance * sp.bridgeCoupling;
         const cplx kappa(-sigmaBridge, -sigmaBridge * reactance);
 
@@ -221,7 +221,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             ModeSpec pol;
             pol.lambda = cplx(-(sigmaInternal + calib::kPolarizationCoupling * S * sigmaBridge),
                               omega * centsToRatio(offset));
-            pol.weightAll = calib::kPolarizationLevel * outFactor * inFactor;
+            pol.weightAll = sp.polarization * outFactor * inFactor;
             pol.weightLast = pol.weightAll;
             pol.damperSigma = damperSigma;
             pol.drive = cplx(4.0 * calib::kPolarizationCoupling * S * sigmaBridge, 0.0);
@@ -274,7 +274,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             if (fn > fMax || static_cast<int32_t>(modes.size()) >= kMaxModesPerKey) break;
             const double omega = kTwoPi * fn;
             double reactance = 0.0;
-            const double sigmaBridge = 2.0 * fOct * key.impedance * bridgeAdmittance(key, n + 200, fn, reactance) *
+            const double sigmaBridge = 2.0 * fOct * key.impedance * bridgeAdmittance(key, n + 200, fn, sp, reactance) *
                                        sp.bridgeCoupling;
             const double g = 2.0 * std::sin(nd * kPi * betaOct) / (key.densityKgM * lOct);
             const double voicing = 1.0 / std::sqrt(1.0 + std::pow(fn / voicingCorner, 8.0));

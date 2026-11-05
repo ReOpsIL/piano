@@ -11,6 +11,7 @@
 
 namespace hk {
 namespace {
+constexpr double kEqLowHz = 200.0, kEqMidHz = 1000.0, kEqMidQ = 0.8, kEqHighHz = 4000.0;
 constexpr double kTiltPivotHz = 650.0;
 constexpr float kLimiterCeiling = 0.97f;  ///< ~ -0.26 dBFS
 }  // namespace
@@ -48,6 +49,18 @@ void OutputStage::setSettings(const OutputSettings& s) noexcept {
         highL_.setHighShelf(kTiltPivotHz, half, fs_);
         highR_.setHighShelf(kTiltPivotHz, half, fs_);
     }
+    if (s.eqLowDb != currentEqLow_ || s.eqMidDb != currentEqMid_ || s.eqHighDb != currentEqHigh_) {
+        currentEqLow_ = s.eqLowDb;
+        currentEqMid_ = s.eqMidDb;
+        currentEqHigh_ = s.eqHighDb;
+        eqLowL_.setLowShelf(kEqLowHz, s.eqLowDb, fs_);
+        eqLowR_.setLowShelf(kEqLowHz, s.eqLowDb, fs_);
+        eqMidL_.setPeak(kEqMidHz, kEqMidQ, s.eqMidDb, fs_);
+        eqMidR_.setPeak(kEqMidHz, kEqMidQ, s.eqMidDb, fs_);
+        eqHighL_.setHighShelf(kEqHighHz, s.eqHighDb, fs_);
+        eqHighR_.setHighShelf(kEqHighHz, s.eqHighDb, fs_);
+        eqActive_ = s.eqLowDb != 0.0f || s.eqMidDb != 0.0f || s.eqHighDb != 0.0f;
+    }
     volume_.setTarget(dbToGain(s.volumeDb));
     width_.setTarget(s.width);
     if (first_) {
@@ -61,6 +74,10 @@ void OutputStage::process(float* left, float* right, int32_t frames) noexcept {
     for (int32_t n = 0; n < frames; ++n) {
         float l = highL_.process(lowL_.process(dcL_.process(left[n])));
         float r = highR_.process(lowR_.process(dcR_.process(right[n])));
+        if (eqActive_) {
+            l = eqHighL_.process(eqMidL_.process(eqLowL_.process(l)));
+            r = eqHighR_.process(eqMidR_.process(eqLowR_.process(r)));
+        }
 
         // Mid/side width.
         const float w = width_.next();

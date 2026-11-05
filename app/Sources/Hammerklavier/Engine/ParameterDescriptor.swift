@@ -18,6 +18,8 @@ struct ParameterDescriptor: Identifiable, Hashable, Sendable {
     let isLogarithmic: Bool
     let isInteger: Bool
     let requiresRebuild: Bool
+    /// Shown only when its card is switched to advanced.
+    let isAdvanced: Bool
     let isBipolar: Bool
     /// How the parameter is presented (knob, segmented choice, switch, drawbar).
     let kind: ParameterControlKind
@@ -55,6 +57,7 @@ struct ParameterDescriptor: Identifiable, Hashable, Sendable {
                 // engine does not also set INTEGER (it only rounds INTEGER).
                 isInteger: has(HK_PARAM_FLAG_INTEGER) || kind != .knob,
                 requiresRebuild: has(HK_PARAM_FLAG_REBUILD),
+                isAdvanced: has(HK_PARAM_FLAG_ADVANCED),
                 isBipolar: has(HK_PARAM_FLAG_BIPOLAR),
                 kind: kind == .choice && choices.count < 2 ? .knob : kind,
                 choices: kind == .choice ? choices : [],

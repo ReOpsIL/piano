@@ -112,6 +112,21 @@ enum class ParamId : int32_t {
     // Acoustic: noise switches (1.3)
     PedalNoise,
     HammerNoise,
+    // Master EQ (1.4)
+    EqLow,
+    EqMid,
+    EqHigh,
+    // Temperaments (1.4)
+    Temperament,
+    TemperamentKey,
+    // Acoustic: advanced model values (1.4)
+    SingleStringsTop,
+    DoubleStringsTop,
+    Polarization,
+    BridgeReactance,
+    AdmittanceSpread,
+    HammerImbalance,
+    BoardOnset,
 
     Count
 };

@@ -33,6 +33,7 @@ namespace hk {
 struct EpStrike {
     int32_t type = 0;        ///< 0 = tine, 1 = reed.
     double a4Hz = 440.0;
+    double tuneCents = 0.0;  ///< Temperament offset of this key.
     float velocity = 0.7f;
     float velocityCurve = 1.0f;
     float hardness = 0.5f;

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "model/Temperament.h"
+
 namespace hk {
 namespace {
 constexpr float kOutputGain = 0.15f;          ///< Gain staging: matches the acoustic library level.
@@ -31,6 +33,8 @@ void ElectricPiano::noteOn(int32_t key, float velocity) noexcept {
     EpStrike s;
     s.type = static_cast<int32_t>(params_.get(ParamId::EpType) + 0.5f);
     s.a4Hz = params_.get(ParamId::TuningA4);
+    s.tuneCents = temperamentCents(static_cast<int32_t>(params_.get(ParamId::Temperament)),
+                                   static_cast<int32_t>(params_.get(ParamId::TemperamentKey)), key + 21);
     s.velocity = velocity;
     s.velocityCurve = params_.get(ParamId::VelocityCurve);
     s.hardness = params_.get(ParamId::EpHardness);

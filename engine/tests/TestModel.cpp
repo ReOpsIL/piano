@@ -9,6 +9,7 @@
 #include "model/Hammer.h"
 #include "model/KeyDesign.h"
 #include "model/KeyModel.h"
+#include "model/Temperament.h"
 #include "model/UnisonSolver.h"
 
 TEST_CASE("key design: tuning, scaling and string counts") {
@@ -133,4 +134,45 @@ TEST_CASE("hammer set: felt varies smoothly from key to key (no runaway fits)") 
         if (i > 0) CHECK(std::abs(std::log2(pulse.peakForceN / previous)) < 0.5);  // < 1.4x between neighbours
         previous = pulse.peakForceN;
     }
+}
+
+// ---- Temperaments ---------------------------------------------------------------------------
+
+TEST_CASE("temperament: equal is zero and A never moves") {
+    for (int midi = 21; midi <= 108; ++midi) CHECK_NEAR(hk::temperamentCents(0, 0, midi), 0.0, 1e-12);
+    for (int t = 0; t < hk::kNumTemperaments; ++t) {
+        CHECK_NEAR(hk::temperamentCents(t, 0, 69), 0.0, 1e-12);
+        CHECK_NEAR(hk::temperamentCents(t, 5, 69), 0.0, 1e-12);
+    }
+}
+
+TEST_CASE("temperament: intervals have their historical sizes") {
+    const auto interval = [](int t, int low, int high) {
+        return 100.0 * (high - low) + hk::temperamentCents(t, 0, high) - hk::temperamentCents(t, 0, low);
+    };
+    constexpr int kPythagorean = 1, kMeantone = 2, kWerckmeister = 3, kKirnberger = 4, kJust = 6;
+    CHECK_NEAR(interval(kPythagorean, 60, 67), 702.0, 0.1);   // pure fifth
+    CHECK_NEAR(interval(kMeantone, 60, 64), 386.3, 0.1);      // pure major third
+    CHECK_NEAR(interval(kMeantone, 60, 67), 696.6, 0.1);      // narrow fifth
+    CHECK_NEAR(interval(kWerckmeister, 60, 67), 696.1, 0.1);  // quarter-comma fifth
+    CHECK_NEAR(interval(kKirnberger, 60, 64), 386.3, 0.1);    // pure C-E
+    CHECK_NEAR(interval(kJust, 60, 64), 386.3, 0.1);
+    CHECK_NEAR(interval(kJust, 60, 67), 702.0, 0.1);
+}
+
+TEST_CASE("temperament: the wolf fifth lands where meantone puts it") {
+    const auto fifth = [](int key, int low) {
+        return 700.0 + hk::temperamentCents(2, key, low + 7) - hk::temperamentCents(2, key, low);
+    };
+    CHECK_NEAR(fifth(0, 68), 737.6, 1.5);  // G#-Eb howls when tuned on C
+    CHECK_NEAR(fifth(2, 70), 737.6, 1.5);  // and moves up with the key
+}
+
+TEST_CASE("key design: string layout follows the design parameters") {
+    hk::DesignParams grand;
+    CHECK(hk::designKey(0, grand).stringCount == 1);
+    CHECK(hk::designKey(30, grand).stringCount == 3);
+    hk::DesignParams oneRegister;
+    oneRegister.singleStringsTop = 108;
+    for (int k : {0, 30, 87}) CHECK(hk::designKey(k, oneRegister).stringCount == 1);
 }

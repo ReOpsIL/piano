@@ -31,6 +31,10 @@ DesignParams ModelBuilder::designParams(const ParameterStore& p) noexcept {
     d.inharmonicity = p.get(ParamId::Inharmonicity);
     d.strikePoint = p.get(ParamId::StrikePoint);
     d.sizeM = p.get(ParamId::PianoSize);
+    d.temperament = static_cast<int32_t>(p.get(ParamId::Temperament));
+    d.temperamentKey = static_cast<int32_t>(p.get(ParamId::TemperamentKey));
+    d.singleStringsTop = static_cast<int32_t>(p.get(ParamId::SingleStringsTop));
+    d.doubleStringsTop = static_cast<int32_t>(p.get(ParamId::DoubleStringsTop));
     return d;
 }
 
@@ -41,6 +45,10 @@ StringParams ModelBuilder::stringParams(const ParameterStore& p) noexcept {
     s.sustain = p.get(ParamId::Sustain);
     s.hfDamping = p.get(ParamId::StringHfDamping);
     s.octaveChoir = p.get(ParamId::OctaveChoir);
+    s.polarization = p.get(ParamId::Polarization);
+    s.reactance = p.get(ParamId::BridgeReactance);
+    s.admittanceSpread = p.get(ParamId::AdmittanceSpread);
+    s.hammerImbalance = p.get(ParamId::HammerImbalance);
     return s;
 }
 
@@ -49,6 +57,7 @@ SoundboardParams ModelBuilder::soundboardParams(const ParameterStore& p) noexcep
     b.resonance = p.get(ParamId::SoundboardResonance);
     b.brightness = p.get(ParamId::SoundboardBrightness);
     b.sizeM = p.get(ParamId::PianoSize);
+    b.onsetSec = p.get(ParamId::BoardOnset) * 1e-3;
     return b;
 }
 

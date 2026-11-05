@@ -33,7 +33,7 @@ constexpr float kSilence = 1e-9f;
 
 void EpVoice::strike(int32_t key, const EpStrike& s) noexcept {
     const double midi = 21.0 + key;
-    const double f0 = midiToHz(midi, s.a4Hz);
+    const double f0 = midiToHz(midi, s.a4Hz) * centsToRatio(s.tuneCents);
     Random rng(hashSeed(static_cast<uint64_t>(key), 0xE1EC));
 
     const bool fresh = !active_ || killing_ || type_ != s.type;

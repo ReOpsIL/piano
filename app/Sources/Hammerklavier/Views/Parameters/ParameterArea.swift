@@ -37,23 +37,26 @@ struct ParameterArea: View {
     var body: some View {
         let instrument = controller.instrument
         let page = controller.parameterPage
-        let cards = controller.groups.compactMap { group -> (String, [ParameterState])? in
+        let cards = controller.groups.compactMap { group -> (String, [ParameterState], Bool)? in
             guard ParameterPage.of(group: group.name) == page, instrument.isIncluded(in: group.instruments) else {
                 return nil
             }
-            let visible = group.visibleParameters(for: instrument, excluding: Self.headerParameterIDs)
-            return visible.isEmpty ? nil : (group.name, visible)
+            let showsAdvanced = controller.advancedGroups.contains(group.name)
+            let visible = group.visibleParameters(for: instrument, excluding: Self.headerParameterIDs,
+                                                   showsAdvanced: showsAdvanced)
+            return visible.isEmpty ? nil : (group.name, visible, group.hasAdvancedParameters(for: instrument))
         }
         VStack(spacing: 10) {
             ParameterPagePicker()
             CardFlowLayout(spacing: 12) {
-                ForEach(cards, id: \.0) { name, parameters in
-                    ParameterCard(name: name, parameters: parameters)
+                ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
+                    ParameterCard(name: name, parameters: parameters, hasAdvanced: hasAdvanced)
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: page)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: controller.advancedGroups)
         }
     }
 }

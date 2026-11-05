@@ -14,6 +14,9 @@ struct OutputSettings {
     float toneDb = 0.0f;   ///< Tilt: + brightens (high shelf up, low shelf down), - darkens.
     float width = 1.0f;    ///< Stereo width multiplier for the side signal (applied on M/S).
     float volumeDb = 0.0f;
+    float eqLowDb = 0.0f;   ///< Master EQ: low shelf.
+    float eqMidDb = 0.0f;   ///< Master EQ: mid band.
+    float eqHighDb = 0.0f;  ///< Master EQ: high shelf.
 };
 
 class OutputStage {
@@ -35,6 +38,9 @@ private:
     float currentToneDb_ = 1e9f;
     DcBlocker dcL_, dcR_;
     Biquad lowL_, lowR_, highL_, highR_;
+    Biquad eqLowL_, eqLowR_, eqMidL_, eqMidR_, eqHighL_, eqHighR_;
+    float currentEqLow_ = 0.0f, currentEqMid_ = 0.0f, currentEqHigh_ = 0.0f;
+    bool eqActive_ = false;  ///< False at flat, which leaves the signal exactly as it was.
     SmoothedValue volume_;
     SmoothedValue width_;
     float limiterGain_ = 1.0f;

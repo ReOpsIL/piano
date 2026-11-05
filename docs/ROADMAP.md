@@ -29,11 +29,11 @@ ten runs and has not been explained.
 - [x] **Morph strip.** On-screen slider in the pedal row: Main, both, Coupled. Lower and Pedal are
       unaffected. Mouse drag, trackpad scroll, `M` glides, `,` and `.` nudge. Sent as MIDI CC 16,
       so recordings capture it and a hardware controller can drive it later.
-- [ ] **Advanced panel.** A per-card toggle revealing strings per note by register, polarisation,
+- [x] **Advanced panel.** A per-card toggle revealing strings per note by register, polarisation,
       bridge and soundboard settings. Expose values that are clearly audible, not all 50
       calibration constants. Defaults must not change the calibrated sound.
-- [ ] **Master EQ.** Three bands, alongside Tone.
-- [ ] **Temperaments.** Historical preset tunings. No per-note editing.
+- [x] **Master EQ.** Three bands, alongside Tone.
+- [x] **Temperaments.** Historical preset tunings. No per-note editing.
 - [ ] **Recording.** WAV (32-bit float) and AAC of the final output, written off the audio thread;
       AAC is converted when recording stops. Standard MIDI files of the performance, saved with
       the patch.

@@ -173,6 +173,7 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
         return {"Tine Stage", {}};
     }
     if (id == P::OctaveChoir) return {"Harpsichord 8'", {}};
+    if (id == P::TemperamentKey) return {"Concert Grand", {{P::Temperament, 2.0f}}};
     return {"Concert Grand", {}};
 }
 

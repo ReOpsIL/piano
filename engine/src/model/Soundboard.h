@@ -37,6 +37,13 @@ struct SoundboardParams {
     double resonance = 0.5;   ///< 0..1, scales the modal decay times.
     double brightness = 0.0;  ///< -1..1, spectral tilt of the radiation.
     double sizeM = 2.74;      ///< Instrument length: smaller boards have sparser, higher modes.
+    /**
+     * Build-up of the board's radiation (raised-cosine onset of the impulse response). A real
+     * board does not radiate at full strength the instant the bridge is pushed: its modes take a
+     * few milliseconds to respond. Without it every note started with a click-like edge (C2 rose
+     * in 7.8 ms vs. 15-17 ms for Pianoteq's Model D and 36-54 ms in the recordings).
+     */
+    double onsetSec = 0.006;
 };
 
 /** Stereo soundboard response ready for convolution. Immutable once built. */

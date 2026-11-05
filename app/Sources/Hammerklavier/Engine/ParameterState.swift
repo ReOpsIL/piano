@@ -37,8 +37,18 @@ struct ParameterGroup: Identifiable {
 
     /// Parameters of this group shown for `instrument` (excluding `excluded` ids).
     @MainActor
-    func visibleParameters(for instrument: Instrument, excluding excluded: Set<String> = []) -> [ParameterState] {
-        parameters.filter { $0.descriptor.isVisible(for: instrument) && !excluded.contains($0.descriptor.id) }
+    func visibleParameters(for instrument: Instrument, excluding excluded: Set<String> = [],
+                           showsAdvanced: Bool = true) -> [ParameterState] {
+        parameters.filter { parameter in
+            parameter.descriptor.isVisible(for: instrument) && !excluded.contains(parameter.descriptor.id)
+                && (showsAdvanced || !parameter.descriptor.isAdvanced)
+        }
+    }
+
+    /// True if the group has controls that are hidden until its card is advanced.
+    @MainActor
+    func hasAdvancedParameters(for instrument: Instrument) -> Bool {
+        parameters.contains { $0.descriptor.isAdvanced && $0.descriptor.isVisible(for: instrument) }
     }
 
     /// Groups parameters by `descriptor.group` in the order of `hk_group_get_info`.

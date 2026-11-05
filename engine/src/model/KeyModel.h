@@ -20,6 +20,8 @@
  */
 #pragma once
 
+#include "model/CalibrationData.h"
+
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -43,6 +45,10 @@ struct StringParams {
     double sustain = 1.0;         ///< Divides the internal string losses.
     double hfDamping = 1.0;       ///< Multiplies the frequency-dependent loss b3.
     double octaveChoir = 0.0;     ///< Level of an extra single string an octave up (harpsichord 4').
+    double polarization = calib::kPolarizationLevel;       ///< Sideways vibration level.
+    double reactance = calib::kAdmittanceReactance;        ///< Bridge reactance / resistance.
+    double admittanceSpread = calib::kAdmittanceSpread;    ///< Partial-to-partial board irregularity.
+    double hammerImbalance = calib::kHammerImbalance;      ///< Hammer contact spread across a unison.
 };
 
 /** Coefficients of a bank of complex one-pole modes (structure of arrays, SIMD padded). */

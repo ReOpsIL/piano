@@ -30,13 +30,6 @@ constexpr double kModeCutoff = 1e-5;             ///< Stop synthesising a mode b
  * sparse treble notes change timbre randomly from key to key.
  */
 constexpr double kDirectEnergyRatio = 1.0;
-/**
- * Build-up of the board's radiation (raised-cosine onset of the impulse response). A real board
- * does not radiate at full strength the instant the bridge is pushed: its modes take a few
- * milliseconds to respond. Without it every note started with a click-like edge (C2 rose in
- * 7.8 ms vs. 15-17 ms for Pianoteq's Model D and 36-54 ms in the recordings).
- */
-constexpr double kOnsetSec = 0.006;
 
 /** Impulse response of the smooth radiation filter (same shaping as the modal amplitudes). */
 std::vector<double> directRadiation(double fs, double lowCorner, double highCorner, double brightness,
@@ -128,9 +121,9 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
         }
     }
 
-    // Onset build-up (see kOnsetSec).
+    // Onset build-up.
     {
-        const auto onset = std::min(length, static_cast<size_t>(kOnsetSec * fs));
+        const auto onset = std::min(length, static_cast<size_t>(params.onsetSec * fs));
         for (size_t i = 0; i < onset; ++i) {
             const double w = 0.5 * (1.0 - std::cos(kPi * static_cast<double>(i) / static_cast<double>(onset)));
             accL[i] *= w;

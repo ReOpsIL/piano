@@ -2,6 +2,7 @@
  * @file KeyDesign.cpp
  * @brief Derives the per-key scale design from the calibration curves.
  */
+#include "model/Temperament.h"
 #include "model/KeyDesign.h"
 
 #include <algorithm>
@@ -38,10 +39,12 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
     k.midi = 21 + k.index;
     const double m = static_cast<double>(k.midi);
 
-    // Tuning: equal temperament + stretch, applied to partial 1.
-    k.targetHz = midiToHz(m, params.a4Hz) * centsToRatio(params.stretch * stretchCents(m));
+    // Tuning: the temperament + stretch, applied to partial 1.
+    k.targetHz = midiToHz(m, params.a4Hz) *
+                 centsToRatio(params.stretch * stretchCents(m) +
+                              temperamentCents(params.temperament, params.temperamentKey, k.midi));
 
-    k.stringCount = k.midi <= kLastMonochord ? 1 : (k.midi <= kLastBichord ? 2 : 3);
+    k.stringCount = k.midi <= params.singleStringsTop ? 1 : (k.midi <= params.doubleStringsTop ? 2 : 3);
     k.lengthM = speakingLength(m);
     k.tensionN = interpolateTable(kTensionMidi, kTensionN, m);
 

@@ -21,6 +21,11 @@ extension EngineController {
         part == selectedPart ? presetName : presetStates[part]?.presetName
     }
 
+    /// Shows or hides a card's advanced controls.
+    func toggleAdvanced(_ group: String) {
+        if advancedGroups.remove(group) == nil { advancedGroups.insert(group) }
+    }
+
     // MARK: Selection
 
     /// Shows `part` in the parameter cards and makes it the library's target.
