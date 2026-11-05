@@ -7,19 +7,38 @@ struct KeyboardHint: View {
 
     var body: some View {
         let keys = controller.computerKeyboard
+        // The key legend is the first thing to go when the row runs out of room.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                readouts(keys)
+                legend
+            }
+            .fixedSize()
+            readouts(keys)
+                .fixedSize()
+        }
+        .help("Play from the computer keyboard: A–; are white keys, W E T Y U O P black keys. M glides Morph; , and . nudge it.")
+    }
+
+    @ViewBuilder
+    private func readouts(_ keys: ComputerKeyboard) -> some View {
         HStack(spacing: 14) {
             item(caption: "octave", value: keys.octaveName, hint: "Z X")
             item(caption: "velocity", value: "\(Int((keys.velocity * 100).rounded()))", hint: "C V")
-            HStack(spacing: 4) {
-                KeyCap("A")
-                Text("…").foregroundStyle(Palette.textTertiary)
-                KeyCap(";")
-                Text("play").font(Typography.caption).foregroundStyle(Palette.textTertiary)
-                KeyCap("space")
-                Text("sustain").font(Typography.caption).foregroundStyle(Palette.textTertiary)
-            }
         }
-        .help("Play from the computer keyboard: A–; are white keys, W E T Y U O P black keys.")
+    }
+
+    private var legend: some View {
+        HStack(spacing: 4) {
+            KeyCap("A")
+            Text("…").foregroundStyle(Palette.textTertiary)
+            KeyCap(";")
+            Text("play").font(Typography.caption).foregroundStyle(Palette.textTertiary)
+            KeyCap("space")
+            Text("sustain").font(Typography.caption).foregroundStyle(Palette.textTertiary)
+            KeyCap("M")
+            Text("morph").font(Typography.caption).foregroundStyle(Palette.textTertiary)
+        }
     }
 
     private func item(caption: String, value: String, hint: String) -> some View {

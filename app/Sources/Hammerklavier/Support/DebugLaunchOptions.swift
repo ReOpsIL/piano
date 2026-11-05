@@ -14,6 +14,7 @@ import Foundation
 ///     HK_OPEN_LIBRARY=1        open the preset library at launch
 ///     HK_PART=coupled          select this part (main, lower, coupled, pedal)
 ///     HK_PAGE=effects          show this parameter page (sound, effects, keyboard)
+///     HK_NOTES=57,60,64,67     hold these MIDI notes
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
         value("HK_SUPPORT_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -31,6 +32,10 @@ enum DebugLaunchOptions {
 
     static var page: ParameterPage? {
         value("HK_PAGE").flatMap { name in ParameterPage.allCases.first { $0.rawValue.lowercased().hasPrefix(name) } }
+    }
+
+    static var notes: [Int] {
+        value("HK_NOTES")?.split(separator: ",").compactMap { Int($0) } ?? []
     }
 
     private static func value(_ key: String) -> String? {

@@ -14,18 +14,20 @@ struct PedalRow: View {
             Group {
                 if showsRotary, let rotary = controller.rotarySpeed {
                     RotarySpeedControl(parameter: rotary)
-                        .frame(width: 590)
+                        .frame(width: 470)
                 } else {
                     HStack(spacing: 10) {
                         ForEach(Pedal.allCases) { pedal in
                             PedalControl(pedal: pedal)
-                                .frame(width: 190)
+                                .frame(width: 150)
                         }
                     }
                 }
             }
             .transition(.opacity.combined(with: .move(edge: .leading)))
-            Spacer(minLength: 16)
+            MorphStrip()
+                .frame(minWidth: 180, maxWidth: 320)
+            Spacer(minLength: 12)
             KeyboardHint()
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.88), value: showsRotary)

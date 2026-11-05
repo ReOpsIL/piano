@@ -13,6 +13,7 @@ struct RootView: View {
             // Spare height is shared by the visualiser and the keyboard; the
             // parameter cards always take exactly the height they need.
             SpectrumView()
+                .overlay(alignment: .trailing) { ChordDisplay() }
                 .frame(minHeight: 60, maxHeight: 300)
             ParameterArea()
                 .fixedSize(horizontal: false, vertical: true)

@@ -94,6 +94,35 @@ extension EngineController {
         scheduleSave()
     }
 
+    /// Glides Morph to the opposite end from the last glide, so one key goes
+    /// there and back. Playing continues while it moves.
+    func glideMorph() {
+        guard model(of: .coupled).layout.enabled else { return }
+        cancelMorphGlide()
+        let target: Float = morphGlideEnd < 0.5 ? 1 : 0
+        morphGlideEnd = target
+        let rate = Float(1 / max(morphGlideTime, 0.05))
+        morphGlideTask = Task { @MainActor [weak self] in
+            var last = ContinuousClock.now
+            while let self, !Task.isCancelled, self.morph != target {
+                try? await Task.sleep(for: .milliseconds(16))
+                let now = ContinuousClock.now
+                let elapsed = last.duration(to: now)
+                last = now
+                let seconds = Float(elapsed.components.seconds) + Float(elapsed.components.attoseconds) * 1e-18
+                let step = rate * seconds
+                let distance = target - self.morph
+                self.setMorph(abs(distance) <= step ? target : self.morph + (distance > 0 ? step : -step))
+            }
+        }
+    }
+
+    /// Stops a glide where it is, so a hand on the control takes over.
+    func cancelMorphGlide() {
+        morphGlideTask?.cancel()
+        morphGlideTask = nil
+    }
+
     /// Runs `work` against the engine: at once for Main, which always exists,
     /// otherwise in order on the part queue.
     func sendToPart(_ part: KeyboardPart, _ work: @escaping @Sendable (EngineHandle) -> Void) {

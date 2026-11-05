@@ -18,6 +18,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 ./build/engine/hk_bench 48000 - layered   # the same with all four parts playing
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 swift build                               # app + engine via SwiftPM
+swift test                                # Swift unit tests (chord naming)
 swift run -c release Hammerklavier        # launch the app
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
@@ -81,6 +82,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Audio/`: AVAudioEngine host.
   - `MIDI/`: CoreMIDI and UMP decoding.
   - `Views/`, `Theme/`, `Input/`.
+- `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
 

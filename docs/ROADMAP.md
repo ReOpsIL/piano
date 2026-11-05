@@ -26,7 +26,7 @@ ten runs and has not been explained.
 
 ## P1: control and capture
 
-- [ ] **Morph strip.** On-screen slider in the pedal row: Main, both, Coupled. Lower and Pedal are
+- [x] **Morph strip.** On-screen slider in the pedal row: Main, both, Coupled. Lower and Pedal are
       unaffected. Mouse drag, trackpad scroll, `M` glides, `,` and `.` nudge. Sent as MIDI CC 16,
       so recordings capture it and a hardware controller can drive it later.
 - [ ] **Advanced panel.** A per-card toggle revealing strings per note by register, polarisation,
@@ -38,7 +38,7 @@ ten runs and has not been explained.
       AAC is converted when recording stops. Standard MIDI files of the performance, saved with
       the patch.
 - [ ] **MIDI playback.** Play and stop for a recorded take, on its own patch or any other.
-- [ ] **Chord display.** Large type above the keyboard, computed in Swift from the held keys.
+- [x] **Chord display.** Large type above the keyboard, computed in Swift from the held keys.
       Triads to 13ths, altered notes, inversions as slash chords, two-note intervals. The bass note
       resolves ambiguity (`C6` or `Am7`). The last chord stays, then dims.
 - [ ] **Synthesizer.** A new instrument: oscillators, filter, envelopes, LFOs, unison.

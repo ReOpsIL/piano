@@ -37,6 +37,7 @@ struct SessionState: Codable, Sendable {
     /// The layered patch being played. Absent in older session files.
     var parts: [PartPatch]?
     var morph: Float?
+    var morphGlideTime: Double?
 }
 
 /// Library favourites and recently used presets.

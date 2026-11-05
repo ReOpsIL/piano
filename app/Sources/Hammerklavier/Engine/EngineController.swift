@@ -73,6 +73,11 @@ final class EngineController {
     @ObservationIgnored var presetStates: [KeyboardPart: PartPresetState] = [:]
     /// Parts from the saved session, until the first engine takes them over.
     @ObservationIgnored var restoredPatches: [PartPatch] = []
+    /// Seconds Morph takes to glide from end to end.
+    var morphGlideTime: Double = 2
+    /// The end the last glide went to, so the next one heads back.
+    @ObservationIgnored var morphGlideEnd: Float = 0
+    @ObservationIgnored var morphGlideTask: Task<Void, Never>?
     /// Keeps work on the non-Main parts in order and off the main thread.
     @ObservationIgnored let partQueue = DispatchQueue(label: "Hammerklavier.parts", qos: .userInitiated)
 
@@ -91,6 +96,7 @@ final class EngineController {
     let status = EngineStatusModel()
     let meters = LevelMeterModel()
     let keyboard = KeyboardModel()
+    let chordDisplay = ChordDisplayModel()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
     /// Notes currently held with the mouse (drawn pressed immediately, before
@@ -149,6 +155,7 @@ final class EngineController {
         }
         restoredPatches = session?.parts ?? []
         morph = session?.morph ?? morph
+        morphGlideTime = session?.morphGlideTime ?? morphGlideTime
         browser.attach(self)
     }
 
@@ -176,6 +183,12 @@ final class EngineController {
             computerKeyboard.onNoteOn = { [weak self] note, velocity in self?.currentEngine?.noteOn(note, velocity: velocity) }
             computerKeyboard.onNoteOff = { [weak self] note in self?.currentEngine?.noteOff(note) }
             computerKeyboard.onSustain = { [weak self] down in self?.setPedal(.sustain, down ? 1 : 0) }
+            computerKeyboard.onMorphGlide = { [weak self] in self?.glideMorph() }
+            computerKeyboard.onMorphNudge = { [weak self] amount in
+                guard let self else { return }
+                self.cancelMorphGlide()
+                self.setMorph(self.morph + amount)
+            }
             computerKeyboard.start()
         }
 
@@ -201,6 +214,13 @@ final class EngineController {
         if let part = DebugLaunchOptions.part { selectPart(part) }
         if let page = DebugLaunchOptions.page { parameterPage = page }
         if DebugLaunchOptions.opensLibrary { browser.open() }
+        let notes = DebugLaunchOptions.notes
+        if !notes.isEmpty {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))  // audio needs a moment to start
+                for note in notes { self?.currentEngine?.noteOn(note, velocity: 0.7) }
+            }
+        }
     }
 
     // MARK: - Engine lifecycle
@@ -338,6 +358,7 @@ final class EngineController {
 
         engine.readKeyStates(levels: &keyLevelBuffer, held: &keyHeldBuffer)
         keyboard.update(levels: keyLevelBuffer, held: keyHeldBuffer)
+        chordDisplay.update(held: keyboard.held, sustain: snapshot.sustain_pedal > 0.5, now: now)
 
         midi.update(eventCount: router.eventCount, now: now)
 
@@ -377,7 +398,8 @@ final class EngineController {
                                        parameters: mainValues(),
                                        presetKind: main.loadedPreset?.kind,
                                        baseline: baselineValues,
-                                       parts: currentPatches(), morph: morph))
+                                       parts: currentPatches(), morph: morph,
+                                       morphGlideTime: morphGlideTime))
     }
 
     /// Current values keyed by stable parameter id.

@@ -7,6 +7,7 @@ import Observation
 ///     row   W E   T Y U   O P          black keys
 ///          A S D F G H J K L ;         white keys: C D E F G A B C D E
 ///     Z / X  octave down / up    C / V  velocity down / up    Space  sustain
+///     M  glide Morph    , / .  nudge Morph toward Main / Coupled
 ///
 /// Keys are matched by *virtual key code* (physical position) rather than by
 /// character, so the layout stays playable on AZERTY/QWERTZ keyboards.
@@ -43,6 +44,10 @@ final class ComputerKeyboard {
     @ObservationIgnored var onNoteOn: (Int, Float) -> Void = { _, _ in }
     @ObservationIgnored var onNoteOff: (Int) -> Void = { _ in }
     @ObservationIgnored var onSustain: (Bool) -> Void = { _ in }
+    /// Glides Morph to its other end.
+    @ObservationIgnored var onMorphGlide: () -> Void = {}
+    /// Nudges Morph: negative toward Main, positive toward Coupled.
+    @ObservationIgnored var onMorphNudge: (Float) -> Void = { _ in }
 
     /// ANSI virtual key code → semitone offset from `baseNote`.
     private static let noteKeys: [UInt16: Int] = [
@@ -69,6 +74,11 @@ final class ComputerKeyboard {
     private static let velocityDown: UInt16 = 0x08 // C
     private static let velocityUp: UInt16 = 0x09   // V
     private static let space: UInt16 = 0x31
+    private static let morphGlide: UInt16 = 0x2E // M
+    private static let morphTowardMain: UInt16 = 0x2B // ,
+    private static let morphTowardCoupled: UInt16 = 0x2F // .
+    /// Morph travel per key press; holding the key repeats it.
+    private static let morphStep: Float = 0.02
 
     /// Installs the event monitor. Idempotent.
     func start() {
@@ -131,6 +141,12 @@ final class ComputerKeyboard {
             return true
         case Self.octaveDown, Self.octaveUp, Self.velocityDown, Self.velocityUp:
             if isDown { adjust(code) }
+            return true
+        case Self.morphGlide:
+            if isDown, !event.isARepeat { onMorphGlide() }
+            return true
+        case Self.morphTowardMain, Self.morphTowardCoupled:
+            if isDown { onMorphNudge(code == Self.morphTowardMain ? -Self.morphStep : Self.morphStep) }
             return true
         default:
             return false
