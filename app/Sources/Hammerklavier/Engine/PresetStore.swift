@@ -11,6 +11,11 @@ struct UserPreset: Codable, Identifiable, Hashable, Sendable {
     /// Name of the preset this one was saved from (shown in the library).
     /// Optional so files written before it existed still decode.
     var basedOn: String?
+    /// The other parts of a layered patch, and Main's layout. `parameters`
+    /// holds Main's sound. Absent in files from before parts existed.
+    var parts: [PartPatch]?
+    /// Main/Coupled balance of a layered patch.
+    var morph: Float?
 
     var id: String { name }
 }
@@ -29,6 +34,9 @@ struct SessionState: Codable, Sendable {
     /// Parameter values as loaded from the preset, to tell whether the current
     /// values differ from it.
     var baseline: [String: Float]?
+    /// The layered patch being played. Absent in older session files.
+    var parts: [PartPatch]?
+    var morph: Float?
 }
 
 /// Library favourites and recently used presets.

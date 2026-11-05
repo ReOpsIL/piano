@@ -1,0 +1,194 @@
+import Foundation
+import PianoEngine
+
+/// Selecting and configuring keyboard parts.
+///
+/// The parameter mirror always shows the selected part, so every knob, card
+/// and library action works on that part without knowing parts exist. The
+/// exceptions are Room and Output (`ParameterDescriptor.isShared`), which
+/// always belong to Main.
+///
+/// Building a part takes a few hundred milliseconds, so all work on the other
+/// parts goes through a serial queue: it stays in order, and the UI never waits.
+extension EngineController {
+    /// The model of `part`.
+    func model(of part: KeyboardPart) -> PartModel {
+        parts[part.rawValue]
+    }
+
+    /// Name shown on a part's card.
+    func presetName(of part: KeyboardPart) -> String? {
+        part == selectedPart ? presetName : presetStates[part]?.presetName
+    }
+
+    // MARK: Selection
+
+    /// Shows `part` in the parameter cards and makes it the library's target.
+    func selectPart(_ part: KeyboardPart) {
+        guard part != selectedPart else { return }
+        presetStates[selectedPart] = currentPresetState
+        selectedPart = part
+        let state = presetStates[part] ?? PartPresetState()
+        presetName = state.presetName ?? "Default Piano"
+        loadedPreset = state.loadedPreset
+        isModified = state.isModified
+        baseline = state.baseline
+        syncFromEngine()
+        if let loaded = loadedPreset { browser.followLoadedPreset(loaded) }
+    }
+
+    /// The live preset fields, as parked state.
+    var currentPresetState: PartPresetState {
+        PartPresetState(presetName: presetName, loadedPreset: loadedPreset, isModified: isModified, baseline: baseline)
+    }
+
+    // MARK: Layout
+
+    /// Turns a part on or off. A part switched on for the first time has no
+    /// sound of its own yet, so it is selected and the library opens on it.
+    func setPartEnabled(_ part: KeyboardPart, _ enabled: Bool) {
+        guard part != .main else { return }
+        updateLayout(part) { $0.enabled = enabled }
+        if enabled {
+            selectPart(part)
+            if presetStates[part]?.presetName == nil, loadedPreset == nil { browser.open() }
+        } else if selectedPart == part {
+            selectPart(.main)
+        }
+    }
+
+    /// Changes how a part is played.
+    func updateLayout(_ part: KeyboardPart, _ change: (inout PartLayout) -> Void) {
+        let model = model(of: part)
+        var layout = model.layout
+        change(&layout)
+        guard layout != model.layout else { return }
+        model.layout = layout
+        pushLayout(of: part)
+        if part == .lower { followSplit() }
+        scheduleSave()
+    }
+
+    /// Keeps Main and Coupled above the top of Lower, so moving the split is a
+    /// single control. With Lower off they get the whole keyboard back.
+    private func followSplit() {
+        let lower = model(of: .lower).layout
+        let bottom = lower.enabled ? min(lower.keyHigh + 1, HammerklavierKeys.last) : HammerklavierKeys.first
+        for part in [KeyboardPart.main, .coupled] where model(of: part).layout.keyLow != bottom {
+            model(of: part).layout.keyLow = bottom
+            pushLayout(of: part)
+        }
+    }
+
+    private func pushLayout(of part: KeyboardPart) {
+        let layout = model(of: part).layout
+        sendToPart(part) { $0.setPart(part, layout) }
+    }
+
+    /// Sets the Main/Coupled balance.
+    func setMorph(_ value: Float) {
+        let clamped = min(max(value, 0), 1)
+        guard clamped != morph else { return }
+        morph = clamped
+        currentEngine?.setMorph(clamped)
+        scheduleSave()
+    }
+
+    /// Runs `work` against the engine: at once for Main, which always exists,
+    /// otherwise in order on the part queue.
+    func sendToPart(_ part: KeyboardPart, _ work: @escaping @Sendable (EngineHandle) -> Void) {
+        guard let engine = currentEngine else { return }
+        if part == .main {
+            work(engine)
+        } else {
+            partQueue.async { work(engine) }
+        }
+    }
+
+    /// Waits until everything queued so far has reached the engine.
+    func partQueueDrained() async {
+        await withCheckedContinuation { continuation in
+            partQueue.async { continuation.resume() }
+        }
+    }
+
+    /// Re-reads every part's layout, after the engine changed them itself
+    /// (a program change loads a whole patch).
+    func syncLayoutsFromEngine() {
+        guard let engine = currentEngine else { return }
+        for model in parts {
+            let layout = engine.partLayout(model.part)
+            if model.layout != layout { model.layout = layout }
+        }
+        morph = engine.morph
+    }
+
+    // MARK: Patches
+
+    /// Parameter values of Main, whichever part is selected.
+    func mainValues() -> [String: Float] {
+        guard selectedPart != .main, let engine = currentEngine else { return currentValues() }
+        return Dictionary(uniqueKeysWithValues: parameters.map {
+            ($0.descriptor.id, engine.parameter($0.descriptor.index))
+        })
+    }
+
+    /// The parts to save or restore: Main's layout plus each enabled part.
+    func currentPatches() -> [PartPatch] {
+        guard let engine = currentEngine else { return restoredPatches }
+        var patches = [PartPatch(part: .main, layout: model(of: .main).layout, parameters: [:])]
+        for part in KeyboardPart.allCases where part != .main && model(of: part).layout.enabled {
+            let state = part == selectedPart ? currentPresetState : presetStates[part]
+            var values: [String: Float] = [:]
+            for parameter in parameters where !parameter.descriptor.isShared {
+                values[parameter.descriptor.id] = engine.parameter(parameter.descriptor.index, part: part)
+            }
+            patches.append(PartPatch(part: part, layout: model(of: part).layout, parameters: values,
+                                     presetName: state?.presetName, presetKind: state?.loadedPreset?.kind))
+        }
+        return patches
+    }
+
+    /// Sends a patch to `engine` and updates the part's preset state.
+    func restore(_ patches: [PartPatch], to engine: EngineHandle, synchronously: Bool) {
+        for patch in patches {
+            let work: @Sendable () -> Void = { [parameters = parameterIndexes(for: patch)] in
+                for (index, value) in parameters { engine.setParameter(index, value, part: patch.part) }
+                engine.setPart(patch.part, patch.layout)
+            }
+            if synchronously || patch.part == .main { work() } else { partQueue.async(execute: work) }
+            model(of: patch.part).layout = patch.layout
+            guard patch.part != .main else { continue }
+            var state = presetStates[patch.part] ?? PartPresetState()
+            state.presetName = patch.presetName
+            if let name = patch.presetName, let kind = patch.presetKind {
+                state.loadedPreset = PresetReference(kind: kind, name: name)
+            }
+            presetStates[patch.part] = state
+        }
+    }
+
+    /// Patch values by C API index; ids from another version are skipped.
+    private func parameterIndexes(for patch: PartPatch) -> [(Int, Float)] {
+        parameters.compactMap { parameter in
+            patch.parameters[parameter.descriptor.id].map {
+                (parameter.descriptor.index, parameter.descriptor.clamped($0))
+            }
+        }
+    }
+
+    /// Turns off every part a patch does not use.
+    func disableParts(except patches: [PartPatch]) {
+        let kept = Set(patches.map(\.part))
+        for part in KeyboardPart.allCases where part != .main && !kept.contains(part) {
+            guard model(of: part).layout.enabled else { continue }
+            updateLayout(part) { $0.enabled = false }
+        }
+    }
+}
+
+/// The playable range, as Swift integers.
+enum HammerklavierKeys {
+    static let first = Int(HK_FIRST_KEY)
+    static let last = Int(HK_LAST_KEY)
+}

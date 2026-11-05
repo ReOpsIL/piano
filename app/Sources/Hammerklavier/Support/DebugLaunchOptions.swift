@@ -12,6 +12,8 @@ import Foundation
 ///     HK_BACKGROUND=1          do not activate the app; skip MIDI and computer-keyboard input
 ///     HK_PRESET="Full Organ"   load this factory preset once audio is running
 ///     HK_OPEN_LIBRARY=1        open the preset library at launch
+///     HK_PART=coupled          select this part (main, lower, coupled, pedal)
+///     HK_PAGE=effects          show this parameter page (sound, effects, keyboard)
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
         value("HK_SUPPORT_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -22,6 +24,14 @@ enum DebugLaunchOptions {
     static var presetName: String? { value("HK_PRESET") }
 
     static var opensLibrary: Bool { value("HK_OPEN_LIBRARY") == "1" }
+
+    static var part: KeyboardPart? {
+        value("HK_PART").flatMap { name in KeyboardPart.allCases.first { $0.title.lowercased() == name } }
+    }
+
+    static var page: ParameterPage? {
+        value("HK_PAGE").flatMap { name in ParameterPage.allCases.first { $0.rawValue.lowercased().hasPrefix(name) } }
+    }
 
     private static func value(_ key: String) -> String? {
         #if DEBUG

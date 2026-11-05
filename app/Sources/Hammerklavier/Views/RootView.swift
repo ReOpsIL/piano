@@ -7,12 +7,13 @@ struct RootView: View {
     @Environment(EngineController.self) private var controller
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             HeaderView()
+            PartStrip()
             // Spare height is shared by the visualiser and the keyboard; the
             // parameter cards always take exactly the height they need.
             SpectrumView()
-                .frame(minHeight: 104, maxHeight: 300)
+                .frame(minHeight: 60, maxHeight: 300)
             ParameterArea()
                 .fixedSize(horizontal: false, vertical: true)
             PedalRow()

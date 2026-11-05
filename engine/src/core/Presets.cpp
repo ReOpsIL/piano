@@ -222,12 +222,17 @@ std::span<const Preset> factoryPresets() noexcept { return kPresets; }
 bool applyPreset(ParameterStore& store, int32_t index) noexcept {
     if (index < 0 || index >= static_cast<int32_t>(kPresets.size())) return false;
     const Preset& preset = kPresets[static_cast<size_t>(index)];
-    store.resetToDefaults();
-    store.set(ParamId::Instrument, static_cast<float>(preset.instrument));
+    // Assemble the preset off to the side, then change only what differs, instrument first. The
+    // audio thread may read the store at any moment, and must never see the transient "all
+    // defaults" state: it would switch instruments for a block and cut the outgoing sound.
+    ParameterStore next;
+    next.set(ParamId::Instrument, static_cast<float>(preset.instrument));
     for (const PresetValue& v : preset.values) {
         const int32_t p = findParam(v.paramId);
-        if (p >= 0) store.set(static_cast<ParamId>(p), v.value);
+        if (p >= 0) next.set(static_cast<ParamId>(p), v.value);
     }
+    store.set(ParamId::Instrument, next.get(ParamId::Instrument));
+    store.copyChangedFrom(next);
     return true;
 }
 

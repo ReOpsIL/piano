@@ -73,6 +73,30 @@ radiated through a simulated soundboard.
   ringing under the sustain pedal, full two-way coupling included. The
   worst audio callback is about 25–40 % of its deadline.
 
+## Layers and splits
+
+Four keyboard parts can play at once, each a complete sound with its own preset and controls.
+They sit in the row of cards under the header.
+
+| Part | Role |
+|---|---|
+| **Main** | The main sound. Always plays. |
+| **Coupled** | A second sound stacked on Main. |
+| **Lower** | A sound below the split point. Moving its Split moves Main and Coupled with it. |
+| **Pedal** | A bass line: plays only the lowest note you hold, and ignores the pedals. |
+
+- **Choosing a part:** click its card. The parameter cards and the library then work on that
+  part. The light on the card switches it on or off.
+- **Each part has:** level, pan, transpose, key range, velocity range, and options for pedals and
+  low-note playing.
+- **Shared settings:** Room and Output apply to the whole patch.
+- **Effects:** phaser, chorus and echo are available on every part, on the Effects & Room page.
+- **Changing sounds:** the old sound and its echoes ring out while the new one takes over.
+- **Saving:** a user preset saves the whole patch, with every part.
+
+Each part you enable uses more CPU: four parts playing heavily take about 40% of one core on an
+M2 Pro.
+
 ## Preset library
 
 Click the preset name in the header, or press ⌘L, to open the library.

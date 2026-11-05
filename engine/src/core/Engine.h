@@ -1,18 +1,25 @@
 /**
  * @file Engine.h
- * @brief Top-level engine: hosts the instruments, the room and the output stage.
+ * @brief Top-level engine: routes the keyboard to four parts, then room and output stage.
  *
  * Signal flow per 64-sample block
  * -------------------------------
  *
- *   events ──► active Instrument (acoustic piano | electric piano | tonewheel organ)
- *                    │ (the previous instrument keeps rendering its release tail after a switch)
- *                    ▼
+ *   events ──► key routing ──► Main ──────┐
+ *                          ├─► Lower ─────┤ level, pan, Morph
+ *                          ├─► Coupled ───┤ (each Part: instruments + effects rack)
+ *                          └─► Pedal ─────┘
+ *                                         ▼
  *              Reverb (FDN room) ──► OutputStage (tone, width, volume, limiter) ──► host
  *
- * Threads: render() runs on the audio thread; note/pedal/parameter calls may
- * come from any thread (events go through a lock-free queue, parameters are
- * atomics). Acoustic-model rebuilds run on the ModelBuilder worker.
+ * Main always plays. With no other part enabled and Main at unity, its output passes through
+ * untouched, so a one-part patch sounds exactly as it did before parts existed.
+ *
+ * Threads: render() runs on the audio thread; note/pedal/parameter calls may come from any thread
+ * (events go through a lock-free queue, parameters are atomics). Parts are built on the control
+ * thread the first time they are needed, because a Part builds a full acoustic model, and are
+ * published through an atomic pointer. They then live until the engine is destroyed, so the audio
+ * thread never allocates or frees one. Acoustic-model rebuilds run on each part's ModelBuilder.
  *
  * The host may request any number of frames: the engine renders fixed
  * internal blocks of kBlockSize into a small FIFO, so with power-of-two host
@@ -24,11 +31,13 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 
 #include "core/LockFreeQueue.h"
 #include "core/MidiParser.h"
 #include "core/ModelBuilder.h"
 #include "core/Parameters.h"
+#include "core/Part.h"
 #include "dsp/Simd.h"
 #include "fx/OutputStage.h"
 #include "fx/Reverb.h"
@@ -36,10 +45,31 @@
 
 namespace hk {
 
-class PianoInstrument;
-
 inline constexpr int32_t kScopeCapacity = 8192;
-inline constexpr int32_t kNumInstruments = 3;
+/** Number of keyboard parts (hk_part). */
+inline constexpr int32_t kNumParts = 4;
+/** Default Morph position: Main and Coupled both at full level. */
+inline constexpr float kMorphBoth = 0.5f;
+
+/** How a part is played (mirrors hk_part_settings). */
+struct PartSettings {
+    bool enabled = false;
+    float levelDb = 0.0f;
+    float pan = 0.0f;
+    int32_t transpose = 0;
+    int32_t keyLow = 21, keyHigh = 108;
+    int32_t velocityLow = 1, velocityHigh = 127;
+    bool receivePedals = true;
+    bool lowNotePriority = false;
+};
+
+/** Monitoring snapshot of one part (mirrors hk_part_status). */
+struct PartStatus {
+    int32_t activeVoices = 0;
+    int32_t instrument = 0;
+    int32_t presetIndex = -1;
+    bool rebuilding = false;
+};
 
 /** Monitoring snapshot (mirrors hk_status). */
 struct EngineStatus {
@@ -78,11 +108,27 @@ public:
     /** Applies factory preset `index` (any thread). Returns false if out of range. */
     bool applyPreset(int32_t index) noexcept;
 
-    /** Resets every parameter to its default; the active factory preset becomes "none" (-1). */
-    void resetParams() noexcept {
-        params_.resetToDefaults();
-        presetIndex_.store(-1, std::memory_order_relaxed);
-    }
+    /** Resets Main to its defaults and disables the other parts. */
+    void resetParams() noexcept;
+
+    /**
+     * Changes how `part` is played. Building a part for the first time takes a few tens of
+     * milliseconds, so call this from a thread that can wait (never the audio thread).
+     */
+    bool setPart(int32_t part, const PartSettings& settings);
+    PartSettings partSettings(int32_t part) const noexcept;
+    PartStatus partStatus(int32_t part) const noexcept;
+
+    /** Parameters of `part`, building it if needed; nullptr if out of range. */
+    ParameterStore* partParams(int32_t part);
+    /** Reads a parameter of `part`, without building it (defaults if not built yet). */
+    float partParam(int32_t part, ParamId id) const noexcept;
+    /** Applies factory preset `index` to one part, leaving the other parts alone. */
+    bool applyPartPreset(int32_t part, int32_t index);
+
+    /** Sets the Main/Coupled balance: 0 Main only, 0.5 both, 1 Coupled only (MIDI CC 16). */
+    void setMorph(float value) noexcept;
+    float morph() const noexcept { return morph_.load(std::memory_order_relaxed); }
 
     /**
      * Offline use only (renderer, tests): rebuilds the acoustic model and soundboard from the
@@ -94,8 +140,9 @@ public:
     /** Acoustic model currently used by the audio thread (offline inspection only). */
     const ModelSet& currentModels() const noexcept;
 
-    ParameterStore& params() noexcept { return params_; }
-    const ParameterStore& params() const noexcept { return params_; }
+    /** Parameters of Main, which also hold the shared Room and Output settings. */
+    ParameterStore& params() noexcept { return main_->params(); }
+    const ParameterStore& params() const noexcept { return main_->params(); }
 
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
@@ -109,33 +156,65 @@ private:
     void onController(int32_t controller, float value) override;
     void onProgramChange(int32_t program) override { applyPreset(program); }
 
+    /** Everything the audio thread keeps for one part. */
+    struct PartRoute {
+        Part* part = nullptr;
+        bool live = false;                       ///< Enabled and receiving notes.
+        bool ringing = false;                    ///< Disabled, with a tail still sounding.
+        std::array<int8_t, kNumKeys> sounding{}; ///< Played key -> sounding key, or -1.
+        std::array<float, kNumKeys> lowHeld{};   ///< Low-note priority: velocity of held keys.
+        int32_t lowKey = -1;                     ///< Low-note priority: the key now playing.
+        float gainL = 1.0f, gainR = 1.0f;
+    };
+    /** Settings shared with the control thread, one atomic per field. */
+    struct PartControl {
+        std::atomic<bool> enabled{false}, receivePedals{true}, lowNotePriority{false};
+        std::atomic<float> levelDb{0.0f}, pan{0.0f};
+        std::atomic<int32_t> transpose{0}, keyLow{21}, keyHigh{108}, velocityLow{1}, velocityHigh{127};
+        std::atomic<int32_t> presetIndex{-1};
+    };
+
     void pushEvent(const PerformanceEvent& e) noexcept;
     void renderBlock() noexcept;
+    void updateParts() noexcept;
     void processEvents() noexcept;
-    void selectInstrument() noexcept;
+    void routeNoteOn(size_t part, int32_t key, float velocity) noexcept;
+    void routeNoteOff(size_t part, int32_t key) noexcept;
+    void startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept;
+    void stopKey(PartRoute& route, int32_t key) noexcept;
+    void refreshLowNote(PartRoute& route, const PartControl& control) noexcept;
+    void clearRoute(PartRoute& route) noexcept;
+    void mixParts() noexcept;
     void finishBlock() noexcept;
     void publishMonitoring(float renderSeconds, int32_t frames) noexcept;
 
+    /** Returns `part`, building and publishing it if needed. Control thread only. */
+    Part& ensurePart(int32_t part);
+    /** Restores the role defaults: Lower below middle C, Pedal low-note bass, others off. */
+    void resetLayout() noexcept;
+
     // ---- Configuration -------------------------------------------------------------------
     double fs_;
-    ParameterStore params_;
-    std::unique_ptr<ModelBuilder> builder_;
+    std::array<std::unique_ptr<Part>, kNumParts> owned_{};  ///< Written under partMutex_.
+    std::mutex partMutex_;
+    Part* main_ = nullptr;
 
     // ---- Audio-thread state ----------------------------------------------------------------
-    PianoInstrument* piano_ = nullptr;  ///< Also stored in instruments_[0].
-    std::array<std::unique_ptr<Instrument>, kNumInstruments> instruments_{};
-    int32_t active_ = 0;
-    int32_t releasing_ = -1;  ///< Previous instrument still rendering its tail, or -1.
+    std::array<PartRoute, kNumParts> routes_{};
     std::array<float, 3> pedals_{};
     float expressionApplied_ = 1.0f;
     std::array<bool, kNumKeys> keyHeld_{};
     Reverb reverb_;
     OutputStage output_;
-    AlignedBuffer tailL_, tailR_, wetL_, wetR_, blockL_, blockR_;
+    AlignedBuffer partL_, partR_, sendL_, sendR_, wetL_, wetR_, blockL_, blockR_;
     int32_t fifoPos_ = kBlockSize;  ///< Read position in blockL_/blockR_ (== kBlockSize: empty).
 
     // ---- Cross-thread ------------------------------------------------------------------------
     MpmcQueue<PerformanceEvent, 2048> events_;
+    std::array<std::atomic<Part*>, kNumParts> parts_{};
+    std::array<PartControl, kNumParts> controls_{};
+    std::array<std::atomic<int32_t>, kNumParts> statPartVoices_{};
+    std::atomic<float> morph_{kMorphBoth};
     std::atomic<int32_t> presetIndex_{-1};
     std::atomic<float> expression_{1.0f};  ///< CC11 swell pedal, 0..1.
 

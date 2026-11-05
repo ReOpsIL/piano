@@ -32,7 +32,7 @@ constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, 17> kGroups = {{
     {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
-    {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", E},
+    {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Keyboard", ALL}, {"Tuning", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
@@ -240,21 +240,21 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      "Longitudinal string vibration and phantom partials: the metallic clang of the bass, growing with playing strength.",
      0.0f, 1.0f, 0.5f, 0, S::Live, A},
 
-    // ---- Electric piano effects ----------------------------------------------------------------
-    {"fx_phaser", "Phaser", "Effects", "", "Six-stage phaser: the swooshing 70s electric piano.",
-     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+    // ---- Effects rack (every part) ------------------------------------------------------------
+    {"fx_phaser", "Phaser", "Effects", "", "Six-stage phaser: the swooshing sweep of 70s records.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
     {"fx_phaser_rate", "Phaser Rate", "Effects", "Hz", "Speed of the phaser sweep.",
-     0.05f, 5.0f, 0.5f, kLog, S::Live, E},
+     0.05f, 5.0f, 0.5f, kLog, S::Live, ALL},
     {"fx_chorus", "Chorus", "Effects", "", "Stereo bucket-brigade chorus (80s ballads, neo-soul).",
-     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
     {"fx_chorus_rate", "Chorus Rate", "Effects", "Hz", "Speed of the chorus modulation.",
-     0.1f, 5.0f, 0.6f, kLog, S::Live, E},
+     0.1f, 5.0f, 0.6f, kLog, S::Live, ALL},
     {"fx_delay", "Echo", "Effects", "", "Level of the tape-style ping-pong echo.",
-     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
     {"fx_delay_time", "Echo Time", "Effects", "ms", "Time between echoes.",
-     40.0f, 990.0f, 375.0f, kLog, S::Live, E},
+     40.0f, 990.0f, 375.0f, kLog, S::Live, ALL},
     {"fx_delay_feedback", "Repeats", "Effects", "", "Echo feedback (number of repeats).",
-     0.0f, 0.9f, 0.35f, 0, S::Live, E},
+     0.0f, 0.9f, 0.35f, 0, S::Live, ALL},
     {"fx_rotary", "Amount", "Rotary", "", "Electric piano through a rotary speaker (speed: Slow/Fast, mod wheel).",
      0.0f, 1.0f, 0.0f, 0, S::Live, E},
 
@@ -298,6 +298,14 @@ void ParameterStore::set(ParamId id, float value) noexcept {
     if (scope & static_cast<uint8_t>(ParamScope::KeyModel)) generations_[1].fetch_add(1, std::memory_order_acq_rel);
     if (scope & static_cast<uint8_t>(ParamScope::Soundboard)) generations_[2].fetch_add(1, std::memory_order_acq_rel);
     anyGeneration_.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void ParameterStore::copyChangedFrom(const ParameterStore& other) noexcept {
+    for (int32_t i = 0; i < kParamCount; ++i) {
+        const auto id = static_cast<ParamId>(i);
+        const float value = other.get(id);
+        if (value != get(id)) set(id, value);
+    }
 }
 
 void ParameterStore::resetToDefaults() noexcept {

@@ -1,8 +1,8 @@
 /**
- * @file EpEffects.cpp
+ * @file EffectsRack.cpp
  * @brief Phaser, chorus and tape-delay implementations.
  */
-#include "instruments/electric/EpEffects.h"
+#include "fx/EffectsRack.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@ constexpr double kChorusBaseMs = 7.0, kChorusDepthMs = 2.5;
 constexpr double kMaxEchoMs = 1000.0;
 }  // namespace
 
-void EpEffects::prepare(double sampleRate) {
+void EffectsRack::prepare(double sampleRate) {
     fs_ = sampleRate;
     chorusL_.allocate(static_cast<size_t>((kChorusBaseMs + kChorusDepthMs + 2.0) * 1e-3 * sampleRate));
     chorusR_.allocate(static_cast<size_t>((kChorusBaseMs + kChorusDepthMs + 2.0) * 1e-3 * sampleRate));
@@ -35,9 +35,11 @@ void EpEffects::prepare(double sampleRate) {
     reset();
 }
 
-void EpEffects::reset() noexcept {
+void EffectsRack::reset() noexcept {
     apState_.fill(0.0f);
-    phaserFeedback_ = 0.0f;
+    apStateR_.fill(0.0f);
+    phaserFeedback_ = phaserFeedbackR_ = 0.0f;
+    echoPeak_ = 0.0f;
     chorusL_.clear();
     chorusR_.clear();
     echoL_.clear();
@@ -45,33 +47,67 @@ void EpEffects::reset() noexcept {
     for (Biquad* b : {&echoLowL_, &echoLowR_, &echoHighL_, &echoHighR_}) b->reset();
 }
 
-void EpEffects::processPhaser(float* mono, int32_t frames) noexcept {
+float EffectsRack::nextPhaserCoefficient(double increment) noexcept {
+    // Exponential sweep of the all-pass break frequency.
+    const double lfo = 0.5 * (1.0 + std::sin(phaserPhase_));
+    phaserPhase_ += increment;
+    if (phaserPhase_ > kTwoPi) phaserPhase_ -= kTwoPi;
+    const double fc = kPhaserLowHz * std::pow(kPhaserHighHz / kPhaserLowHz, lfo);
+    const double t = std::tan(kPi * fc / fs_);
+    return static_cast<float>((t - 1.0) / (t + 1.0));
+}
+
+namespace {
+/** Runs one sample through the six first-order all-pass stages: y = a x + s; s = x - a y. */
+inline float allpassChain(std::array<float, 6>& state, float a, float x) noexcept {
+    for (float& s : state) {
+        const float y = a * x + s;
+        s = x - a * y;
+        x = y;
+    }
+    return x;
+}
+}  // namespace
+
+void EffectsRack::processPhaser(float* mono, int32_t frames) noexcept {
     phaserMix_.setTarget(std::clamp(settings_.phaser, 0.0f, 1.0f));
     if (settings_.phaser <= 0.0f && phaserMix_.value() < 1e-4f) return;
     const double inc = kTwoPi * std::max(0.02f, settings_.phaserRateHz) / fs_;
     for (int32_t n = 0; n < frames; ++n) {
-        // Exponential sweep of the all-pass break frequency.
-        const double lfo = 0.5 * (1.0 + std::sin(phaserPhase_));
-        phaserPhase_ += inc;
-        if (phaserPhase_ > kTwoPi) phaserPhase_ -= kTwoPi;
-        const double fc = kPhaserLowHz * std::pow(kPhaserHighHz / kPhaserLowHz, lfo);
-        const double t = std::tan(kPi * fc / fs_);
-        const auto a = static_cast<float>((t - 1.0) / (t + 1.0));
-
+        const float a = nextPhaserCoefficient(inc);
         const float dry = mono[n];
-        float x = dry + kPhaserFeedback * phaserFeedback_;
-        for (float& s : apState_) {  // first-order all-pass: y = a x + s; s = x - a y
-            const float y = a * x + s;
-            s = x - a * y;
-            x = y;
-        }
+        const float x = allpassChain(apState_, a, dry + kPhaserFeedback * phaserFeedback_);
         phaserFeedback_ = x;
         const float mix = phaserMix_.next();
         mono[n] = (dry + mix * x) / (1.0f + 0.5f * mix);
     }
 }
 
-void EpEffects::processStereo(float* left, float* right, int32_t frames) noexcept {
+void EffectsRack::processPhaser(float* left, float* right, int32_t frames) noexcept {
+    phaserMix_.setTarget(std::clamp(settings_.phaser, 0.0f, 1.0f));
+    if (settings_.phaser <= 0.0f && phaserMix_.value() < 1e-4f) return;
+    const double inc = kTwoPi * std::max(0.02f, settings_.phaserRateHz) / fs_;
+    for (int32_t n = 0; n < frames; ++n) {
+        const float a = nextPhaserCoefficient(inc);
+        const float dryL = left[n], dryR = right[n];
+        const float xL = allpassChain(apState_, a, dryL + kPhaserFeedback * phaserFeedback_);
+        const float xR = allpassChain(apStateR_, a, dryR + kPhaserFeedback * phaserFeedbackR_);
+        phaserFeedback_ = xL;
+        phaserFeedbackR_ = xR;
+        const float mix = phaserMix_.next();
+        const float norm = 1.0f / (1.0f + 0.5f * mix);
+        left[n] = (dryL + mix * xL) * norm;
+        right[n] = (dryR + mix * xR) * norm;
+    }
+}
+
+bool EffectsRack::idle() const noexcept {
+    return settings_.phaser <= 0.0f && settings_.chorus <= 0.0f && settings_.delay <= 0.0f &&
+           phaserMix_.value() < 1e-4f && chorusMix_.value() < 1e-4f && echoMix_.value() < 1e-4f &&
+           echoPeak_ < 1e-6f;
+}
+
+void EffectsRack::processStereo(float* left, float* right, int32_t frames) noexcept {
     chorusMix_.setTarget(std::clamp(settings_.chorus, 0.0f, 1.0f));
     echoMix_.setTarget(std::clamp(settings_.delay, 0.0f, 1.0f));
     echoTime_.setTarget(static_cast<float>(std::clamp(settings_.delayMs, 20.0f, 990.0f) * 1e-3 * fs_));
@@ -80,6 +116,7 @@ void EpEffects::processStereo(float* left, float* right, int32_t frames) noexcep
     const double wowInc = kTwoPi * 0.7 / fs_;
     const float base = static_cast<float>(kChorusBaseMs * 1e-3 * fs_);
     const float depth = static_cast<float>(kChorusDepthMs * 1e-3 * fs_);
+    float peak = 0.0f;
 
     for (int32_t n = 0; n < frames; ++n) {
         float l = left[n], r = right[n];
@@ -108,11 +145,13 @@ void EpEffects::processStereo(float* left, float* right, int32_t frames) noexcep
         const float tapR = echoR_.readFractional(std::max(2.0f, time));
         const float fbL = echoHighL_.process(echoLowL_.process(tapR)) * feedback;  // cross feedback
         const float fbR = echoHighR_.process(echoLowR_.process(tapL)) * feedback;
-        echoL_.push(0.5f * (l + r) + fbL);
+        echoL_.push(em * 0.5f * (l + r) + fbL);  // a send: lowering it lets the repeats ring on
         echoR_.push(fbR);
-        left[n] = l + em * tapL;
-        right[n] = r + em * tapR;
+        peak = std::max({peak, std::abs(tapL), std::abs(tapR)});
+        left[n] = l + tapL;
+        right[n] = r + tapR;
     }
+    echoPeak_ = peak;
 }
 
 }  // namespace hk

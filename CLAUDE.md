@@ -6,6 +6,8 @@ hosts three instruments: an acoustic piano (grand, upright, fortepiano and harps
 electric piano (tine or reed), and a tonewheel organ with a rotary speaker. Presets
 come from a factory library.
 
+**Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land.
+
 ## Build, test, run
 
 ```sh
@@ -13,6 +15,7 @@ scripts/run.sh [--test] [--clean] [--no-launch] [--console]   # build C++ + app,
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # engine, tools, tests
 ./build/engine/hk_tests [filter]          # test suite (must stay green)
 ./build/engine/hk_bench                   # real-time performance (watch "worst callback")
+./build/engine/hk_bench 48000 - layered   # the same with all four parts playing
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 swift build                               # app + engine via SwiftPM
 swift run -c release Hammerklavier        # launch the app
@@ -42,13 +45,16 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `piano/PianoInstrument`: strikes and plucks, dampers, pedals, two-way string coupling,
     sympathetic resonance, soundboard.
   - `electric/`: `EpVoice` (tine or reed modes, non-linear pickups), `EpAmp` (preamp and
-    tremolo stages), `EpEffects` (phaser, chorus, tape echo), `ElectricPiano` (chain plus
+    tremolo stages), `ElectricPiano` (chain plus
     the shared `RotarySpeaker`).
   - `organ/`: `ToneGenerator` (91 wheels, gear-ratio tuning), `ScannerVibrato`,
     `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
 - `engine/src/core/`
-  - `Engine`: hosts the instruments, the event queue, instrument switching with release
-    tails, the room, the output stage and monitoring.
+  - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
+    Morph, the room, the output stage and monitoring.
+  - `Part`: one keyboard part. Owns its instruments, parameters and effects rack. Each
+    instrument reads a private copy of the parameters, so an outgoing sound rings out with its
+    old settings. Parts are built on the control thread and never freed on the audio thread.
   - `Parameters`: the single parameter table, which drives the API, presets and UI.
   - `Presets`: the factory library, with category, tags and instrument for each preset,
     stored as overrides of the defaults.
@@ -68,7 +74,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `StringVoice`: one per key; a re-strike adds force to the ringing strings.
   - `SympatheticBank`.
 - `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
-- `engine/src/fx/`: reverb (FDN), mechanical noise, output stage.
+- `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), mechanical noise, output
+  stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
   - `Audio/`: AVAudioEngine host.
@@ -107,8 +114,17 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   metallic, plinky notes.
 - Modal arrays are structure-of-arrays, padded to 4 floats (`padToSimd`) and 64-byte aligned
   (`AlignedBuffer`). Kernels assume that padding.
-- Performance budget: `hk_bench` average ≲ 15 % of one core, worst 256-frame callback well
-  below its deadline. Check after touching voice, kernel, sympathetic or convolution code.
+- Performance budget, on an Apple M2 Pro: `hk_bench` average ≤ 25 % of one core for one
+  instrument, and `hk_bench 48000 - layered` (all four parts, two of them acoustic) ≤ 50 %. The
+  worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-05:
+  18 % and 40 %, worst 38 % and 58 %. Check after touching voice, kernel, sympathetic,
+  convolution or part-mixing code.
+- **One part sounds as it always did.** Main at unity with no other part enabled must pass through
+  untouched: gains skip unity and an idle rack skips processing. To check a change that should be
+  inaudible, null-test `hk_render` against a build from before it, with notes starting after
+  0.2 s so smoothed parameters have settled (expect about -110 dB, floating-point rounding).
+- **Sends, not output levels**, for anything with a tail (reverb, echo), so a patch change lets
+  the tail ring out. Both are linear, so this does not change the steady-state sound.
 
 ## Conventions
 

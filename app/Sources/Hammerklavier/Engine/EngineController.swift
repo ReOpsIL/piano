@@ -59,6 +59,23 @@ final class EngineController {
     /// Last `hk_status.preset_index` seen, to detect MIDI program changes.
     @ObservationIgnored var lastPresetIndex: Int32 = -1
 
+    /// The page of parameter cards on show.
+    var parameterPage = ParameterPage.sound
+
+    /// The four keyboard parts, indexed by `KeyboardPart.rawValue`.
+    let parts = KeyboardPart.allCases.map { PartModel(part: $0) }
+    /// The part shown in the parameter cards and targeted by the library. The
+    /// preset fields above describe this part.
+    var selectedPart = KeyboardPart.main
+    /// Main/Coupled balance: 0 Main, 0.5 both, 1 Coupled.
+    var morph: Float = 0.5
+    /// Preset state of the parts that are not selected.
+    @ObservationIgnored var presetStates: [KeyboardPart: PartPresetState] = [:]
+    /// Parts from the saved session, until the first engine takes them over.
+    @ObservationIgnored var restoredPatches: [PartPatch] = []
+    /// Keeps work on the non-Main parts in order and off the main thread.
+    @ObservationIgnored let partQueue = DispatchQueue(label: "Hammerklavier.parts", qos: .userInitiated)
+
     /// Groups currently showing the "rebuilding" shimmer.
     private(set) var rebuildingGroups: Set<String> = []
 
@@ -130,6 +147,8 @@ final class EngineController {
             }
             recomputeModified()
         }
+        restoredPatches = session?.parts ?? []
+        morph = session?.morph ?? morph
         browser.attach(self)
     }
 
@@ -179,6 +198,8 @@ final class EngineController {
            let item = library.item(for: PresetReference(kind: .factory, name: name)) {
             load(item)
         }
+        if let part = DebugLaunchOptions.part { selectPart(part) }
+        if let page = DebugLaunchOptions.page { parameterPage = page }
         if DebugLaunchOptions.opensLibrary { browser.open() }
     }
 
@@ -194,9 +215,16 @@ final class EngineController {
         guard let handle = EngineHandle(sampleRate: sampleRate, maxBlockFrames: AudioHost.maxBlockFrames) else {
             return nil
         }
+        // Read these from the old engine before it is replaced.
+        let mainValues = mainValues()
+        let patches = currentPatches()
         for parameter in parameters {
-            handle.setParameter(parameter.descriptor.index, parameter.value)
+            handle.setParameter(parameter.descriptor.index, mainValues[parameter.descriptor.id] ?? parameter.value)
         }
+        // A rate change happens while audio is restarting, so a short wait
+        // for the parts here costs nothing that is not already interrupted.
+        restore(patches, to: handle, synchronously: true)
+        handle.setMorph(morph)
         // The new engine starts with its own generation counter and no preset
         // index; take both as the baseline so pushing our own values is not
         // mistaken for an external change.
@@ -205,6 +233,7 @@ final class EngineController {
         lastPresetIndex = snapshot.preset_index
         currentEngine = handle
         router.setEngine(handle)
+        syncLayoutsFromEngine()
         return handle
     }
 
@@ -215,7 +244,7 @@ final class EngineController {
         let clamped = parameter.descriptor.clamped(value)
         guard clamped != parameter.value else { return }
         parameter.value = clamped
-        currentEngine?.setParameter(parameter.descriptor.index, clamped)
+        send(clamped, for: parameter)
         if parameter.descriptor.requiresRebuild {
             markRebuilding([parameter.descriptor.group])
         }
@@ -225,6 +254,13 @@ final class EngineController {
             recomputeModified()
         }
         scheduleSave()
+    }
+
+    /// Sends a mirrored value to the part it belongs to.
+    func send(_ value: Float, for parameter: ParameterState) {
+        let part = parameter.descriptor.isShared ? KeyboardPart.main : selectedPart
+        let index = parameter.descriptor.index
+        sendToPart(part) { $0.setParameter(index, value, part: part) }
     }
 
     /// Restores a parameter's default value (double-click on a knob).
@@ -239,7 +275,8 @@ final class EngineController {
         guard let engine = currentEngine else { return false }
         var changed = false
         for parameter in parameters {
-            let value = engine.parameter(parameter.descriptor.index)
+            let part = parameter.descriptor.isShared ? KeyboardPart.main : selectedPart
+            let value = engine.parameter(parameter.descriptor.index, part: part)
             if parameter.value != value {
                 parameter.value = value
                 changed = true
@@ -331,13 +368,16 @@ final class EngineController {
 
     private func saveSessionNow() {
         saveTask?.cancel()
-        let baselineValues = baseline.map { values in
+        // The session file describes Main, whichever part is selected.
+        let main = selectedPart == .main ? currentPresetState : presetStates[.main] ?? currentPresetState
+        let baselineValues = main.baseline.map { values in
             Dictionary(uniqueKeysWithValues: zip(parameters, values).map { ($0.descriptor.id, $1) })
         }
-        store.saveSession(SessionState(presetName: presetName, isModified: isModified,
-                                       parameters: currentValues(),
-                                       presetKind: loadedPreset?.kind,
-                                       baseline: baselineValues))
+        store.saveSession(SessionState(presetName: main.presetName, isModified: main.isModified,
+                                       parameters: mainValues(),
+                                       presetKind: main.loadedPreset?.kind,
+                                       baseline: baselineValues,
+                                       parts: currentPatches(), morph: morph))
     }
 
     /// Current values keyed by stable parameter id.

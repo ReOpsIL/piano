@@ -114,7 +114,7 @@ void ElectricPiano::render(float* left, float* right) noexcept {
     amp_.setSettings(a);
     amp_.processPreamp(mono_.data(), kBlockSize);
 
-    EpEffectSettings fx;
+    EffectSettings fx;
     fx.phaser = params_.get(ParamId::FxPhaser);
     fx.phaserRateHz = params_.get(ParamId::FxPhaserRate);
     fx.chorus = params_.get(ParamId::FxChorus);

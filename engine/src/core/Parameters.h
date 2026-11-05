@@ -100,7 +100,7 @@ enum class ParamId : int32_t {
     RotaryMicDistance,
     // Acoustic: string non-linearity (1.2)
     Phantom,
-    // Electric piano effects (1.2)
+    // Effects rack (1.2; every instrument since 1.4)
     FxPhaser,
     FxPhaserRate,
     FxChorus,
@@ -183,6 +183,12 @@ public:
     float get(ParamId id) const noexcept {
         return values_[static_cast<size_t>(id)].load(std::memory_order_relaxed);
     }
+
+    /**
+     * Copies every value that differs from `other`, bumping generations only for real changes.
+     * Allocation-free and bounded, so the audio thread may use it.
+     */
+    void copyChangedFrom(const ParameterStore& other) noexcept;
 
     /** Restores every parameter to its default value. */
     void resetToDefaults() noexcept;

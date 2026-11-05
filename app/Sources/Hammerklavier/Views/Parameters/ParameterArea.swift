@@ -1,7 +1,27 @@
 import SwiftUI
 
-/// All parameter cards, generated from the engine's parameter and group
-/// tables and filtered for the active instrument.
+/// The pages of parameter cards. Only one shows at a time, so the keyboard and
+/// the parts stay in view however many controls an instrument has.
+enum ParameterPage: String, CaseIterable, Identifiable {
+    case sound = "Sound"
+    case effects = "Effects & Room"
+    case keyboard = "Keyboard & Tuning"
+
+    var id: String { rawValue }
+
+    /// The page a parameter group belongs to. Anything not listed is part of
+    /// the instrument itself, so a new instrument's groups land on Sound.
+    static func of(group: String) -> ParameterPage {
+        switch group {
+        case "Effects", "Room", "Output": .effects
+        case "Keyboard", "Tuning": .keyboard
+        default: .sound
+        }
+    }
+}
+
+/// The parameter cards of the current page, generated from the engine's
+/// parameter and group tables and filtered for the selected part's instrument.
 ///
 /// Groups appear in `hk_group_get_info` order. A group (or parameter) is shown
 /// only if its instrument mask contains the active instrument and it is not
@@ -16,17 +36,57 @@ struct ParameterArea: View {
 
     var body: some View {
         let instrument = controller.instrument
+        let page = controller.parameterPage
         let cards = controller.groups.compactMap { group -> (String, [ParameterState])? in
-            guard instrument.isIncluded(in: group.instruments) else { return nil }
+            guard ParameterPage.of(group: group.name) == page, instrument.isIncluded(in: group.instruments) else {
+                return nil
+            }
             let visible = group.visibleParameters(for: instrument, excluding: Self.headerParameterIDs)
             return visible.isEmpty ? nil : (group.name, visible)
         }
-        CardFlowLayout(spacing: 12) {
-            ForEach(cards, id: \.0) { name, parameters in
-                ParameterCard(name: name, parameters: parameters)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+        VStack(spacing: 10) {
+            ParameterPagePicker()
+            CardFlowLayout(spacing: 12) {
+                ForEach(cards, id: \.0) { name, parameters in
+                    ParameterCard(name: name, parameters: parameters)
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
             }
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: page)
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
+    }
+}
+
+/// The row of page tabs above the cards.
+private struct ParameterPagePicker: View {
+    @Environment(EngineController.self) private var controller
+
+    var body: some View {
+        HStack(spacing: 18) {
+            ForEach(ParameterPage.allCases) { page in
+                let isSelected = controller.parameterPage == page
+                Button {
+                    controller.parameterPage = page
+                } label: {
+                    Text(page.rawValue.lowercased())
+                        .font(Typography.groupLabel)
+                        .tracking(1.6)
+                        .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
+                        .padding(.vertical, 3)
+                        .overlay(alignment: .bottom) {
+                            Capsule()
+                                .fill(Palette.accent)
+                                .frame(height: 1.5)
+                                .opacity(isSelected ? 1 : 0)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            }
+            Spacer(minLength: 0)
+        }
     }
 }

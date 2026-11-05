@@ -72,13 +72,37 @@ final class EngineHandle: @unchecked Sendable {
         hk_engine_get_param(pointer, Int32(index))
     }
 
-    func resetParameters() {
-        hk_engine_reset_params(pointer)
+    // MARK: Parts (any thread except audio; may build the part, a few hundred ms)
+
+    func setParameter(_ index: Int, _ value: Float, part: KeyboardPart) {
+        hk_engine_set_part_param(pointer, part.cValue, Int32(index), value)
     }
 
+    func parameter(_ index: Int, part: KeyboardPart) -> Float {
+        hk_engine_get_part_param(pointer, part.cValue, Int32(index))
+    }
+
+    func setPart(_ part: KeyboardPart, _ layout: PartLayout) {
+        var settings = layout.cValue
+        hk_engine_set_part(pointer, part.cValue, &settings)
+    }
+
+    func partLayout(_ part: KeyboardPart) -> PartLayout {
+        var settings = hk_part_settings()
+        hk_engine_get_part(pointer, part.cValue, &settings)
+        return PartLayout(settings)
+    }
+
+    /// Applies a factory preset to one part, leaving the others as they are.
     @discardableResult
-    func applyFactoryPreset(_ index: Int) -> Bool {
-        hk_engine_apply_preset(pointer, Int32(index))
+    func applyFactoryPreset(_ index: Int, part: KeyboardPart) -> Bool {
+        hk_engine_apply_part_preset(pointer, part.cValue, Int32(index))
+    }
+
+    var morph: Float { hk_engine_get_morph(pointer) }
+
+    func setMorph(_ value: Float) {
+        hk_engine_set_morph(pointer, value)
     }
 
     // MARK: Monitoring (any thread)

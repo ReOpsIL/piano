@@ -13,10 +13,10 @@
 
 #include "core/Parameters.h"
 #include "dsp/Simd.h"
+#include "fx/EffectsRack.h"
 #include "instruments/Instrument.h"
 #include "instruments/organ/RotarySpeaker.h"
 #include "instruments/electric/EpAmp.h"
-#include "instruments/electric/EpEffects.h"
 #include "instruments/electric/EpVoice.h"
 
 namespace hk {
@@ -30,8 +30,8 @@ public:
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
-    /// ~2.7 s after the last voice: long enough for echo repeats to fade.
-    bool isSilent() const noexcept override { return silentBlocks_ > 2000; }
+    /// ~2.7 s after the last voice, and only once any echo repeats have faded.
+    bool isSilent() const noexcept override { return silentBlocks_ > 2000 && effects_.echoLevel() < 1e-5f; }
     int32_t activeVoices() const noexcept override { return activeVoices_; }
     float keyLevel(int32_t key) const noexcept override;
 
@@ -43,7 +43,7 @@ private:
     std::array<bool, kNumKeys> held_{};
     std::array<float, kNumKeys> damper_{};
     EpAmp amp_;
-    EpEffects effects_;
+    EffectsRack effects_;
     RotarySpeaker rotary_;
     AlignedBuffer mono_, rotL_, rotR_;
     float sustain_ = 0.0f;

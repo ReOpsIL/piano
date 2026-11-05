@@ -23,22 +23,58 @@ extension EngineController {
 
     /// Loads a library item. `recordsRecent` is false while auditioning in the
     /// library (the preset kept at the end is recorded when it closes).
+    ///
+    /// The item goes to the selected part and the other parts keep playing. A
+    /// layered user preset loaded on Main restores its whole patch; on another
+    /// part it contributes only its Main sound.
     func load(_ item: LibraryItem, recordsRecent: Bool = true) {
+        let part = selectedPart
         switch item.reference.kind {
         case .factory:
-            guard let index = item.factoryIndex else { return }
-            if let engine = currentEngine {
-                engine.applyFactoryPreset(index)
+            guard let index = item.factoryIndex, let engine = currentEngine else { return }
+            if part == .main {
+                engine.applyFactoryPreset(index, part: .main)
                 lastPresetIndex = Int32(index)
                 syncFromEngine()
+                finishLoading(item, recordsRecent: recordsRecent)
+            } else {
+                // Building the part may take a moment: show the sound once it is in.
+                sendToPart(part) { $0.applyFactoryPreset(index, part: part) }
+                Task { @MainActor [weak self] in
+                    await self?.partQueueDrained()
+                    guard let self, self.selectedPart == part else { return }
+                    self.syncFromEngine()
+                    self.finishLoading(item, recordsRecent: recordsRecent)
+                }
             }
         case .user:
             guard let preset = userPresets.first(where: { $0.name == item.name }) else { return }
             apply(values: preset.parameters)
+            if part == .main {
+                restoreLayers(of: preset)
+            }
+            finishLoading(item, recordsRecent: recordsRecent)
         }
+    }
+
+    /// Records a loaded item, and switches on the part it went to.
+    private func finishLoading(_ item: LibraryItem, recordsRecent: Bool) {
         adopt(item.reference)
+        if selectedPart != .main { updateLayout(selectedPart) { $0.enabled = true } }
         if recordsRecent { library.recordRecent(item.reference) }
         browser.followLoadedPreset(item.reference)
+    }
+
+    /// Restores the other parts of a layered preset. A preset saved without
+    /// any leaves the patch to Main alone.
+    private func restoreLayers(of preset: UserPreset) {
+        guard let patches = preset.parts, let engine = currentEngine else {
+            disableParts(except: [])
+            return
+        }
+        disableParts(except: patches)
+        restore(patches, to: engine, synchronously: false)
+        setMorph(preset.morph ?? 0.5)
     }
 
     /// Steps through the library order (factory presets, then user presets),
@@ -61,14 +97,14 @@ extension EngineController {
         scheduleSave()
     }
 
-    /// Applies id-keyed values: unknown ids are ignored, missing ids get defaults.
+    /// Applies id-keyed values to the selected part: unknown ids are ignored,
+    /// missing ids get defaults. On any part but Main, Room and Output stay put.
     private func apply(values: [String: Float]) {
-        currentEngine?.resetParameters()
-        for parameter in parameters {
+        for parameter in parameters where selectedPart == .main || !parameter.descriptor.isShared {
             let value = values[parameter.descriptor.id].map(parameter.descriptor.clamped)
                 ?? parameter.descriptor.defaultValue
             parameter.value = value
-            currentEngine?.setParameter(parameter.descriptor.index, value)
+            send(value, for: parameter)
         }
     }
 
@@ -83,6 +119,10 @@ extension EngineController {
             lastPresetIndex = presetIndex
             if let preset = factoryPresets.first(where: { $0.index == Int(presetIndex) }) {
                 let reference = PresetReference(kind: .factory, name: preset.name)
+                // A program change loads a whole patch, on Main.
+                selectPart(.main)
+                syncLayoutsFromEngine()
+                syncFromEngine()
                 adopt(reference)
                 library.recordRecent(reference)
                 browser.followLoadedPreset(reference)
@@ -103,6 +143,8 @@ extension EngineController {
         for (parameter, base) in zip(parameters, baseline) {
             let descriptor = parameter.descriptor
             guard !Self.performanceParameterIDs.contains(descriptor.id) else { continue }
+            // Shared settings belong to Main, so they do not modify another part.
+            if selectedPart != .main, descriptor.isShared { continue }
             if abs(parameter.value - base) > (descriptor.maxValue - descriptor.minValue) * 1e-4 {
                 modified = true
                 break
@@ -124,8 +166,9 @@ extension EngineController {
         isModified ? "\(presetName) (edited)" : presetName
     }
 
-    /// Saves the current values as a user preset (replacing one with the same
-    /// name) and makes it the loaded preset.
+    /// Saves the whole patch as a user preset (replacing one with the same
+    /// name) and makes it Main's loaded preset. Saving with another part
+    /// selected still saves the patch, so no layer is ever left behind.
     func saveUserPreset(named rawName: String) {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -134,7 +177,10 @@ extension EngineController {
         case .user: currentUserPreset?.basedOn ?? presetName
         case nil: nil
         }
-        let preset = UserPreset(name: name, parameters: currentValues(), basedOn: origin == name ? nil : origin)
+        let patches = currentPatches()
+        let isLayered = patches.contains { $0.part != .main } || model(of: .main).layout != PartLayout.wholeKeyboard
+        let preset = UserPreset(name: name, parameters: mainValues(), basedOn: origin == name ? nil : origin,
+                                parts: isLayered ? patches : nil, morph: isLayered ? morph : nil)
         if let index = userPresets.firstIndex(where: { $0.name == name }) {
             userPresets[index] = preset
         } else {
@@ -142,6 +188,7 @@ extension EngineController {
         }
         userPresetsChanged()
         let reference = PresetReference(kind: .user, name: name)
+        selectPart(.main)
         adopt(reference)
         library.recordRecent(reference)
         browser.followLoadedPreset(reference)

@@ -104,6 +104,41 @@ typedef struct hk_group_info {
     uint32_t instruments;  /**< Bit mask (1 << hk_instrument). */
 } hk_group_info;
 
+/**
+ * Keyboard parts, each an independent sound. Their roles follow a stage keyboard: Main and Coupled
+ * stack, Lower sits below a split, Pedal plays a bass line. A role is only a default for
+ * hk_part_settings; key ranges decide what each part actually plays.
+ */
+typedef enum hk_part {
+    HK_PART_MAIN = 0,    /**< Always plays. Its parameters also hold the shared Room and Output. */
+    HK_PART_LOWER = 1,   /**< Below the split. Default keys: up to B3. */
+    HK_PART_COUPLED = 2, /**< Stacked on Main; Morph crossfades the two. */
+    HK_PART_PEDAL = 3,   /**< Bass line. Default keys: up to B2, lowest note only, no pedals. */
+    HK_PART_COUNT = 4
+} hk_part;
+
+/** How a part is played. Read it with hk_engine_get_part and change what you need. */
+typedef struct hk_part_settings {
+    bool enabled;           /**< Ignored for Main, which always plays. */
+    float level_db;         /**< -60..+6, 0 = unchanged. */
+    float pan;              /**< -1 left .. +1 right (balance; centre leaves the stereo image intact). */
+    int32_t transpose;      /**< Semitones, -48..+48. */
+    int32_t key_low;        /**< Lowest and highest played MIDI note that reach this part. */
+    int32_t key_high;
+    int32_t velocity_low;   /**< Velocities 1..127 that reach this part. */
+    int32_t velocity_high;
+    bool receive_pedals;    /**< False: the sustain, sostenuto and soft pedals do not affect this part. */
+    bool low_note_priority; /**< Plays only the lowest held note in its range (a bass line). */
+} hk_part_settings;
+
+/** Monitoring snapshot of one part. */
+typedef struct hk_part_status {
+    int32_t active_voices;
+    int32_t instrument;   /**< hk_instrument selected by the part's parameters. */
+    int32_t preset_index; /**< Factory preset last applied to this part, or -1. */
+    bool rebuilding;      /**< True while this part's acoustic model is being rebuilt. */
+} hk_part_status;
+
 /** Snapshot of the engine state for meters and indicators. */
 typedef struct hk_status {
     int32_t active_voices;   /**< Keys whose strings are currently vibrating. */
@@ -209,7 +244,7 @@ int32_t hk_group_count(void);
 /** Fills `out` with display group `index` (display order). Returns false if out of range. */
 bool hk_group_get_info(int32_t index, hk_group_info* out);
 
-/** Resets every parameter to its default (and sets hk_status.preset_index to -1). */
+/** Resets Main to its defaults, disables the other parts and sets hk_status.preset_index to -1. */
 void hk_engine_reset_params(hk_engine* engine);
 
 /* ------------------------------------------------------------------ */
@@ -219,8 +254,38 @@ void hk_engine_reset_params(hk_engine* engine);
 int32_t hk_preset_count(void);
 bool hk_preset_get_info(int32_t index, hk_preset_info* out);
 
-/** Resets all parameters to defaults, then applies the preset's overrides. */
+/**
+ * Applies a preset to Main as a complete patch: its parameters become the preset's and the other
+ * parts are disabled, returning to their role defaults. Changes between instruments leave the
+ * outgoing sound and its effect tails to ring out.
+ */
 bool hk_engine_apply_preset(hk_engine* engine, int32_t index);
+
+/* ------------------------------------------------------------------ */
+/* Parts                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Changes how a part is played. The first time a part is enabled this builds it, which takes a
+ * few tens of milliseconds, so never call this from the audio thread.
+ */
+bool hk_engine_set_part(hk_engine* engine, hk_part part, const hk_part_settings* settings);
+bool hk_engine_get_part(const hk_engine* engine, hk_part part, hk_part_settings* out);
+void hk_engine_get_part_status(const hk_engine* engine, hk_part part, hk_part_status* out);
+
+/** Sets a parameter of one part, building the part if needed. Room and Output are read from Main only. */
+void hk_engine_set_part_param(hk_engine* engine, hk_part part, int32_t index, float value);
+float hk_engine_get_part_param(const hk_engine* engine, hk_part part, int32_t index);
+
+/** Applies a preset to one part, leaving the other parts as they are. Builds the part if needed. */
+bool hk_engine_apply_part_preset(hk_engine* engine, hk_part part, int32_t index);
+
+/**
+ * Balance of Main and Coupled: 0 Main only, 0.5 both at full level (default), 1 Coupled only.
+ * Has no effect while Coupled is disabled. Also driven by MIDI CC 16.
+ */
+void hk_engine_set_morph(hk_engine* engine, float value);
+float hk_engine_get_morph(const hk_engine* engine);
 
 /* ------------------------------------------------------------------ */
 /* Monitoring (any thread, lock-free, values may be a few ms old)      */
