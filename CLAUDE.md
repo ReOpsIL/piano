@@ -9,6 +9,7 @@ come from a factory library.
 ## Build, test, run
 
 ```sh
+scripts/run.sh [--test] [--clean] [--no-launch] [--console]   # build C++ + app, then launch it
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # engine, tools, tests
 ./build/engine/hk_tests [filter]          # test suite (must stay green)
 ./build/engine/hk_bench                   # real-time performance (watch "worst callback")
@@ -20,6 +21,11 @@ python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings
 python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
 python3 -P tools/analysis/key_scan.py     # key-to-key consistency (metallic tails, outlier partials)
 python3 -P tools/analysis/band_balance.py --max-midi 59  # 1/3-octave balance vs references (e.g. bass)
+python3 -P tools/analysis/key_report.py pt.json --keys    # per-key deviations from a compare.py --json dump
+python3 -P tools/analysis/note_compare.py A.wav B.wav --midi 36   # in-depth comparison of one note
+python3 -P tools/analysis/fit_admittance.py [--apply]     # refit prompt decay (bridge admittance) to references
+# Pianoteq reference (local install): make_note_midi.py -> Pianoteq --headless ... -> split_notes.py
+# (see docs/CALIBRATION.md; reference/pianoteq_ny_d/ is local only)
 python3 -P tools/analysis/preset_levels.py  # whole-library loudness check (+-3 dB around the median)
 ```
 
@@ -33,9 +39,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   `PianoEngine`. Keep it C-compatible and ABI-stable (append-only enums and structs).
 - `engine/src/instruments/`
   - `Instrument.h`: the interface every instrument implements.
-  - `piano/PianoInstrument`: strikes and plucks, dampers, pedals, sympathetic resonance,
-    soundboard.
-  - `electric/`: `EpVoice` (tine or reed modes, non-linear pickups), `EpAmp`, `ElectricPiano`.
+  - `piano/PianoInstrument`: strikes and plucks, dampers, pedals, two-way string coupling,
+    sympathetic resonance, soundboard.
+  - `electric/`: `EpVoice` (tine or reed modes, non-linear pickups), `EpAmp` (preamp and
+    tremolo stages), `EpEffects` (phaser, chorus, tape echo), `ElectricPiano` (chain plus
+    the shared `RotarySpeaker`).
   - `organ/`: `ToneGenerator` (91 wheels, gear-ratio tuning), `ScannerVibrato`,
     `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
 - `engine/src/core/`
@@ -91,6 +99,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   `voice_keys.py` (loudness trims depend on everything upstream), then `key_scan.py` (no key
   may brighten as it decays or jump in brightness from its neighbours), then `hk_tests`.
   Record notable findings in `docs/CALIBRATION.md`.
+- **String coupling** must stay in physical units: remove each key's `outputGain` before
+  summing bridge forces and re-apply it at the receiving key. Mixing trimmed outputs makes the
+  loop non-reciprocal and unstable; the coupling stability test guards this.
 - **Hammer felt** is fitted per key and then smoothed across neighbours (`fitHammerSet`).
   Never feed per-key fits straight to the model: an unsmoothed runaway fit once produced
   metallic, plinky notes.

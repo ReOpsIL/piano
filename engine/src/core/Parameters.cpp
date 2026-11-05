@@ -30,10 +30,10 @@ constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t ALL = kMaskAll;
 
-constexpr std::array<GroupSpec, 16> kGroups = {{
+constexpr std::array<GroupSpec, 17> kGroups = {{
     {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
-    {"Mechanism", E}, {"Pickup", E}, {"Amp", E},
-    {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O}, {"Organ", O},
+    {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", E},
+    {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Keyboard", ALL}, {"Tuning", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
@@ -88,7 +88,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      "Amount of sound radiated through the soundboard versus the direct string sound.",
      0.0f, 1.0f, 0.85f, 0, S::Live, A},
     {"sympathetic", "Sympathetic", "Soundboard", "",
-     "Sympathetic resonance of undamped strings (most audible with the sustain pedal down).",
+     "String coupling through the bridge: sounding notes exchange energy, open strings resonate (sustain pedal).",
      0.0f, 1.0f, 0.5f, 0, S::Live, A},
 
     // ---- Action (acoustic) -----------------------------------------------------------------
@@ -103,7 +103,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.3f, 0, S::Live, A},
     {"hammer_knock", "Knock", "Action", "",
      "Hammer and key-bed knock transmitted to the soundboard at each strike.",
-     0.0f, 1.0f, 0.35f, 0, S::Live, A},
+     0.0f, 1.0f, 0.55f, 0, S::Live, A},
 
     // ---- Tuning ------------------------------------------------------------------------------
     {"tuning_a4", "A4", "Tuning", "Hz",
@@ -226,7 +226,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.6f, 0, S::Live, O},
     {"rotary_speed", "Speed", "Rotary", "",
      "Rotary speaker speed (mod wheel toggles Slow/Fast). The rotors accelerate and brake with real inertia.",
-     0.0f, 2.0f, 0.0f, kChoice, S::Live, O, "Slow|Fast|Stop"},
+     0.0f, 2.0f, 0.0f, kChoice, S::Live, O | E, "Slow|Fast|Stop"},
     {"rotary_mix", "Amount", "Rotary", "", "Rotary speaker versus direct (stationary) amplifier.",
      0.0f, 1.0f, 1.0f, 0, S::Live, O},
     {"rotary_balance", "Horn/Drum", "Rotary", "", "Level balance between the treble horn and the bass drum.",
@@ -239,12 +239,38 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"phantom", "Phantom", "Strings", "",
      "Longitudinal string vibration and phantom partials: the metallic clang of the bass, growing with playing strength.",
      0.0f, 1.0f, 0.5f, 0, S::Live, A},
+
+    // ---- Electric piano effects ----------------------------------------------------------------
+    {"fx_phaser", "Phaser", "Effects", "", "Six-stage phaser: the swooshing 70s electric piano.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+    {"fx_phaser_rate", "Phaser Rate", "Effects", "Hz", "Speed of the phaser sweep.",
+     0.05f, 5.0f, 0.5f, kLog, S::Live, E},
+    {"fx_chorus", "Chorus", "Effects", "", "Stereo bucket-brigade chorus (80s ballads, neo-soul).",
+     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+    {"fx_chorus_rate", "Chorus Rate", "Effects", "Hz", "Speed of the chorus modulation.",
+     0.1f, 5.0f, 0.6f, kLog, S::Live, E},
+    {"fx_delay", "Echo", "Effects", "", "Level of the tape-style ping-pong echo.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+    {"fx_delay_time", "Echo Time", "Effects", "ms", "Time between echoes.",
+     40.0f, 990.0f, 375.0f, kLog, S::Live, E},
+    {"fx_delay_feedback", "Repeats", "Effects", "", "Echo feedback (number of repeats).",
+     0.0f, 0.9f, 0.35f, 0, S::Live, E},
+    {"fx_rotary", "Amount", "Rotary", "", "Electric piano through a rotary speaker (speed: Slow/Fast, mod wheel).",
+     0.0f, 1.0f, 0.0f, 0, S::Live, E},
+
+    // ---- Acoustic: noise switches -----------------------------------------------------------------
+    {"pedal_noise", "Pedal Noise", "Action", "",
+     "Sustain-pedal thump and damper swish on/off (level: Mechanics).",
+     0.0f, 1.0f, 1.0f, kToggle, S::Live, A},
+    {"hammer_noise", "Hammer Noise", "Action", "",
+     "Hammer and key-bed knock on/off (level: Knock).",
+     0.0f, 1.0f, 1.0f, kToggle, S::Live, A},
 }};
 // clang-format on
 
 }  // namespace
 
-const std::array<GroupSpec, 16>& groupTable() noexcept { return kGroups; }
+const std::array<GroupSpec, 17>& groupTable() noexcept { return kGroups; }
 
 const ParamSpec& paramSpec(ParamId id) noexcept { return kTable[static_cast<size_t>(id)]; }
 

@@ -36,6 +36,14 @@ struct ModeBankView {
 void renderModes(const ModeBankView& bank, const float* input, float* out, int32_t frames) noexcept;
 
 /**
+ * Like renderModes, with a second excitation: xi <- a xi + c x[n] + d y[n].
+ * Used for two-way string coupling (x = hammer force, y = bridge drive from other keys).
+ * @param input May be null (no force in this block); `drive` must not be null.
+ */
+void renderModesDriven(const ModeBankView& bank, const float* dr, const float* di, const float* input,
+                       const float* drive, float* out, int32_t frames) noexcept;
+
+/**
  * Multiplies each mode by exp(-rate_k * scale) — used for dampers and fast fades.
  * `rate` may be null, in which case `scale` itself is the (uniform) decay exponent.
  */

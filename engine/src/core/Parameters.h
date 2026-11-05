@@ -100,6 +100,18 @@ enum class ParamId : int32_t {
     RotaryMicDistance,
     // Acoustic: string non-linearity (1.2)
     Phantom,
+    // Electric piano effects (1.2)
+    FxPhaser,
+    FxPhaserRate,
+    FxChorus,
+    FxChorusRate,
+    FxDelay,
+    FxDelayTime,
+    FxDelayFeedback,
+    FxRotary,
+    // Acoustic: noise switches (1.3)
+    PedalNoise,
+    HammerNoise,
 
     Count
 };
@@ -143,7 +155,7 @@ struct ParamSpec {
 };
 
 /** Display groups in recommended order. */
-const std::array<GroupSpec, 16>& groupTable() noexcept;
+const std::array<GroupSpec, 17>& groupTable() noexcept;
 
 /** Returns the spec of a parameter. */
 const ParamSpec& paramSpec(ParamId id) noexcept;

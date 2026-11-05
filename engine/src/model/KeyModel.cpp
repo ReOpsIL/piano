@@ -48,6 +48,7 @@ struct ModeSpec {
     cplx weightAll;   ///< W_k for a strike on all strings.
     cplx weightLast;  ///< W_k for a strike on the last string only.
     double damperSigma;
+    cplx drive = 0.0; ///< Coupling weight for bridge motion from other keys (before ZOH).
 };
 
 /** Cents offsets of each string of the unison (deterministic per key). */
@@ -200,6 +201,10 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             spec.weightAll = outFactor * uv * hv * inFactor;
             spec.weightLast = outFactor * uv * v[static_cast<size_t>(S - 1)] * inFactor;
             spec.damperSigma = damperSigma;
+            // Bridge motion acts on the unison through u (all strings share the bridge): the mode
+            // is driven and radiates with u^T v each, so its coupling weight is ~ sigma_b (u^T v)^2.
+            // (In-phase mode: (u^T v)^2 = S, matching the sympathetic resonator's 4 S sigma_b.)
+            spec.drive = 4.0 * sigmaBridge * uv * uv;
             modes.push_back(spec);
 
             if (n == 1) {
@@ -219,6 +224,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             pol.weightAll = calib::kPolarizationLevel * outFactor * inFactor;
             pol.weightLast = pol.weightAll;
             pol.damperSigma = damperSigma;
+            pol.drive = cplx(4.0 * calib::kPolarizationCoupling * S * sigmaBridge, 0.0);
             modes.push_back(pol);
         }
 
@@ -278,6 +284,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             spec.weightAll = sp.octaveChoir * outFactor * cplx(0.0, -g / omega);
             spec.weightLast = spec.weightAll;
             spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            spec.drive = cplx(4.0 * sigmaBridge, 0.0);
             modes.push_back(spec);
         }
     }
@@ -299,6 +306,8 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
     model.cLastR.resize(static_cast<size_t>(model.strings.padded));
     model.cLastI.resize(static_cast<size_t>(model.strings.padded));
     model.damperRate.resize(static_cast<size_t>(model.strings.padded));
+    model.driveR.resize(static_cast<size_t>(model.strings.padded));
+    model.driveI.resize(static_cast<size_t>(model.strings.padded));
     for (int32_t i = 0; i < count; ++i) {
         const ModeSpec& s = kept[static_cast<size_t>(i)];
         const cplx a = std::exp(s.lambda / fs);
@@ -308,6 +317,9 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         model.cLastR[static_cast<size_t>(i)] = static_cast<float>(cLast.real());
         model.cLastI[static_cast<size_t>(i)] = static_cast<float>(cLast.imag());
         model.damperRate[static_cast<size_t>(i)] = static_cast<float>(s.damperSigma / fs);
+        const cplx drive = s.drive * zoh;
+        model.driveR[static_cast<size_t>(i)] = static_cast<float>(drive.real());
+        model.driveI[static_cast<size_t>(i)] = static_cast<float>(drive.imag());
     }
 
     const auto symCount = static_cast<int32_t>(sympathetic.size());

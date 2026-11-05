@@ -13,6 +13,13 @@ namespace hk {
 namespace {
 constexpr float kSilenceEnergy = 1e-13f;  ///< ~ -130 dB re. a loud note: inaudible.
 constexpr float kKillRate = 350.0f;       ///< 1/s: ~20 ms fade for stolen voices.
+/**
+ * A voice also ends once it has decayed 70 dB below its peak. With two-way coupling a decayed
+ * string keeps receiving a tiny drive from the others and would otherwise never fall below the
+ * absolute floor; at -70 dB it is inaudible, and if its damper is up the (cheaper) sympathetic
+ * resonator of the key takes over.
+ */
+constexpr float kRelativeFloor = 1e-7f;
 }  // namespace
 
 void StringVoice::prepare(double sampleRate) {
@@ -25,6 +32,8 @@ void StringVoice::prepare(double sampleRate) {
     cr_.resize(n);
     ci_.resize(n);
     damperRate_.resize(n);
+    dr_.resize(n);
+    di_.resize(n);
 }
 
 void StringVoice::loadCoefficients(const KeyModel& model) noexcept {
@@ -34,6 +43,8 @@ void StringVoice::loadCoefficients(const KeyModel& model) noexcept {
     std::memcpy(ar_.data(), m.ar.data(), bytes);
     std::memcpy(ai_.data(), m.ai.data(), bytes);
     std::memcpy(damperRate_.data(), model.damperRate.data(), bytes);
+    std::memcpy(dr_.data(), model.driveR.data(), bytes);
+    std::memcpy(di_.data(), model.driveI.data(), bytes);
     zr_.clear();
     zi_.clear();
     highpass_.setHighpass(0.5 * model.design.targetHz, 0.7071, 1.0 / invSampleRate_);
@@ -81,6 +92,7 @@ void StringVoice::strike(const KeyModel& model, const ForcePulse& pulse, float u
     }
     active_ = true;
     killing_ = false;
+    peakEnergy_ = 0.0f;
     pan_ = static_cast<float>(model.design.pan);
 
     // Input weights: blend between "all strings" and "all but (part of) the last string".
@@ -108,13 +120,21 @@ void StringVoice::strike(const KeyModel& model, const ForcePulse& pulse, float u
     forceLen_ = std::max(forceLen_, len);
 }
 
-void StringVoice::render(float* out, int32_t frames, float damperEngagement, float damperStrength) noexcept {
+void StringVoice::render(float* out, int32_t frames, float damperEngagement, float damperStrength,
+                         const float* drive) noexcept {
     if (!active_) return;
     ModeBankView bank{zr_.data(), zi_.data(), ar_.data(), ai_.data(), cr_.data(), ci_.data(), padded_};
 
     int32_t n = 0;
     const int32_t forced = std::min(frames, forceLen_ - forcePos_);
-    if (forced > 0) {
+    if (drive != nullptr) {
+        // Two-way coupling: hammer force (if any) and the other keys' bridge motion together.
+        alignas(16) float force[kMaxKernelFrames] = {};
+        for (int32_t i = 0; i < forced; ++i) force[i] = force_[static_cast<size_t>(forcePos_ + i)];
+        renderModesDriven(bank, dr_.data(), di_.data(), forced > 0 ? force : nullptr, drive, out, frames);
+        forcePos_ += std::max(0, forced);
+        n = frames;
+    } else if (forced > 0) {
         renderModes(bank, force_.data() + forcePos_, out, forced);
         forcePos_ += forced;
         n = forced;
@@ -130,7 +150,8 @@ void StringVoice::render(float* out, int32_t frames, float damperEngagement, flo
     }
 
     energy_ = modeEnergy(zr_.data(), zi_.data(), padded_);
-    if (forcePos_ >= forceLen_ && energy_ < kSilenceEnergy) {
+    peakEnergy_ = std::max(peakEnergy_, energy_);
+    if (forcePos_ >= forceLen_ && (energy_ < kSilenceEnergy || energy_ < kRelativeFloor * peakEnergy_)) {
         active_ = false;
         killing_ = false;
         forcePos_ = forceLen_ = 0;

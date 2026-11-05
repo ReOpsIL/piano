@@ -158,6 +158,10 @@ struct Context {
 
 Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     using P = hk::ParamId;
+    if (id == P::FxPhaserRate) return {"Tine Phase", {}};
+    if (id == P::FxChorusRate) return {"Tine Chorus Ballad", {}};
+    if (id == P::FxDelayTime || id == P::FxDelayFeedback) return {"Tine Space Echo", {}};
+    if (id == P::RotarySpeed) return {"Gospel", {}};
     if (spec.instruments == hk::kMaskOrgan) {
         // Percussion parameters only matter with percussion on.
         if (id == P::PercHarmonic || id == P::PercDecay || id == P::PercVolume) return {"Jazz Percussion", {}};
@@ -300,4 +304,36 @@ TEST_CASE("rotary speaker: rotors accelerate to the fast speed and brake") {
     for (int b = 0; b < static_cast<int>(12.0 * kFs / hk::kBlockSize); ++b) rotary.process(in.data(), l.data(), r.data(), hk::kBlockSize);
     CHECK(rotary.hornRps() < 0.05);
     CHECK(rotary.drumRps() < 0.2);
+}
+
+TEST_CASE("string coupling: two-way coupling is stable at maximum and audible") {
+    // Dense fortissimo cluster with the pedal down: every string drives every other through the
+    // bridge. The level must decay monotonically (per second) and stay finite.
+    hk::Engine engine(kFs, hk::kBlockSize);
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::Sympathetic, 1.0f);
+    engine.rebuildNow();
+    engine.setPedal(hk::Pedal::Sustain, 1.0f);
+    for (int note : {24, 31, 36, 40, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 96}) engine.noteOn(note, 1.0f);
+    std::vector<float> l(hk::kBlockSize), r(hk::kBlockSize);
+    double previous = 1e30;
+    bool finite = true, decaying = true;
+    for (int second = 0; second < 10; ++second) {
+        double e = 0.0;
+        for (int b = 0; b < static_cast<int>(kFs) / hk::kBlockSize; ++b) {
+            engine.render(l.data(), r.data(), hk::kBlockSize);
+            for (int n = 0; n < hk::kBlockSize; ++n) {
+                finite = finite && std::isfinite(l[n]) && std::isfinite(r[n]);
+                e += static_cast<double>(l[n]) * l[n];
+            }
+        }
+        if (second >= 2 && e > previous * 1.05) decaying = false;  // allow tiny beats
+        previous = e;
+    }
+    CHECK(finite);
+    CHECK(decaying);
+
+    const Audio withCoupling = renderPhrase("Concert Grand", {{hk::ParamId::Sympathetic, 1.0f}});
+    const Audio without = renderPhrase("Concert Grand", {{hk::ParamId::Sympathetic, 0.0f}});
+    CHECK(differenceDb(withCoupling, without) > -40.0);
 }

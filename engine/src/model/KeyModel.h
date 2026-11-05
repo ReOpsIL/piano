@@ -72,6 +72,9 @@ struct KeyModel {
     AlignedBuffer cLastR, cLastI;
     /// Damper decay rate per mode divided by the sample rate (sigma_d / fs).
     AlignedBuffer damperRate;
+    /// Response of each mode to bridge motion caused by *other* sounding strings (two-way
+    /// string coupling); same normalisation as the sympathetic resonators (ZOH coefficient).
+    AlignedBuffer driveR, driveI;
     int32_t partialCount = 0;
 
     /// Sympathetic resonator subset: in-phase unison mode of the lowest partials, driven by the bridge.

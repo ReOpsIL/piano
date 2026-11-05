@@ -84,7 +84,7 @@ constexpr std::array kWideOpen = std::to_array<V>({{"stereo_width", 1.5f}, {"sym
 // ---- Early Keyboards ----------------------------------------------------------------------------
 constexpr std::array kFortepiano = std::to_array<V>({{"piano_size", 2.2f}, {"hammer_mass", 0.55f}, {"hammer_hardness", 0.8f}, {"hammer_hardening", 0.3f}, {"bridge_coupling", 1.6f}, {"sustain", 0.55f}, {"unison_detune", 1.0f}, {"soundboard_resonance", 0.3f}, {"stretch", 0.3f}, {"tuning_a4", 430.0f}, {"damper_strength", 1.6f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}, {"volume", 5.0f}});
 constexpr std::array kHarpsichord = std::to_array<V>({{"excitation", 1.0f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.45f}});
-constexpr std::array kHarpsichord84 = std::to_array<V>({{"excitation", 1.0f}, {"octave_choir", 0.7f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.22f}, {"reverb_size", 0.5f}});
+constexpr std::array kHarpsichord84 = std::to_array<V>({{"excitation", 1.0f}, {"octave_choir", 0.7f}, {"piano_size", 2.3f}, {"unison_detune", 1.2f}, {"inharmonicity", 0.4f}, {"sustain", 0.8f}, {"string_hf_damping", 0.6f}, {"soundboard_resonance", 0.65f}, {"soundboard_brightness", 0.4f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"damper_strength", 1.4f}, {"sympathetic", 0.3f}, {"reverb_mix", 0.22f}, {"reverb_size", 0.5f}, {"volume", -2.0f}});
 constexpr std::array kLute = std::to_array<V>({{"excitation", 1.0f}, {"piano_size", 2.3f}, {"unison_detune", 0.6f}, {"inharmonicity", 0.4f}, {"sustain", 0.4f}, {"string_hf_damping", 3.5f}, {"hammer_hardness", 0.35f}, {"soundboard_resonance", 0.6f}, {"tuning_a4", 415.0f}, {"stretch", 0.0f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.35f}});
 
 // ---- Electric Pianos ------------------------------------------------------------------------------
@@ -94,6 +94,22 @@ constexpr std::array kTineBell = std::to_array<V>({{"ep_bell", 0.9f}, {"ep_hardn
 constexpr std::array kTineMellow = std::to_array<V>({{"ep_bell", 0.2f}, {"ep_hardness", 0.3f}, {"ep_treble", -4.0f}, {"ep_pickup_symmetry", 0.6f}, {"ep_pickup_proximity", 0.3f}, {"reverb_mix", 0.18f}});
 constexpr std::array kTineBark = std::to_array<V>({{"ep_pickup_proximity", 0.9f}, {"ep_pickup_symmetry", 0.8f}, {"ep_drive", 0.35f}, {"ep_hardness", 0.7f}, {"ep_bass", 1.0f}, {"reverb_mix", 0.1f}});
 constexpr std::array kTine80s = std::to_array<V>({{"ep_bell", 1.0f}, {"ep_hardness", 0.9f}, {"ep_pickup_symmetry", 0.2f}, {"ep_treble", 6.0f}, {"ep_bass", -2.0f}, {"ep_tremolo_depth", 0.18f}, {"ep_tremolo_rate", 6.5f}, {"reverb_mix", 0.28f}, {"reverb_size", 0.6f}});
+// Classic tine-piano sounds of records: effects chains as much as the instrument.
+constexpr std::array kTinePhase = std::to_array<V>({{"fx_phaser", 0.75f}, {"fx_phaser_rate", 0.45f}, {"ep_drive", 0.15f}, {"ep_bell", 0.55f}, {"reverb_mix", 0.16f}});
+constexpr std::array kTineFunkPhase = std::to_array<V>({{"fx_phaser", 0.6f}, {"fx_phaser_rate", 1.3f}, {"ep_pickup_proximity", 0.8f}, {"ep_pickup_symmetry", 0.75f}, {"ep_drive", 0.3f}, {"ep_hardness", 0.7f}, {"reverb_mix", 0.08f}});
+constexpr std::array kTineChorusBallad = std::to_array<V>({{"fx_chorus", 0.65f}, {"fx_chorus_rate", 0.5f}, {"ep_bell", 0.75f}, {"ep_hardness", 0.65f}, {"ep_treble", 2.0f}, {"reverb_mix", 0.3f}, {"reverb_size", 0.65f}});
+constexpr std::array kTineNeoSoul = std::to_array<V>({{"ep_bell", 0.3f}, {"ep_hardness", 0.4f}, {"ep_pickup_symmetry", 0.6f}, {"ep_bass", 2.5f}, {"ep_treble", -2.5f}, {"fx_chorus", 0.35f}, {"fx_chorus_rate", 0.35f}, {"ep_tremolo_depth", 0.25f}, {"ep_tremolo_rate", 3.2f}, {"reverb_mix", 0.2f}});
+constexpr std::array kTineRotary = std::to_array<V>({{"fx_rotary", 1.0f}, {"rotary_speed", 0.0f}, {"ep_drive", 0.3f}, {"ep_pickup_proximity", 0.6f}, {"reverb_mix", 0.14f}});
+constexpr std::array kTineSpaceEcho = std::to_array<V>({{"fx_delay", 0.35f}, {"fx_delay_time", 420.0f}, {"fx_delay_feedback", 0.45f}, {"fx_chorus", 0.3f}, {"ep_bell", 0.6f}, {"reverb_mix", 0.28f}, {"reverb_size", 0.7f}});
+constexpr std::array kTineLoFi = std::to_array<V>({{"ep_treble", -8.0f}, {"ep_bass", 1.5f}, {"ep_drive", 0.3f}, {"ep_decay", 0.7f}, {"fx_chorus", 0.4f}, {"fx_chorus_rate", 2.2f}, {"ep_tremolo_depth", 0.15f}, {"ep_tremolo_rate", 5.5f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.3f}});
+constexpr std::array kTineDreamy = std::to_array<V>({{"ep_bell", 0.85f}, {"fx_chorus", 0.5f}, {"fx_delay", 0.3f}, {"fx_delay_time", 520.0f}, {"fx_delay_feedback", 0.5f}, {"ep_tremolo_depth", 0.3f}, {"ep_tremolo_rate", 2.0f}, {"reverb_mix", 0.5f}, {"reverb_size", 0.95f}, {"reverb_decay", 4.5f}});
+constexpr std::array kTineFastSuitcase = std::to_array<V>({{"ep_tremolo_depth", 0.85f}, {"ep_tremolo_rate", 7.0f}, {"ep_drive", 0.12f}, {"reverb_mix", 0.12f}});
+constexpr std::array kTineClean = std::to_array<V>({{"ep_drive", 0.0f}, {"reverb_mix", 0.0f}, {"ep_pickup_symmetry", 0.45f}, {"stereo_width", 0.0f}});
+constexpr std::array kTineJazz = std::to_array<V>({{"ep_bell", 0.25f}, {"ep_hardness", 0.35f}, {"ep_treble", -3.0f}, {"fx_chorus", 0.2f}, {"reverb_mix", 0.25f}, {"reverb_size", 0.4f}});
+constexpr std::array kTineGospel = std::to_array<V>({{"ep_drive", 0.5f}, {"ep_pickup_proximity", 0.85f}, {"ep_pickup_symmetry", 0.8f}, {"fx_rotary", 0.7f}, {"rotary_speed", 1.0f}, {"reverb_mix", 0.15f}});
+constexpr std::array kReedPhaser = std::to_array<V>({{"ep_type", 1.0f}, {"fx_phaser", 0.55f}, {"fx_phaser_rate", 0.7f}, {"ep_drive", 0.2f}, {"reverb_mix", 0.12f}, {"volume", 3.5f}});
+constexpr std::array kReedRotary = std::to_array<V>({{"ep_type", 1.0f}, {"fx_rotary", 1.0f}, {"rotary_speed", 1.0f}, {"ep_drive", 0.35f}, {"reverb_mix", 0.12f}, {"volume", 2.0f}});
+
 constexpr std::array kReedClassic = std::to_array<V>({{"ep_type", 1.0f}, {"ep_pickup_proximity", 0.5f}, {"reverb_mix", 0.14f}, {"volume", 2.0f}});
 constexpr std::array kReedGrowl = std::to_array<V>({{"ep_type", 1.0f}, {"ep_pickup_proximity", 0.9f}, {"ep_drive", 0.4f}, {"ep_hardness", 0.7f}, {"reverb_mix", 0.1f}});
 constexpr std::array kReedTremolo = std::to_array<V>({{"ep_type", 1.0f}, {"ep_tremolo_depth", 0.55f}, {"ep_tremolo_rate", 5.5f}, {"ep_tremolo_stereo", 0.0f}, {"reverb_mix", 0.16f}, {"volume", 4.5f}});
@@ -154,30 +170,44 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Harpsichord 8' + 4'", "Early Keyboards", "Full registration with the bright 4' octave choir.", "baroque,plucked,bright,full", kAcoustic, kHarpsichord84),
     P("Lute Stop", "Early Keyboards", "Harpsichord with the buff stop: muted, lute-like plucks.", "baroque,plucked,muted,lute", kAcoustic, kLute),
 
-    P("Tine Stage", "Electric Pianos", "Classic tine electric piano straight into the amp.", "tine,classic,soul,funk", kElectric, kTineStage),
-    P("Tine Suitcase", "Electric Pianos", "Tine piano with the stereo vibrato of a suitcase amp.", "tine,tremolo,stereo,soul", kElectric, kTineSuitcase),
-    P("Tine Bell", "Electric Pianos", "Hard tips and an offset pickup: glassy bell attack.", "tine,bell,bright", kElectric, kTineBell),
-    P("Tine Mellow", "Electric Pianos", "Soft tips, rolled-off treble: warm and round.", "tine,mellow,warm,jazz", kElectric, kTineMellow),
-    P("Tine Bark", "Electric Pianos", "Tines close to the pickups into a pushed amp: growling attack.", "tine,bark,drive,funk,rock", kElectric, kTineBark),
-    P("Tine Eighties", "Electric Pianos", "Bright, bell-heavy tines with a shimmer of tremolo.", "tine,80s,bright,ballad", kElectric, kTine80s),
-    P("Reed Classic", "Electric Pianos", "Steel-reed electric piano with its nasal, singing tone.", "reed,classic,soul,pop", kElectric, kReedClassic),
-    P("Reed Growl", "Electric Pianos", "Reeds hit hard into an overdriven amp.", "reed,drive,rock,growl", kElectric, kReedGrowl),
-    P("Reed Tremolo", "Electric Pianos", "Reed piano through its built-in tremolo.", "reed,tremolo,vintage", kElectric, kReedTremolo),
-    P("Electric Grand", "Electric Pianos", "Strung piano with pickups instead of a soundboard: bright and tight.", "electric grand,pickup,80s", kAcoustic, kElectricGrand),
+    P("Tine Stage", "Electric Pianos", "Classic Rhodes-style tine electric piano straight into the amp.", "tine,classic,soul,funk,rhodes,rhodes-style", kElectric, kTineStage),
+    P("Tine Suitcase", "Electric Pianos", "Rhodes-style tines with the stereo vibrato of a suitcase amp.", "tine,tremolo,stereo,soul,rhodes,rhodes-style", kElectric, kTineSuitcase),
+    P("Tine Bell", "Electric Pianos", "Rhodes-style tines with hard tips and an offset pickup: glassy bell attack.", "tine,bell,bright,rhodes,rhodes-style", kElectric, kTineBell),
+    P("Tine Mellow", "Electric Pianos", "Rhodes-style tines with soft tips and rolled-off treble: warm and round.", "tine,mellow,warm,jazz,rhodes,rhodes-style", kElectric, kTineMellow),
+    P("Tine Bark", "Electric Pianos", "Rhodes-style tines close to the pickups into a pushed amp: growling attack.", "tine,bark,drive,funk,rock,rhodes,rhodes-style", kElectric, kTineBark),
+    P("Tine Eighties", "Electric Pianos", "Bright, bell-heavy Rhodes-style tines with a shimmer of tremolo.", "tine,80s,bright,ballad,rhodes,rhodes-style", kElectric, kTine80s),
+    P("Tine Phase", "Electric Pianos", "Slow six-stage phaser over a lightly driven Rhodes-style tine piano: the 70s pop sound.", "tine,phaser,70s,pop,classic,rhodes,rhodes-style", kElectric, kTinePhase),
+    P("Tine Funk Phaser", "Electric Pianos", "Barking Rhodes-style tines through a fast phaser for clavinet-like funk comping.", "tine,phaser,funk,bark,rhodes,rhodes-style", kElectric, kTineFunkPhase),
+    P("Tine Chorus Ballad", "Electric Pianos", "Glassy bell Rhodes-style tines in a lush stereo chorus.", "tine,chorus,80s,ballad,bright,rhodes,rhodes-style", kElectric, kTineChorusBallad),
+    P("Tine Neo Soul", "Electric Pianos", "Warm, round Rhodes-style tines with subtle chorus and slow stereo tremolo.", "tine,neo soul,chorus,warm,rnb,rhodes,rhodes-style", kElectric, kTineNeoSoul),
+    P("Tine Rotary", "Electric Pianos", "Rhodes-style piano through a rotary speaker (mod wheel: slow/fast).", "tine,rotary,leslie,drive,rhodes,rhodes-style", kElectric, kTineRotary),
+    P("Tine Space Echo", "Electric Pianos", "Rhodes-style piano with tape echo, chorus and a big room: spacey and dubby.", "tine,delay,echo,dub,ambient,rhodes,rhodes-style", kElectric, kTineSpaceEcho),
+    P("Tine Lo-Fi", "Electric Pianos", "Dark, saturated Rhodes-style tines with a wobbly chorus: dusty beat tapes.", "tine,lofi,hip hop,warm,wobble,rhodes,rhodes-style", kElectric, kTineLoFi),
+    P("Tine Dreamy", "Electric Pianos", "Bell Rhodes-style tines drifting in chorus, echo and a long hall.", "tine,ambient,chorus,delay,reverb,rhodes,rhodes-style", kElectric, kTineDreamy),
+    P("Tine Fast Suitcase", "Electric Pianos", "Rhodes-style suitcase with deep, fast stereo vibrato.", "tine,tremolo,stereo,vintage,rhodes,rhodes-style", kElectric, kTineFastSuitcase),
+    P("Tine Clean DI", "Electric Pianos", "Rhodes-style piano dry and mono, straight into the desk: a blank canvas.", "tine,dry,clean,studio,rhodes,rhodes-style", kElectric, kTineClean),
+    P("Tine Jazz", "Electric Pianos", "Rhodes-style piano with soft tips and a touch of chorus for jazz voicings.", "tine,jazz,mellow,chorus,rhodes,rhodes-style", kElectric, kTineJazz),
+    P("Tine Gospel Drive", "Electric Pianos", "Hard-driven barking Rhodes-style tines through a spinning rotor.", "tine,gospel,drive,rotary,bark,rhodes,rhodes-style,leslie", kElectric, kTineGospel),
+    P("Reed Phaser", "Electric Pianos", "Wurlitzer-style reed piano through a phaser: 70s rock and soul.", "reed,phaser,70s,wurlitzer,wurli", kElectric, kReedPhaser),
+    P("Reed Rotary", "Electric Pianos", "Overdriven Wurlitzer-style reeds through a fast rotary speaker.", "reed,rotary,drive,rock,wurlitzer,wurli,leslie", kElectric, kReedRotary),
+    P("Reed Classic", "Electric Pianos", "Wurlitzer-style steel-reed electric piano with its nasal, singing tone.", "reed,classic,soul,pop,wurlitzer,wurli", kElectric, kReedClassic),
+    P("Reed Growl", "Electric Pianos", "Wurlitzer-style reeds hit hard into an overdriven amp.", "reed,drive,rock,growl,wurlitzer,wurli", kElectric, kReedGrowl),
+    P("Reed Tremolo", "Electric Pianos", "Wurlitzer-style reed piano through its built-in tremolo.", "reed,tremolo,vintage,wurlitzer,wurli", kElectric, kReedTremolo),
+    P("Electric Grand", "Electric Pianos", "Strung piano with pickups instead of a soundboard: bright and tight.", "electric grand,pickup,80s,cp70,cp-70", kAcoustic, kElectricGrand),
 
-    P("Full Organ", "Tonewheel Organs", "All drawbars out (888888888), fast rotor, a touch of drive.", "organ,full,rock,gospel", kOrgan, kOrganFull),
-    P("Jazz Percussion", "Tonewheel Organs", "888000000 with third-harmonic percussion and chorus.", "organ,jazz,percussion", kOrgan, kOrganJazz),
-    P("Gospel", "Tonewheel Organs", "888800008 with chorus and a spinning rotor.", "organ,gospel,church,soul", kOrgan, kOrganGospel),
-    P("Rock Overdrive", "Tonewheel Organs", "Gritty first three drawbars through a cooking preamp.", "organ,rock,drive,distortion", kOrgan, kOrganRock),
-    P("Blues Shuffle", "Tonewheel Organs", "888800000 with second-harmonic percussion.", "organ,blues,percussion", kOrgan, kOrganBlues),
-    P("Soul Chorus", "Tonewheel Organs", "888600000, chorus and fast rotor.", "organ,soul,chorus,rotary", kOrgan, kOrganSoul),
-    P("Ballad Organ", "Tonewheel Organs", "Soft 8' and 4' with chorus: a quiet pad.", "organ,soft,ballad,pad", kOrgan, kOrganBallad),
-    P("Reggae Bubble", "Tonewheel Organs", "Short percussive 8' for skank and bubble patterns.", "organ,reggae,percussion,dry", kOrgan, kOrganReggae),
-    P("Flute 8'", "Tonewheel Organs", "A single pure drawbar on a slow rotor.", "organ,flute,pure,soft", kOrgan, kOrganFlute),
-    P("Sub Pad", "Tonewheel Organs", "838000000 with vibrato: dark and wide.", "organ,pad,dark", kOrgan, kOrganPad),
-    P("Whistle", "Tonewheel Organs", "16' and 1' only: hollow and whistling.", "organ,thin,whistle", kOrgan, kOrganWhistle),
-    P("Modern Tonewheel", "Tonewheel Organs", "Clean modern tonewheel clone: low leakage, soft percussion.", "organ,modern,clean,percussion", kOrgan, kOrganModern),
-    P("Chapel", "Tonewheel Organs", "Stationary speaker, light vibrato, stone room.", "organ,church,reverb,classical", kOrgan, kOrganChurch),
+    P("Full Organ", "Tonewheel Organs", "All drawbars out (888888888), fast rotor, a touch of drive.", "organ,full,rock,gospel,hammond,b3,leslie", kOrgan, kOrganFull),
+    P("Jazz Percussion", "Tonewheel Organs", "888000000 with third-harmonic percussion and chorus.", "organ,jazz,percussion,hammond,b3,leslie", kOrgan, kOrganJazz),
+    P("Gospel", "Tonewheel Organs", "888800008 with chorus and a spinning rotor.", "organ,gospel,church,soul,hammond,b3,leslie", kOrgan, kOrganGospel),
+    P("Rock Overdrive", "Tonewheel Organs", "Gritty first three drawbars through a cooking preamp.", "organ,rock,drive,distortion,hammond,b3,leslie", kOrgan, kOrganRock),
+    P("Blues Shuffle", "Tonewheel Organs", "888800000 with second-harmonic percussion.", "organ,blues,percussion,hammond,b3,leslie", kOrgan, kOrganBlues),
+    P("Soul Chorus", "Tonewheel Organs", "888600000, chorus and fast rotor.", "organ,soul,chorus,rotary,hammond,b3,leslie", kOrgan, kOrganSoul),
+    P("Ballad Organ", "Tonewheel Organs", "Soft 8' and 4' with chorus: a quiet pad.", "organ,soft,ballad,pad,hammond,b3,leslie", kOrgan, kOrganBallad),
+    P("Reggae Bubble", "Tonewheel Organs", "Short percussive 8' for skank and bubble patterns.", "organ,reggae,percussion,dry,hammond,b3", kOrgan, kOrganReggae),
+    P("Flute 8'", "Tonewheel Organs", "A single pure drawbar on a slow rotor.", "organ,flute,pure,soft,hammond,b3,leslie", kOrgan, kOrganFlute),
+    P("Sub Pad", "Tonewheel Organs", "838000000 with vibrato: dark and wide.", "organ,pad,dark,hammond,b3,leslie", kOrgan, kOrganPad),
+    P("Whistle", "Tonewheel Organs", "16' and 1' only: hollow and whistling.", "organ,thin,whistle,hammond,b3,leslie", kOrgan, kOrganWhistle),
+    P("Modern Tonewheel", "Tonewheel Organs", "Clean modern tonewheel clone: low leakage, soft percussion.", "organ,modern,clean,percussion,hammond,b3,leslie", kOrgan, kOrganModern),
+    P("Chapel", "Tonewheel Organs", "Stationary speaker, light vibrato, stone room.", "organ,church,reverb,classical,hammond,b3", kOrgan, kOrganChurch),
 
     P("Anechoic", "Studio Tools", "Strings and soundboard only: no room, no mechanical noise.", "dry,analysis,reference", kAcoustic, kAnechoic),
     P("Dry Strings", "Studio Tools", "Bare string vibration without soundboard or room.", "dry,strings,analysis", kAcoustic, kDryStrings),

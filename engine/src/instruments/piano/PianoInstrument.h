@@ -85,6 +85,10 @@ private:
     int32_t quietBlocks_ = 0;
 
     AlignedBuffer voiceBuf_, busL_, busR_, bridge_, drive_, boardOutL_, boardOutR_;
+    /// Two-way coupling state: last block's bridge signal and each key's own share of it.
+    AlignedBuffer bridgePrev_, voicePrev_, voiceDrive_;
+    AlignedBuffer physicalPrev_, physicalNow_;  ///< Bridge force in physical units (trims removed).
+    std::array<bool, kNumKeys> hadPrev_{};
 };
 
 }  // namespace hk

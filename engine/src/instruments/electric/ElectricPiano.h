@@ -3,8 +3,9 @@
  * @brief Electro-mechanical piano instrument (tine or reed generator + amplifier).
  *
  * One EpVoice per key; the sustain pedal lifts all dampers. The summed pickup
- * signal is mono, as in the real instruments; stereo comes from the amplifier's
- * auto-pan tremolo and the shared room reverb.
+ * signal is mono, as in the real instruments. Chain:
+ *   pickups -> preamp (drive, tone, cabinet) -> phaser -> tremolo / auto-pan (stereo)
+ *   [crossfaded with a rotary speaker] -> chorus -> tape echo -> shared room.
  */
 #pragma once
 
@@ -13,7 +14,9 @@
 #include "core/Parameters.h"
 #include "dsp/Simd.h"
 #include "instruments/Instrument.h"
+#include "instruments/organ/RotarySpeaker.h"
 #include "instruments/electric/EpAmp.h"
+#include "instruments/electric/EpEffects.h"
 #include "instruments/electric/EpVoice.h"
 
 namespace hk {
@@ -27,7 +30,8 @@ public:
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
-    bool isSilent() const noexcept override { return silentBlocks_ > 200; }
+    /// ~2.7 s after the last voice: long enough for echo repeats to fade.
+    bool isSilent() const noexcept override { return silentBlocks_ > 2000; }
     int32_t activeVoices() const noexcept override { return activeVoices_; }
     float keyLevel(int32_t key) const noexcept override;
 
@@ -39,7 +43,9 @@ private:
     std::array<bool, kNumKeys> held_{};
     std::array<float, kNumKeys> damper_{};
     EpAmp amp_;
-    AlignedBuffer mono_;
+    EpEffects effects_;
+    RotarySpeaker rotary_;
+    AlignedBuffer mono_, rotL_, rotR_;
     float sustain_ = 0.0f;
     int32_t activeVoices_ = 0;
     int32_t silentBlocks_ = 1000;

@@ -101,17 +101,94 @@ no isolated notes, so the comparison uses the real Steinway B and Yamaha C5 reco
 Pianoteq trial export of single bass notes could be added to `reference/` and analysed with the
 same tools.
 
+## Comparison with Pianoteq 9 NY Steinway D (all 88 keys)
+
+The user's own licensed Pianoteq 9 is used as a third reference. It is the Model D, a 9-ft
+Steinway D, which our default "Concert Grand" is meant to resemble. The renders stay local
+(`reference/pianoteq_ny_d/`, gitignored). The procedure:
+
+```sh
+# 1. Dry reference preset: load "NY Steinway Model D", switch reverb and limiter off, save.
+Pianoteq --headless --serve 127.0.0.1:8081 &
+#    JSON-RPC: loadPreset {"name": "NY Steinway Model D"},
+#    setParameters {"list": [{"id": "reverb_switch", "text": "Off"}, {"id": "limiter_switch", "text": "Off"}]},
+#    savePreset ["zz HK Reference NY D", "My Presets", "full"], quit
+# 2. All 88 keys at mf (76) and ff (114), 3 s each + 1.5 s gap.
+python3 -P tools/analysis/make_note_midi.py all_v76.mid --velocity 76 --notes 21,...,108 --hold 3 --gap 1.5
+Pianoteq --headless --fxp "zz HK Reference NY D.fxp" --midi all_v76.mid --wav all_v76.wav --rate 48000 --bit-depth 24
+python3 -P tools/analysis/split_notes.py all_v76.wav --notes 21,...,108 --dynamic mf --source pianoteq_ny_d \
+    --model "Pianoteq 9 NY Steinway D (dry)" --hold 3 --gap 1.5
+# 3. Compare and summarise.
+python3 -P tools/analysis/compare.py --source pianoteq_ny_d --dyn mf --seconds 4.4 --json pt.json
+python3 -P tools/analysis/key_report.py pt.json --keys
+```
+
+Findings and changes:
+
+| Finding (vs. Model D) | Change |
+|---|---|
+| Bass inharmonicity 2.0–2.9× too high from A0 to A#1 (the curve came from shorter grands), giving an over-stretched, twangy, spring-like bass | Inharmonicity curve refitted key by key to the Model D. Now ×0.96–1.01 from A0 to G#7 |
+| Strings matched partial by partial, yet the band balance was low below the fundamental: energy below 0.8·f0 was a median 14 dB under the Model D's (no wooden "body") | Hammer and key-bed knock 5× stronger, Knock default 0.35 → 0.55. Now −1.6 dB median |
+| Isolated ringing on some middle keys (B2, E3, A3, C4, D4, B4: +13 to +23 dB between-partial energy) whenever a phantom sum frequency hit the narrow longitudinal resonance | Longitudinal T60 0.6 → 0.15 s (broad resonance); phantom fades out from C3 to C5 |
+| Deep-bass attack 4 dB/oct darker | Bass hammer contact shortened (3.6 ms at A0) |
+| Treble 5–15 dB/oct darker than Pianoteq (the real recordings are darker still: distant mics) | Treble voicing low-pass moved about halfway towards Pianoteq |
+
+Per-octave medians now (model vs. Model D, mf): inharmonicity ×0.96–1.01 from A0 to G#7,
+tilt within ±3.7 dB/oct, loudness within 2.7 dB.
+
+Remaining differences: the top two octaves are tuned 6–8 cents sharper (our stretch follows the
+real recordings) and have less non-partial hammer and body energy than Pianoteq's treble. The
+full per-key table is in `calibration_report_pianoteq_model_d.md`.
+
+## C2 deep-dive and prompt-decay refit
+
+An in-depth comparison of C2 (`tools/analysis/note_compare.py`) against Pianoteq's
+NY Steinway D Classical (mf and ff, dry and with room) and both real pianos found:
+
+- The prompt-sound decay was about 2–4× too slow: 3.5 dB/s overall in the first 1.5 s, against
+  5.7–6.9 dB/s (Pianoteq) and 6.5–14 dB/s (real pianos). This was the main remaining "not a piano"
+  cue: a too-even sustain.
+- The fundamental was too strong (−6.5 dB re. the strongest partial, against −13.7 and −22…−26).
+- The onset rose in 7.8 ms, against 15–17 ms (Pianoteq) and 36–54 ms (recordings).
+- The attack was too bright (centroid 890 Hz vs. 580 Hz).
+
+Cause: the bridge admittance had been fitted on the *fundamental* alone, which in recordings
+is weak and noisy in the bass. `tools/analysis/fit_admittance.py` now fits it to the early decay of
+partials 1–6 over all references (all 88 Pianoteq keys plus the real-piano notes, ±5 semitones
+pooled around 16 breakpoints, damped iterations). Three iterations converged to within ±18 %
+from A0 to D#7. The C2 region rose about 3.5×, while the middle register fell about 0.6×. The top
+two breakpoints are capped because their fit is driven by ~8 kHz partials that cannot be measured
+reliably. The C2-region hammers were also slightly softened, and the soundboard response got a
+6 ms raised-cosine onset (board modes take time to respond).
+
+C2 at mf, dry, after the refit (Pianoteq | model): first-1.5 s decay 5.7 | 7.9 dB/s; partial 2/3
+prompt decay 6.4/6.0 | 5.8/6.1 dB/s; fundamental −13.7 | −10.2 dB; attack centroid 585 | 578–610 Hz;
+attack time 15 | 27 ms (recordings 36–54 ms). Over all 88 keys, the early decay of the fundamental
+per octave is now within ×0.9–1.4 of the Model D from A0 to G#5 (it was ×0.45–1.7).
+
+## Two-way string coupling
+
+Sounding strings are driven by the bridge motion of all the other sounding strings, using the
+previous 64-sample block. Each mode's drive weight is `4 σ_b (uᵀv)²`, consistent with the
+sympathetic resonators. Coupling runs in *physical* units: each key's loudness trim is removed
+before summing and re-applied at the receiver. The first version summed the trimmed outputs,
+which let heavily trimmed treble keys over-drive the bass. It went unstable at maximum coupling
+(growth, then NaN) and was fixed before release. A test now requires an 18-note fortissimo
+pedalled cluster at maximum coupling to decay monotonically. Voices end 70 dB below their peak,
+after which the sympathetic resonator of the key takes over. The driven SIMD kernel keeps the
+recursion two FMAs deep, so coupling costs about 6 % of a core instead of 40 %.
+
 ## Current agreement (median over all compared notes)
 
 | Metric | vs. Iowa Steinway B | vs. Salamander Yamaha C5 |
 |---|---|---|
-| Inharmonicity B | ×1.36 | ×1.45 |
-| Stretch, partial 1 | 2.0 ct | 2.5 ct |
-| Attack spectral tilt | 3.8 dB/oct | 3.9 dB/oct |
-| Partial-1 prompt decay rate | ×1.54 | ×1.82 |
+| Inharmonicity B | ×1.46 | ×1.35 |
+| Stretch, partial 1 | 2.3 ct | 2.0 ct |
+| Attack spectral tilt | 3.3 dB/oct | 3.3 dB/oct |
+| Partial-1 prompt decay rate | ×1.54 | ×1.87 |
 
-(B reads slightly higher since phantom partials were added: they sit close to the transverse
-partials and pull the peak-picking fit.)
+These two real pianos are shorter than a Model D, so their bass strings are stiffer than our
+Model-D-fitted curve. That accounts for most of the B difference.
 
 For scale, the two real pianos differ from *each other* by similar or larger amounts: up to
 10–20 dB in individual upper partials, and 2× in decay rates. The full tables are in

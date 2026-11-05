@@ -13,8 +13,9 @@ namespace {
 
 /** One step of xi <- a*xi + c*x for a 4-mode group; returns the new real parts. */
 inline f4 step(f4& zr, f4& zi, f4 ar, f4 ai, f4 cr, f4 ci, f4 x) noexcept {
-    const f4 nr = ar * zr - ai * zi + cr * x;
-    const f4 ni = ar * zi + ai * zr + ci * x;
+    // The input term does not depend on the state: keep it off the recursion's critical path.
+    const f4 nr = (ar * zr + cr * x) - ai * zi;
+    const f4 ni = (ar * zi + ci * x) + ai * zr;
     zr = nr;
     zi = ni;
     return nr;
@@ -87,6 +88,61 @@ void renderModes(const ModeBankView& b, const float* input, float* out, int32_t 
         storeF4(b.zi + g, zi);
     }
 
+    for (int32_t n = 0; n < frames; ++n) out[n] += hsum(acc[n]);
+}
+
+void renderModesDriven(const ModeBankView& b, const float* dr, const float* di, const float* input,
+                       const float* drive, float* out, int32_t frames) noexcept {
+    alignas(16) f4 acc[kMaxKernelFrames];
+    alignas(16) float x[kMaxKernelFrames];
+    for (int32_t n = 0; n < frames; ++n) {
+        acc[n] = splatF4(0.0f);
+        x[n] = input ? input[n] : 0.0f;
+    }
+    // Latency matters more than op count here: the excitation u = c x + d y does not depend on
+    // the state, so it is formed off the critical path and the recursion through xi is only two
+    // fused multiply-adds deep: re = (ar zr + ur) - ai zi. Four independent groups per pass.
+    auto step = [](f4& zr, f4& zi, f4 ar, f4 ai, f4 ur, f4 ui) noexcept {
+        const f4 nr = (ar * zr + ur) - ai * zi;
+        const f4 ni = (ar * zi + ui) + ai * zr;
+        zr = nr;
+        zi = ni;
+        return nr;
+    };
+    int32_t g = 0;
+    for (; g + 16 <= b.padded; g += 16) {
+        f4 zr[4], zi[4], ar[4], ai[4], cr[4], ci[4], vr[4], vi[4];
+        for (int j = 0; j < 4; ++j) {
+            const int32_t o = g + 4 * j;
+            zr[j] = loadF4(b.zr + o); zi[j] = loadF4(b.zi + o);
+            ar[j] = loadF4(b.ar + o); ai[j] = loadF4(b.ai + o);
+            cr[j] = loadF4(b.cr + o); ci[j] = loadF4(b.ci + o);
+            vr[j] = loadF4(dr + o);   vi[j] = loadF4(di + o);
+        }
+        for (int32_t n = 0; n < frames; ++n) {
+            const f4 xs = splatF4(x[n]), ys = splatF4(drive[n]);
+            const f4 s0 = step(zr[0], zi[0], ar[0], ai[0], cr[0] * xs + vr[0] * ys, ci[0] * xs + vi[0] * ys);
+            const f4 s1 = step(zr[1], zi[1], ar[1], ai[1], cr[1] * xs + vr[1] * ys, ci[1] * xs + vi[1] * ys);
+            const f4 s2 = step(zr[2], zi[2], ar[2], ai[2], cr[2] * xs + vr[2] * ys, ci[2] * xs + vi[2] * ys);
+            const f4 s3 = step(zr[3], zi[3], ar[3], ai[3], cr[3] * xs + vr[3] * ys, ci[3] * xs + vi[3] * ys);
+            acc[n] += (s0 + s1) + (s2 + s3);
+        }
+        for (int j = 0; j < 4; ++j) {
+            storeF4(b.zr + g + 4 * j, zr[j]);
+            storeF4(b.zi + g + 4 * j, zi[j]);
+        }
+    }
+    for (; g < b.padded; g += 4) {
+        f4 zr = loadF4(b.zr + g), zi = loadF4(b.zi + g);
+        const f4 ar = loadF4(b.ar + g), ai = loadF4(b.ai + g), cr = loadF4(b.cr + g), ci = loadF4(b.ci + g);
+        const f4 vr = loadF4(dr + g), vi = loadF4(di + g);
+        for (int32_t n = 0; n < frames; ++n) {
+            const f4 xs = splatF4(x[n]), ys = splatF4(drive[n]);
+            acc[n] += step(zr, zi, ar, ai, cr * xs + vr * ys, ci * xs + vi * ys);
+        }
+        storeF4(b.zr + g, zr);
+        storeF4(b.zi + g, zi);
+    }
     for (int32_t n = 0; n < frames; ++n) out[n] += hsum(acc[n]);
 }
 

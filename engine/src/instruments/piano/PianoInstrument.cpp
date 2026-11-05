@@ -15,6 +15,12 @@ namespace {
 constexpr double kDamperLiftSec = 0.006;       ///< Dampers lift off quickly (key/pedal down).
 constexpr double kSustainSmoothingSec = 0.012; ///< Mechanical inertia of the pedal.
 constexpr float kSympatheticScale = 0.25f;     ///< Drive gain at sympathetic = 1 (squared knob law).
+/**
+ * Two-way coupling gain at sympathetic = 1. The coupling runs in physical units (each key's
+ * loudness trim removed), so it is reciprocal; this scale keeps the loop gain well below 1 even
+ * for dense pedalled clusters (see the stability test in TestParameters.cpp).
+ */
+constexpr float kTwoWayScale = 0.06f;
 constexpr float kBoardGain = 1.0f;             ///< Soundboard IRs are energy-normalised.
 constexpr float kDirectGain = 1.0f;
 constexpr float kKeyLevelFloorDb = -110.0f;    ///< Energy (dB) shown as level 0 on the UI.
@@ -47,9 +53,11 @@ PianoInstrument::PianoInstrument(const ParameterStore& params, ModelBuilder& bui
     boardL_.setKernel(soundboard_->left.get());
     boardR_.setKernel(soundboard_->right.get());
 
-    for (AlignedBuffer* b : {&voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_}) {
+    for (AlignedBuffer* b : {&voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_,
+                             &bridgePrev_, &voiceDrive_, &physicalPrev_, &physicalNow_}) {
         b->resize(kBlockSize);
     }
+    voicePrev_.resize(static_cast<size_t>(kNumKeys * kBlockSize));
     for (int32_t k = 0; k < kNumKeys; ++k) {
         const float rest = models_->keys[static_cast<size_t>(k)].design.hasDamper ? 1.0f : 0.0f;
         damperTarget_[static_cast<size_t>(k)] = rest;
@@ -120,7 +128,9 @@ void PianoInstrument::noteOn(int32_t key, float velocity) noexcept {
     const float unaCorda = model.design.stringCount > 1 ? soft_ : 0.0f;
     computeStrike(model, velocity, unaCorda);
     voices_[k].strike(model, pulse_, unaCorda, models_->generation);
-    noise_.triggerKnock(static_cast<float>(model.design.pan), velocity, params_.get(ParamId::HammerKnock));
+    if (params_.get(ParamId::HammerNoise) >= 0.5f) {
+        noise_.triggerKnock(static_cast<float>(model.design.pan), velocity, params_.get(ParamId::HammerKnock));
+    }
 }
 
 void PianoInstrument::noteOff(int32_t key) noexcept {
@@ -129,7 +139,8 @@ void PianoInstrument::noteOff(int32_t key) noexcept {
 }
 
 void PianoInstrument::setPedal(Pedal pedal, float value) noexcept {
-    const float mechanics = params_.get(ParamId::MechanicalNoise);
+    const float mechanics =
+        params_.get(ParamId::PedalNoise) >= 0.5f ? params_.get(ParamId::MechanicalNoise) : 0.0f;
     switch (pedal) {
         case Pedal::Sustain:
             sustainTarget_ = value;
@@ -238,21 +249,47 @@ void PianoInstrument::renderStrings() noexcept {
     const float width = params_.get(ParamId::StereoWidth);
     const float damperStrength = params_.get(ParamId::DamperStrength);
     const float phantom = params_.get(ParamId::Phantom);
+    // Two-way coupling of sounding strings through the bridge, at the same strength as the
+    // sympathetic resonance of open strings. One block (1.3 ms) of delay keeps it explicit and
+    // cheap; the coupling is weak, so the loop is far from instability.
+    const float sym = params_.get(ParamId::Sympathetic);
+    const float coupling = kTwoWayScale * sym * sym;
+    physicalNow_.clear();
 
     activeVoices_ = 0;
     for (int32_t i = 0; i < kNumKeys; ++i) {
         const auto k = static_cast<size_t>(i);
         StringVoice& v = voices_[k];
+        float* prev = voicePrev_.data() + k * static_cast<size_t>(kBlockSize);
         if (!v.active()) {
             voiceActive_[k] = false;
+            hadPrev_[k] = false;
             continue;
         }
+        const float* drive = nullptr;
+        const float gain = std::max(1e-12f, v.outputGain());
+        if (coupling > 0.0f) {
+            // Everyone else's bridge force in physical units (total minus this key's own share),
+            // brought back into this key's output units: reciprocal coupling, independent of the
+            // per-key loudness voicing.
+            const float toThis = coupling * gain;
+            for (int32_t n = 0; n < kBlockSize; ++n) {
+                const float own = hadPrev_[k] ? prev[n] / gain : 0.0f;
+                voiceDrive_[static_cast<size_t>(n)] = toThis * (physicalPrev_[static_cast<size_t>(n)] - own);
+            }
+            drive = voiceDrive_.data();
+        }
         voiceBuf_.clear();
-        v.render(voiceBuf_.data(), kBlockSize, damperEngagement_[k], damperStrength);
+        v.render(voiceBuf_.data(), kBlockSize, damperEngagement_[k], damperStrength, drive);
         v.removeQuasiStatic(voiceBuf_.data(), kBlockSize);
         v.addPhantom(voiceBuf_.data(), kBlockSize, phantom);
         voiceActive_[k] = true;
         ++activeVoices_;
+
+        std::copy(voiceBuf_.data(), voiceBuf_.data() + kBlockSize, prev);
+        hadPrev_[k] = true;
+        const float inv = 1.0f / gain;
+        for (int32_t n = 0; n < kBlockSize; ++n) physicalNow_[static_cast<size_t>(n)] += voiceBuf_[static_cast<size_t>(n)] * inv;
 
         float gl = 0.0f, gr = 0.0f;
         panGains(v.pan() * width, gl, gr);
@@ -270,6 +307,8 @@ void PianoInstrument::render(float* left, float* right) noexcept {
     updateDampers();
     enforcePolyphony();
     renderStrings();
+    std::copy(bridge_.data(), bridge_.data() + kBlockSize, bridgePrev_.data());
+    std::copy(physicalNow_.data(), physicalNow_.data() + kBlockSize, physicalPrev_.data());
 
     const auto B = static_cast<size_t>(kBlockSize);
     const float width = params_.get(ParamId::StereoWidth);

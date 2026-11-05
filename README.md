@@ -7,11 +7,11 @@ and a SwiftUI front end lets you play it, browse its library and voice it.
 | Instrument | What is modelled |
 |---|---|
 | **Acoustic pianos**: concert, chamber and baby grands, uprights, honky-tonk, felt, fortepiano, harpsichord, electric grand | Felt hammers or quills, stiff coupled strings, longitudinal vibration, bridge, soundboard, dampers, pedals, sympathetic resonance, action noises |
-| **Electric pianos**: tine and reed | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo |
+| **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
 | **Tonewheel organ** | 91 gear-ratio-tuned tonewheels, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
 
-The library has **55 presets in 7 categories**, and the instruments expose about
-70 parameters. The acoustic engine belongs to the same family as Pianoteq:
+The library has **69 presets in 7 categories**, and the instruments expose about
+80 parameters. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -20,16 +20,23 @@ radiated through a simulated soundboard.
 - **Stiff strings.** Every partial sits at its true inharmonic frequency,
   `f_n = n f0 sqrt(1 + B n^2)`, with its own internal and bridge losses.
   Stretch tuning follows the reference pianos.
-- **Strings influence each other.** This happens in two ways:
+- **Strings influence each other.** This happens at three levels, all
+  through the bridge:
   - *Within a note*: the 2–3 strings of each key are coupled through the
     moving bridge (Weinreich's model, solved exactly per partial). This gives
     the fast prompt sound, the long aftersound, and the slow beating.
     Uneven hammer contact and the weakly coupled horizontal polarization
     feed the aftersound.
-  - *Between notes*: every undamped string resonates sympathetically with
-    the bridge motion. That means all strings with the sustain pedal down,
-    silently held keys, and the top 1.5 octaves, which have no dampers.
-    This is one-way: sounding notes drive the open strings.
+  - *Between sounding notes, both ways*: every sounding string is driven by
+    the bridge motion of all the others, so octaves, fifths and common
+    partials exchange energy. The coupling works in physical units, so it
+    is reciprocal, and it is stable even at maximum with dense pedalled
+    clusters (this is tested).
+  - *Open strings*: every undamped string resonates sympathetically. That
+    means all strings with the sustain pedal down, silently held keys, and
+    the top 1.5 octaves, which have no dampers.
+
+  The *Sympathetic* control scales all string-to-string coupling.
 - **Non-linear string tension (Phantom).** Tension grows with the square of
   the string's motion. That produces phantom partials and rings the
   longitudinal string modes, around 1–2 kHz in the bass, which is the
@@ -50,7 +57,10 @@ radiated through a simulated soundboard.
   partitioned FFT convolution.
 - **Dampers** support half-pedalling; there are also **sostenuto** and
   **una corda** (the hammer strikes fewer strings).
-- **Action noises**: hammer and key-bed knock, damper felt, pedal thump.
+- **Action noises**: the hammer and key-bed knock (the wooden "body" under
+  every note, calibrated against the Model D), damper felt and pedal thump.
+  Each has a level knob (Knock, Mechanics) and an on/off switch (Hammer
+  Noise, Pedal Noise) in the Action card.
 
 ## Shared output and performance
 
@@ -59,9 +69,9 @@ radiated through a simulated soundboard.
 - **Real-time safe**: the audio thread never allocates or locks. Model
   rebuilds run on a worker thread and are swapped in atomically. Switching
   instruments lets the previous one ring out.
-- **Cheap to run**: about 15 % of one Apple M2 Pro core with 70 strings
-  ringing under the sustain pedal (worst audio callback about 20 % of its
-  deadline).
+- **Cheap to run**: about 18–25 % of one Apple M2 Pro core with 70 strings
+  ringing under the sustain pedal, full two-way coupling included. The
+  worst audio callback is about 25–40 % of its deadline.
 
 ## Preset library
 
@@ -78,14 +88,38 @@ Click the preset name in the header, or press ⌘L, to open the library.
   (expression) pedal.
 
 Categories: Grand Pianos (13), Uprights & Vintage (6), Felt & Creative (7),
-Early Keyboards (4), Electric Pianos (10), Tonewheel Organs (13) and Studio
+Early Keyboards (4), Electric Pianos (24), Tonewheel Organs (13) and Studio
 Tools (2). Every preset is level-matched to within ±3 dB of the library
 median.
+
+The electric pianos include the classic tine-piano sounds of records:
+
+- **Effects**: Phase, Funk Phaser, Chorus Ballad, Neo Soul, Rotary, Space
+  Echo, Lo-Fi, Dreamy.
+- **Amp and playing styles**: Suitcase and Fast Suitcase, Bell, Bark,
+  Mellow, Jazz, Gospel Drive, Clean DI.
+- **Reed pianos**: Classic, Growl, Tremolo, Phaser, Rotary.
+
+Preset names are generic because the original instrument names are
+trademarks.
 
 ## Building
 
 Requirements: macOS 14+, Xcode 16+ (Swift 6 toolchain), CMake ≥ 3.21. For
 the analysis tools: Python 3 with numpy and scipy.
+
+### One command: build everything and launch
+
+```sh
+scripts/run.sh            # C++ engine + tools + tests (CMake), the app (SwiftPM), launch it
+scripts/run.sh --test     # ... and run the engine test suite before launching
+scripts/run.sh --clean    # rebuild from scratch
+scripts/run.sh --console  # run attached to the terminal to see the app's log output
+scripts/run.sh --no-launch  # build only (also: --debug for Debug C++ tools/tests)
+```
+
+If the app is already running, the script quits it first, so the freshly built
+version is what opens.
 
 ### Engine, tools and tests (CMake)
 
@@ -145,7 +179,12 @@ The default acoustic piano is defined by smooth per-key curves in
 admittance, hammer contact times, longitudinal speed and treble voicing. A
 generated per-key loudness table sits in `VoicingTable.h`. The starting
 values come from the acoustics literature. They are then fitted against
-recordings of real concert grands, using the same analysis on both:
+three references, using the same analysis on all of them:
+
+- recordings of a real Steinway B (Iowa);
+- recordings of a real Yamaha C5 (Salamander);
+- **all 88 keys of Pianoteq 9's NY Steinway D**, rendered dry from a local
+  Pianoteq installation.
 
 | Tool | What it checks |
 |---|---|
@@ -154,6 +193,10 @@ recordings of real concert grands, using the same analysis on both:
 | `key_scan.py` | All 88 keys for metallic "boing" tails, outlier partials and brightness jumps between neighbouring keys |
 | `voice_keys.py` | Per-key loudness voicing (regenerates `VoicingTable.h`) |
 | `preset_levels.py` | Loudness of every preset in the library |
+| `key_report.py` | Per-key and per-octave deviations against a reference instrument, with flags |
+| `note_compare.py` | In-depth comparison of one note: spectral balance, each partial's tuning, level, prompt and aftersound decay and beating, brightness over time, attack, body, stereo |
+| `fit_admittance.py` | Refits the prompt-sound decay (bridge admittance curve) to all references |
+| `make_note_midi.py`, `split_notes.py` | Render single test notes from any instrument (e.g. Pianoteq, headless) and register them as a reference |
 
 ```sh
 python3 -P tools/analysis/compare.py --source iowa_mis --dyn mf,ff
@@ -162,7 +205,19 @@ python3 -P tools/analysis/band_balance.py --max-midi 59
 python3 -P tools/analysis/key_scan.py
 python3 -P tools/analysis/voice_keys.py
 python3 -P tools/analysis/preset_levels.py
+python3 -P tools/analysis/compare.py --source pianoteq_ny_d --dyn mf --seconds 4.4 --json /tmp/pt.json
+python3 -P tools/analysis/key_report.py /tmp/pt.json --keys
 ```
+
+To create the Pianoteq reference yourself:
+
+1. Save a dry preset (reverb and limiter off) through Pianoteq's
+   `--serve` JSON-RPC interface.
+2. Write a note sequence with `make_note_midi.py`.
+3. Render it with `Pianoteq --headless --fxp ... --midi ... --wav ...`.
+4. Cut it into single notes with `split_notes.py`.
+
+See [docs/CALIBRATION.md](docs/CALIBRATION.md) for the exact commands.
 
 **Controls are verified to change the sound.** `engine/tests/TestParameters.cpp`
 renders a musical phrase for every visible parameter at two settings and
@@ -176,20 +231,32 @@ the effect:
 - percussion adds the third harmonic;
 - the rotary rotors accelerate and brake.
 
-Current agreement with the two reference pianos (median over 26 notes each):
+Current agreement:
 
-| Metric | Difference |
-|---|---|
-| Stretch tuning | 2–2.5 cents |
-| Attack spectral tilt | about 4 dB/oct |
-| Inharmonicity | within ×1.4–1.5 |
-| Prompt decay rate | within ×1.5–1.8 |
-
-That is about the size of the differences between the two real instruments.
+| Metric | vs. Pianoteq Model D (88 keys, per-octave medians) | vs. real Steinway B / Yamaha C5 (median over 26 notes each) |
+|---|---|---|
+| Inharmonicity | ×0.96–1.01 from A0 to G#7 | ×1.35–1.46 (shorter pianos with stiffer bass strings) |
+| Stretch tuning | within 3 cents up to G#5, +6 to +8 in the top treble | 2 cents |
+| Attack spectral tilt | within ±3.7 dB/oct | 3.3 dB/oct |
+| Loudness across the keyboard | within 2.7 dB | — |
+| Prompt decay rate (partial 1, early) | ×0.9–1.4 from A0 to G#5 | ×1.6–1.9 |
 
 Recent fixes, all found by these tools after listening feedback, are listed
 below. [docs/CALIBRATION.md](docs/CALIBRATION.md) has the details, the
 physical reasoning and the known limitations.
+
+- **Over-stiff bass strings**: up to 2.9× more inharmonic than the Model D,
+  which gave a twangy, spring-like bass. The bass inharmonicity is now
+  fitted key by key to the 9-ft Model D.
+- **Missing wooden "body" under each note**: the energy below each note's
+  fundamental was 14 dB under the Model D's. The hammer and key-bed knock
+  is now calibrated against it.
+- **Isolated metallic tones on some middle keys**: the longitudinal
+  resonance was too narrow. It is now broader and fades out above C5.
+- **Bass notes that sustained too evenly** (C2 decayed 2–4× too slowly after
+  the attack, with too strong a fundamental and too sharp an onset): the
+  bridge losses are now fitted to partials 1–6 of all references, not to the
+  noisy fundamental alone, and the soundboard response builds up over 6 ms.
 
 - **Metallic, plinky single notes**: hammer-felt fits that ran away on some
   keys.
@@ -220,9 +287,9 @@ files are in place, `reference/manifest.json` describes each one.
      │ hammer / quill pulse                  │ hammer pulse            │ key contacts    │
      │  ► StringVoice per key: coupled-unison│  ► tine/reed modes      │  ► 91 wheels    │
      │    modal bank (SIMD) + phantom partials│  ► non-linear pickup    │  ► perc / click │
-     │  ► sympathetic bank, action noises    │  ► amp (drive, tone,    │  ► scanner vib. │
-     │  ► soundboard convolution (stereo IR) │    tremolo / auto-pan)  │  ► preamp       │
-     │                                       │                         │  ► rotary spkr  │
+     │  ◄► two-way coupling via the bridge   │  ► preamp, phaser       │  ► scanner vib. │
+     │  ► sympathetic bank, action noises    │  ► tremolo | rotary     │  ► preamp       │
+     │  ► soundboard convolution (stereo IR) │  ► chorus, tape echo    │  ► rotary spkr  │
      └───────────────────────────────────────┴─────────────────────────┴─────────────────┘
                                              ▼
                           FDN room reverb ─► tone / width / volume / limiter ─► host

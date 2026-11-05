@@ -48,19 +48,23 @@ void EpAmp::setSettings(const EpAmpSettings& s) noexcept {
     depth_.setTarget(std::clamp(s.tremoloDepth, 0.0f, 1.0f));
 }
 
-void EpAmp::process(const float* in, float* left, float* right, int32_t frames) noexcept {
-    const double inc = kTwoPi * std::max(0.1f, settings_.tremoloRateHz) / fs_;
+void EpAmp::processPreamp(float* mono, int32_t frames) noexcept {
     const float biasTanh = std::tanh(kBias);
     const float biasSlope = 1.0f - biasTanh * biasTanh;  // d/dx tanh at the bias point
-    const float width = std::clamp(settings_.width, 0.0f, 1.5f);
-
     for (int32_t n = 0; n < frames; ++n) {
-        float x = dc_.process(in[n]);
+        float x = dc_.process(mono[n]);
         const float g = drive_.next();
         // Unity small-signal gain: (tanh(g x + b) - tanh(b)) / (g * tanh'(b)).
         x = (std::tanh(g * x + kBias) - biasTanh) / (g * biasSlope);
-        x = cabinet_.process(presence_.process(treble_.process(bass_.process(x))));
+        mono[n] = cabinet_.process(presence_.process(treble_.process(bass_.process(x))));
+    }
+}
 
+void EpAmp::processTremolo(const float* mono, float* left, float* right, int32_t frames) noexcept {
+    const double inc = kTwoPi * std::max(0.1f, settings_.tremoloRateHz) / fs_;
+    const float width = std::clamp(settings_.width, 0.0f, 1.5f);
+    for (int32_t n = 0; n < frames; ++n) {
+        const float x = mono[n];
         const float d = depth_.next();
         const float lfo = static_cast<float>(std::sin(phase_));
         phase_ += inc;

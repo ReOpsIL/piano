@@ -46,7 +46,7 @@ void MechanicalNoise::triggerKnock(float pan, float velocity, float level) noexc
     e.active = true;
     e.length = static_cast<int32_t>(0.06 * fs_);
     setPan(e, pan * 0.6f);
-    const float amp = level * std::pow(std::clamp(velocity, 0.0f, 1.0f), 1.6f) * 0.06f;
+    const float amp = level * std::pow(std::clamp(velocity, 0.0f, 1.0f), 1.6f) * 0.3f;  // fitted to the Model D (body below f0)
     // Key-bed thump: low damped sine, slightly higher for treble keys.
     e.sineAmp = amp;
     e.sineInc = static_cast<float>(kTwoPi * (95.0 + 45.0 * (pan + 1.0)) / fs_);

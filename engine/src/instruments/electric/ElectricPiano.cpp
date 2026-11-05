@@ -18,7 +18,11 @@ constexpr float kKeyLevelRangeDb = 90.0f;
 ElectricPiano::ElectricPiano(const ParameterStore& params, double sampleRate) : params_(params) {
     for (EpVoice& v : voices_) v.prepare(sampleRate);
     amp_.prepare(sampleRate);
+    effects_.prepare(sampleRate);
+    rotary_.prepare(sampleRate);
     mono_.resize(kBlockSize);
+    rotL_.resize(kBlockSize);
+    rotR_.resize(kBlockSize);
     damper_.fill(1.0f);
 }
 
@@ -108,7 +112,37 @@ void ElectricPiano::render(float* left, float* right) noexcept {
     a.stereoTremolo = params_.get(ParamId::EpTremoloStereo) >= 0.5f;
     a.width = params_.get(ParamId::StereoWidth);
     amp_.setSettings(a);
-    amp_.process(mono_.data(), left, right, kBlockSize);
+    amp_.processPreamp(mono_.data(), kBlockSize);
+
+    EpEffectSettings fx;
+    fx.phaser = params_.get(ParamId::FxPhaser);
+    fx.phaserRateHz = params_.get(ParamId::FxPhaserRate);
+    fx.chorus = params_.get(ParamId::FxChorus);
+    fx.chorusRateHz = params_.get(ParamId::FxChorusRate);
+    fx.delay = params_.get(ParamId::FxDelay);
+    fx.delayMs = params_.get(ParamId::FxDelayTime);
+    fx.delayFeedback = params_.get(ParamId::FxDelayFeedback);
+    effects_.setSettings(fx);
+    effects_.processPhaser(mono_.data(), kBlockSize);
+
+    amp_.processTremolo(mono_.data(), left, right, kBlockSize);
+    const float rotaryAmount = params_.get(ParamId::FxRotary);
+    if (rotaryAmount > 0.0f) {
+        RotarySettings r;
+        r.speed = static_cast<int32_t>(params_.get(ParamId::RotarySpeed) + 0.5f);
+        r.mix = 1.0f;
+        r.width = params_.get(ParamId::StereoWidth);
+        rotary_.setSettings(r);
+        rotary_.process(mono_.data(), rotL_.data(), rotR_.data(), kBlockSize);
+        // The rotating horn beams sound away from the mics half the time: make up ~4 dB so
+        // switching the rotary in does not drop the level.
+        constexpr float kRotaryMakeup = 1.6f;
+        for (int32_t n = 0; n < kBlockSize; ++n) {
+            left[n] += rotaryAmount * (kRotaryMakeup * rotL_[static_cast<size_t>(n)] - left[n]);
+            right[n] += rotaryAmount * (kRotaryMakeup * rotR_[static_cast<size_t>(n)] - right[n]);
+        }
+    }
+    effects_.processStereo(left, right, kBlockSize);
 
     silentBlocks_ = activeVoices_ == 0 ? silentBlocks_ + 1 : 0;
 }

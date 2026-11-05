@@ -53,8 +53,11 @@ public:
      * Renders one block (<= kMaxKernelFrames) of the bridge force signal, *accumulating* into `out`.
      * @param damperEngagement 0 (damper lifted) ... 1 (fully resting on the strings).
      * @param damperStrength   Damper efficiency multiplier.
+     * @param drive            Bridge motion caused by the *other* sounding keys (two-way string
+     *                         coupling), already scaled; null when coupling is off.
      */
-    void render(float* out, int32_t frames, float damperEngagement, float damperStrength) noexcept;
+    void render(float* out, int32_t frames, float damperEngagement, float damperStrength,
+                const float* drive = nullptr) noexcept;
 
     /**
      * Removes the quasi-static part of the bridge force from a rendered block (in place).
@@ -76,13 +79,16 @@ public:
     int32_t keyIndex() const noexcept { return keyIndex_; }
     float pan() const noexcept { return pan_; }
 
+    /** Linear output gain of the loaded key model (bridge force -> output units, incl. voicing trim). */
+    float outputGain() const noexcept { return outputGain_; }
+
     /** Vibrational energy after the last block (arbitrary units, for culling/stealing/meters). */
     float energy() const noexcept { return energy_; }
 
 private:
     void loadCoefficients(const KeyModel& model) noexcept;
 
-    AlignedBuffer zr_, zi_, ar_, ai_, cr_, ci_, damperRate_;
+    AlignedBuffer zr_, zi_, ar_, ai_, cr_, ci_, damperRate_, dr_, di_;
     float invSampleRate_ = 1.0f / 48000.0f;
     Biquad highpass_;
     // Non-linear (longitudinal) stage, copied from the key model.
@@ -96,6 +102,7 @@ private:
     bool active_ = false;
     bool killing_ = false;
     float energy_ = 0.0f;
+    float peakEnergy_ = 0.0f;  ///< Since the last strike; voices end 70 dB below it.
 
     /// Pending hammer force (pulses of overlapping strikes are summed).
     std::array<float, 2 * ForcePulse::kCapacity> force_{};

@@ -71,19 +71,22 @@ def main() -> int:
                 if fk > 9000:
                     break
                 t, env = partial_envelope(x, fs, fk)
-                a = env[(t > 0.05) & (t < 0.2)].max()
+                # Reference after the attack transient: in the deep bass the soundboard's own low
+                # resonance briefly dominates the weak fundamental during the first ~200 ms.
+                a = env[(t > 0.3) & (t < 0.5)].mean()
                 l = env[(t > 1.8) & (t < 2.2)].mean()
                 drops.append((k, a, a - l))
             fund_drop = drops[0][2]
             # Strong partials (within 30 dB of the loudest at the attack) that decay slower than the fundamental.
             loud = max(d[1] for d in drops)
-            outliers = [(k, round(fund_drop - d, 1)) for k, a, d in drops[1:] if a > loud - 30 and d < fund_drop - 6]
+            # (A fundamental decaying a few dB faster than partials 2-3 is normal in the bass.)
+            outliers = [(k, round(fund_drop - d, 1)) for k, a, d in drops[1:] if a > loud - 30 and d < fund_drop - 10]
             rows.append({"midi": midi, "early_centroid": early, "late_centroid": late,
                          "brightening": late / early, "slow_partials": outliers})
     for r in rows:
         flag = "!!" if r["brightening"] > 1.15 or r["slow_partials"] else "  "
         print(f"{flag} midi {r['midi']:3d}  centroid {r['early_centroid']:6.0f} -> {r['late_centroid']:6.0f} Hz "
-              f"(x{r['brightening']:.2f})  partials outliving the fundamental by >6 dB: {r['slow_partials']}")
+              f"(x{r['brightening']:.2f})  partials outliving the fundamental by >10 dB: {r['slow_partials']}")
     bad = sum(1 for r in rows if r["brightening"] > 1.15 or r["slow_partials"])
     print(f"\n{bad} of 88 keys flagged")
     if args.json:

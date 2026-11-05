@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/Engine.h"
+#include "core/Parameters.h"
 
 int main(int argc, char** argv) {
     const double fs = argc > 1 ? std::atof(argv[1]) : 48000.0;
@@ -21,6 +22,7 @@ int main(int argc, char** argv) {
     const double seconds = 12.0;
 
     hk::Engine engine(fs, callback);
+    if (argc > 2) engine.params().set(hk::ParamId::Sympathetic, static_cast<float>(std::atof(argv[2])));
     engine.setPedal(hk::Pedal::Sustain, 1.0f);
     std::vector<float> l(callback), r(callback);
 
