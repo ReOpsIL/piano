@@ -1,0 +1,211 @@
+/**
+ * @file main.cpp
+ * @brief hk_render — offline renderer for listening tests and calibration.
+ *
+ * Renders notes, chords or short sequences through the full engine (same
+ * code path as the app) and writes a WAV file. With --info it prints the
+ * physical design and model statistics of each played key.
+ *
+ * Examples:
+ *   hk_render --out c4.wav --notes 60:0.7
+ *   hk_render --out chord.wav --notes 48:0.6,55:0.6,64:0.7 --hold 4 --tail 3 --pedal
+ *   hk_render --out run.wav --seq "0:60:0.6:0.3,0.25:64:0.6:0.3,0.5:67:0.7:1.5"
+ *   hk_render --out dry.wav --notes 33:1 --preset Anechoic --param soundboard_body=0 --info
+ */
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "WavWriter.h"
+#include "core/Engine.h"
+#include "core/Parameters.h"
+#include "core/Presets.h"
+#include "model/Hammer.h"
+
+namespace {
+
+struct NoteEvent {
+    double time = 0.0;
+    int midi = 60;
+    float velocity = 0.7f;
+    double duration = 3.0;
+};
+
+struct Options {
+    std::string out;
+    int sampleRate = 48000;
+    std::vector<NoteEvent> notes;
+    double hold = 3.0;
+    double tail = 2.0;
+    bool pedal = false;
+    bool info = false;
+    bool pcm24 = false;
+    std::string preset;
+    std::vector<std::pair<std::string, float>> params;
+};
+
+void usage() {
+    std::fprintf(stderr,
+                 "usage: hk_render --out FILE.wav [--sr HZ] (--notes M:V[,M:V..] | --seq T:M:V:D[,..])\n"
+                 "                 [--hold SEC] [--tail SEC] [--pedal] [--preset NAME|INDEX]\n"
+                 "                 [--param ID=VALUE]... [--pcm24] [--info]\n");
+}
+
+std::vector<std::string> split(const std::string& s, char sep) {
+    std::vector<std::string> parts;
+    std::stringstream ss(s);
+    std::string item;
+    while (std::getline(ss, item, sep)) {
+        if (!item.empty()) parts.push_back(item);
+    }
+    return parts;
+}
+
+bool parseArgs(int argc, char** argv, Options& o) {
+    std::vector<std::string> chord;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--out") o.out = next();
+        else if (a == "--sr") o.sampleRate = std::atoi(next().c_str());
+        else if (a == "--notes") chord = split(next(), ',');
+        else if (a == "--seq") {
+            for (const std::string& ev : split(next(), ',')) {
+                const auto f = split(ev, ':');
+                if (f.size() != 4) return false;
+                o.notes.push_back({std::atof(f[0].c_str()), std::atoi(f[1].c_str()),
+                                   static_cast<float>(std::atof(f[2].c_str())), std::atof(f[3].c_str())});
+            }
+        } else if (a == "--hold") o.hold = std::atof(next().c_str());
+        else if (a == "--tail") o.tail = std::atof(next().c_str());
+        else if (a == "--pedal") o.pedal = true;
+        else if (a == "--info") o.info = true;
+        else if (a == "--pcm24") o.pcm24 = true;
+        else if (a == "--preset") o.preset = next();
+        else if (a == "--param") {
+            const std::string kv = next();
+            const auto eq = kv.find('=');
+            if (eq == std::string::npos) return false;
+            o.params.emplace_back(kv.substr(0, eq), static_cast<float>(std::atof(kv.c_str() + eq + 1)));
+        } else {
+            return false;
+        }
+    }
+    for (const std::string& c : chord) {
+        const auto f = split(c, ':');
+        NoteEvent e;
+        e.midi = std::atoi(f[0].c_str());
+        e.velocity = f.size() > 1 ? static_cast<float>(std::atof(f[1].c_str())) : 0.7f;
+        e.duration = o.hold;
+        o.notes.push_back(e);
+    }
+    return !o.out.empty() && !o.notes.empty();
+}
+
+int presetIndex(const std::string& name) {
+    const auto presets = hk::factoryPresets();
+    for (size_t i = 0; i < presets.size(); ++i) {
+        if (name == presets[i].name) return static_cast<int>(i);
+    }
+    char* end = nullptr;
+    const long idx = std::strtol(name.c_str(), &end, 10);
+    return (end && *end == '\0') ? static_cast<int>(idx) : -1;
+}
+
+void printKeyInfo(hk::Engine& engine, const NoteEvent& note) {
+    const int index = note.midi - 21;
+    if (index < 0 || index > 87) return;
+    const hk::KeyModel& m = engine.currentModels().keys[static_cast<size_t>(index)];
+    const hk::KeyDesign& d = m.design;
+    std::printf("key %d (midi %d): target %.3f Hz, f0 %.3f Hz, B %.2e, strings %d, L %.3f m, T %.0f N, "
+                "mu %.4f kg/m, Z %.2f kg/s, strike %.3f\n",
+                d.index, d.midi, d.targetHz, d.f0, d.inharmonicity, d.stringCount, d.lengthM, d.tensionN,
+                d.densityKgM, d.impedance, d.strikeRatio);
+    std::printf("  modes %d (partials %d), sympathetic modes %d, T60 partial1 prompt %.2f s / aftersound %.2f s\n",
+                m.strings.count, m.partialCount, m.sympathetic.count, m.promptT60, m.aftersoundT60);
+
+    hk::HammerSimulator sim(engine.sampleRate());
+    hk::HammerStrike strike;
+    strike.speed = hk::velocityToHammerSpeed(note.velocity, engine.params().get(hk::ParamId::VelocityCurve));
+    strike.stiffnessScale = std::pow(10.0, (engine.params().get(hk::ParamId::HammerHardness) - 0.5) * 1.6);
+    strike.exponentOffset = (engine.params().get(hk::ParamId::HammerHardening) - 0.5) * 0.8;
+    strike.massScale = engine.params().get(hk::ParamId::HammerMass);
+    strike.struckStrings = d.stringCount;
+    hk::ForcePulse pulse;
+    sim.simulate(d, strike, pulse);
+    std::printf("  hammer: mass %.1f g, p %.2f, K %.3e, v %.2f m/s -> contact %.2f ms, peak %.1f N\n",
+                d.hammer.massKg * 1e3, d.hammer.exponent, d.hammer.stiffness, strike.speed, pulse.contactMs,
+                pulse.peakForceN);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Options o;
+    if (!parseArgs(argc, argv, o)) {
+        usage();
+        return 2;
+    }
+
+    hk::Engine engine(o.sampleRate, hk::kBlockSize);
+    if (!o.preset.empty()) {
+        const int idx = presetIndex(o.preset);
+        if (!hk::applyPreset(engine.params(), idx)) {
+            std::fprintf(stderr, "unknown preset '%s'\n", o.preset.c_str());
+            return 2;
+        }
+    }
+    for (const auto& [id, value] : o.params) {
+        const int p = hk::findParam(id.c_str());
+        if (p < 0) {
+            std::fprintf(stderr, "unknown parameter '%s'\n", id.c_str());
+            return 2;
+        }
+        engine.params().set(static_cast<hk::ParamId>(p), value);
+    }
+    engine.rebuildNow();
+
+    if (o.info) {
+        for (const NoteEvent& n : o.notes) printKeyInfo(engine, n);
+    }
+
+    double end = 0.0;
+    for (const NoteEvent& n : o.notes) end = std::max(end, n.time + n.duration);
+    end += o.tail;
+    const auto total = static_cast<size_t>(end * o.sampleRate);
+
+    // Event schedule at block resolution (64 samples = 1.3 ms at 48 kHz).
+    struct Scheduled { size_t frame; bool on; int midi; float vel; };
+    std::vector<Scheduled> schedule;
+    for (const NoteEvent& n : o.notes) {
+        schedule.push_back({static_cast<size_t>(n.time * o.sampleRate), true, n.midi, n.velocity});
+        schedule.push_back({static_cast<size_t>((n.time + n.duration) * o.sampleRate), false, n.midi, 0.0f});
+    }
+    if (o.pedal) engine.setPedal(hk::Pedal::Sustain, 1.0f);
+
+    std::vector<float> left(total), right(total);
+    const size_t block = hk::kBlockSize;
+    for (size_t pos = 0; pos < total; pos += block) {
+        for (const Scheduled& s : schedule) {
+            if (s.frame >= pos && s.frame < pos + block) {
+                if (s.on) engine.noteOn(s.midi, s.vel);
+                else engine.noteOff(s.midi);
+            }
+        }
+        const auto n = static_cast<int32_t>(std::min(block, total - pos));
+        engine.render(left.data() + pos, right.data() + pos, n);
+    }
+
+    float peak = 0.0f;
+    for (size_t i = 0; i < total; ++i) peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
+    if (!hk::tools::writeWav(o.out, left, right, o.sampleRate,
+                             o.pcm24 ? hk::tools::WavFormat::Pcm24 : hk::tools::WavFormat::Float32)) {
+        std::fprintf(stderr, "failed to write %s\n", o.out.c_str());
+        return 1;
+    }
+    std::printf("wrote %s: %.2f s, peak %.1f dBFS\n", o.out.c_str(), end, 20.0 * std::log10(peak + 1e-12));
+    return 0;
+}

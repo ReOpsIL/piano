@@ -1,0 +1,76 @@
+/**
+ * @file KeyDesign.cpp
+ * @brief Derives the per-key scale design from the calibration curves.
+ */
+#include "model/KeyDesign.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "dsp/MathUtil.h"
+#include "model/CalibrationData.h"
+
+namespace hk {
+
+double stretchCents(double midi) noexcept {
+    // Railsback curve: nearly flat in the middle, increasingly stretched towards both ends.
+    // Normalised so that C8 is ~+30 cents and A0 ~-25 cents for stretch = 1.
+    if (midi >= 69.0) {
+        const double x = (midi - 69.0) / 39.0;
+        return 4.0 * x + 26.0 * x * x * x;
+    }
+    const double x = (69.0 - midi) / 48.0;
+    return -(3.0 * x + 22.0 * x * x * x);
+}
+
+namespace {
+
+double speakingLength(double midi) {
+    using namespace calib;
+    const double ideal = [&](double m) {
+        return kTrebleLengthC8 * std::pow(kLengthRatioPerOctave, (108.0 - m) / 12.0);
+    }(std::max(midi, kLengthBreakMidi));
+    if (midi >= kLengthBreakMidi) return ideal;
+    // Foreshortened bass: log-linear from the break point down to the A0 length.
+    const double t = (kLengthBreakMidi - midi) / (kLengthBreakMidi - 21.0);
+    return std::exp(lerp(std::log(ideal), std::log(kLengthA0), t));
+}
+
+}  // namespace
+
+KeyDesign designKey(int32_t index, const DesignParams& params) {
+    using namespace calib;
+    KeyDesign k;
+    k.index = std::clamp(index, 0, 87);
+    k.midi = 21 + k.index;
+    const double m = static_cast<double>(k.midi);
+
+    // Tuning: equal temperament + stretch, applied to partial 1.
+    k.targetHz = midiToHz(m, params.a4Hz) * centsToRatio(params.stretch * stretchCents(m));
+
+    k.stringCount = k.midi <= kLastMonochord ? 1 : (k.midi <= kLastBichord ? 2 : 3);
+    k.lengthM = speakingLength(m);
+    k.tensionN = interpolateTable(kTensionMidi, kTensionN, m);
+
+    k.inharmonicity = std::pow(10.0, interpolateTable(kInharmonicityMidi, kInharmonicityLog10, m)) *
+                      std::max(0.0, params.inharmonicity);
+    k.f0 = k.targetHz / std::sqrt(1.0 + k.inharmonicity);
+
+    // T = mu (2 L f0)^2  ->  mu, and the characteristic impedance Z = sqrt(T mu) = T / (2 L f0).
+    const double waveSpeed = 2.0 * k.lengthM * k.f0;
+    k.densityKgM = k.tensionN / (waveSpeed * waveSpeed);
+    k.impedance = k.tensionN / waveSpeed;
+
+    k.strikeRatio = std::clamp(interpolateTable(kStrikeMidi, kStrikeRatio, m) * params.strikePoint, 0.02, 0.45);
+    k.hasDamper = k.midi < kFirstUndampedKey;
+    k.pan = std::clamp((m - 64.5) / 43.5, -1.0, 1.0);
+
+    k.hammer.massKg = interpolateTable(kHammerMidi, kHammerMassG, m) * 1e-3;
+    k.hammer.exponent = interpolateTable(kHammerMidi, kHammerExponent, m);
+    k.hammer.contactTimeMs = interpolateTable(kContactMidi, kContactMs, m);
+    k.hammer.hysteresis = 0.15;
+    // Stiffness is fitted later (HammerModel::fitStiffness) to hit the target contact time.
+    return k;
+}
+
+}  // namespace hk

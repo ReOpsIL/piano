@@ -1,0 +1,29 @@
+# --- Build output ---------------------------------------------------------------
+/build/
+/.build/
+/.swiftpm/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+
+# --- Reference recordings ---------------------------------------------------------
+# ~850 MB of audio, downloaded locally for calibration. Only the manifest and the
+# license/attribution notes are versioned (see reference/SOURCES.md).
+/reference/**/raw/
+/reference/**/wav/
+
+# --- Audio renders / scratch --------------------------------------------------------
+*.wav
+*.aif
+*.aiff
+*.flac
+
+# --- Python ---------------------------------------------------------------------------
+__pycache__/
+*.pyc
+.venv/
+
+# --- OS / editors -----------------------------------------------------------------------
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,103 @@
+/**
+ * @file ModelBuilder.cpp
+ * @brief Background model rebuilding.
+ */
+#include "core/ModelBuilder.h"
+
+#include <chrono>
+
+namespace hk {
+namespace {
+constexpr auto kPollInterval = std::chrono::milliseconds(15);
+constexpr auto kDebounce = std::chrono::milliseconds(40);
+}  // namespace
+
+ModelBuilder::ModelBuilder(const ParameterStore& params, double sampleRate, size_t blockSize)
+    : params_(params), sampleRate_(sampleRate), blockSize_(blockSize), hammerSim_(sampleRate) {}
+
+ModelBuilder::~ModelBuilder() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_ = true;
+    }
+    wake_.notify_all();
+    if (thread_.joinable()) thread_.join();
+}
+
+DesignParams ModelBuilder::designParams(const ParameterStore& p) noexcept {
+    DesignParams d;
+    d.a4Hz = p.get(ParamId::TuningA4);
+    d.stretch = p.get(ParamId::Stretch);
+    d.inharmonicity = p.get(ParamId::Inharmonicity);
+    d.strikePoint = p.get(ParamId::StrikePoint);
+    return d;
+}
+
+StringParams ModelBuilder::stringParams(const ParameterStore& p) noexcept {
+    StringParams s;
+    s.unisonDetuneCents = p.get(ParamId::UnisonDetune);
+    s.bridgeCoupling = p.get(ParamId::BridgeCoupling);
+    s.sustain = p.get(ParamId::Sustain);
+    s.hfDamping = p.get(ParamId::StringHfDamping);
+    return s;
+}
+
+SoundboardParams ModelBuilder::soundboardParams(const ParameterStore& p) noexcept {
+    SoundboardParams b;
+    b.resonance = p.get(ParamId::SoundboardResonance);
+    b.brightness = p.get(ParamId::SoundboardBrightness);
+    return b;
+}
+
+std::unique_ptr<ModelSet> ModelBuilder::buildModelsNow() {
+    std::lock_guard<std::mutex> lock(buildMutex_);
+    builtModelGeneration_ = params_.generation(ParamScope::KeyModel);
+    auto set = buildModelSet(designParams(params_), stringParams(params_), sampleRate_, hammerSim_);
+    set->generation = nextModelId_++;
+    return set;
+}
+
+std::unique_ptr<SoundboardResponse> ModelBuilder::buildSoundboardNow() {
+    std::lock_guard<std::mutex> lock(buildMutex_);
+    builtBoardGeneration_ = params_.generation(ParamScope::Soundboard);
+    return buildSoundboard(soundboardParams(params_), sampleRate_, blockSize_);
+}
+
+void ModelBuilder::start() {
+    thread_ = std::thread([this] { run(); });
+}
+
+void ModelBuilder::run() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    while (!stop_) {
+        wake_.wait_for(lock, kPollInterval, [this] { return stop_; });
+        if (stop_) break;
+        lock.unlock();
+
+        models_.collectGarbage();
+        soundboard_.collectGarbage();
+
+        const bool modelDirty = params_.generation(ParamScope::KeyModel) != builtModelGeneration_;
+        const bool boardDirty = params_.generation(ParamScope::Soundboard) != builtBoardGeneration_;
+        if (modelDirty || boardDirty) {
+            rebuilding_.store(true, std::memory_order_relaxed);
+            // Debounce: wait until the parameters stop moving (knob drags generate bursts).
+            uint32_t lastModel = 0, lastBoard = 0;
+            do {
+                lastModel = params_.generation(ParamScope::KeyModel);
+                lastBoard = params_.generation(ParamScope::Soundboard);
+                std::this_thread::sleep_for(kDebounce);
+            } while (!stop_ && (lastModel != params_.generation(ParamScope::KeyModel) ||
+                                lastBoard != params_.generation(ParamScope::Soundboard)));
+
+            if (modelDirty || lastModel != builtModelGeneration_) models_.publish(buildModelsNow());
+            if (boardDirty || lastBoard != builtBoardGeneration_) soundboard_.publish(buildSoundboardNow());
+            rebuilding_.store(models_.hasPending() || soundboard_.hasPending(), std::memory_order_relaxed);
+        } else if (rebuilding_.load(std::memory_order_relaxed)) {
+            rebuilding_.store(models_.hasPending() || soundboard_.hasPending(), std::memory_order_relaxed);
+        }
+        lock.lock();
+    }
+}
+
+}  // namespace hk

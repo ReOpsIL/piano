@@ -1,0 +1,207 @@
+/**
+ * @file hk_engine.h
+ * @brief Public C API of the Hammerklavier physical-modelling piano engine.
+ *
+ * This header is the *only* contract between the C++ synthesis engine and
+ * any host (the SwiftUI app, the offline renderer, tests). It is plain C so
+ * that Swift can import it directly through the `PianoEngine` module map.
+ *
+ * Threading model
+ * ---------------
+ *  - `hk_engine_render` must be called from exactly one real-time audio
+ *    thread. It never allocates, locks, or blocks.
+ *  - Every other `hk_engine_*` function is safe to call from any thread
+ *    (UI thread, MIDI thread, ...). Events are passed to the audio thread
+ *    through a lock-free queue; parameters are stored in atomics.
+ *  - Parameters that change the physical model (string scaling, hammer felt,
+ *    soundboard, ...) trigger an asynchronous rebuild on an internal worker
+ *    thread; the new model is swapped in atomically. Notes that are already
+ *    sounding keep their old model until they are re-struck from silence.
+ *
+ * Units
+ * -----
+ *  - MIDI note numbers 21 (A0) ... 108 (C8). Notes outside are ignored.
+ *  - Velocities and pedal positions are normalised to [0, 1].
+ *  - Parameter values are in the "natural" unit given by `hk_param_info.unit`.
+ */
+#ifndef HK_ENGINE_H
+#define HK_ENGINE_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Lowest / highest playable MIDI note and the number of keys. */
+#define HK_FIRST_KEY 21
+#define HK_LAST_KEY 108
+#define HK_NUM_KEYS 88
+
+/** Maximum number of samples `hk_engine_read_scope` can return. */
+#define HK_SCOPE_CAPACITY 8192
+
+/** Opaque engine instance. */
+typedef struct hk_engine hk_engine;
+
+/** Piano pedals. */
+typedef enum hk_pedal {
+    HK_PEDAL_SUSTAIN = 0,   /**< Right pedal: lifts all dampers (CC64). */
+    HK_PEDAL_SOSTENUTO = 1, /**< Middle pedal: holds dampers of keys down at press time (CC66). */
+    HK_PEDAL_SOFT = 2       /**< Left pedal / una corda: shifts the action (CC67). */
+} hk_pedal;
+
+/** Bit flags describing a parameter. */
+typedef enum hk_param_flags {
+    HK_PARAM_FLAG_NONE = 0,
+    HK_PARAM_FLAG_LOG = 1u << 0,     /**< UI should use a logarithmic taper. */
+    HK_PARAM_FLAG_INTEGER = 1u << 1, /**< Value is quantised to integers. */
+    HK_PARAM_FLAG_REBUILD = 1u << 2, /**< Changing it rebuilds the physical model (not instantaneous). */
+    HK_PARAM_FLAG_BIPOLAR = 1u << 3  /**< Centre-detented around zero (draw the arc from the middle). */
+} hk_param_flags;
+
+/** Static description of one parameter. All strings have static lifetime. */
+typedef struct hk_param_info {
+    const char* id;          /**< Stable identifier used for presets, e.g. "hammer_hardness". */
+    const char* name;        /**< Short display name, e.g. "Hardness". */
+    const char* group;       /**< Display group, e.g. "Hammer". */
+    const char* unit;        /**< Display unit ("", "dB", "ct", "Hz", "ms", "s", "x"). */
+    const char* description; /**< One-sentence tooltip text. */
+    float min_value;
+    float max_value;
+    float default_value;
+    uint32_t flags;          /**< Combination of hk_param_flags. */
+} hk_param_info;
+
+/** Snapshot of the engine state for meters and indicators. */
+typedef struct hk_status {
+    int32_t active_voices;   /**< Keys whose strings are currently vibrating. */
+    float cpu_load;          /**< Smoothed render time / real time, 0..1+ . */
+    float peak_left;         /**< Decaying output peak, linear (1.0 = 0 dBFS). */
+    float peak_right;
+    float sustain_pedal;     /**< Current pedal positions, 0..1. */
+    float sostenuto_pedal;
+    float soft_pedal;
+    uint32_t model_generation; /**< Increments every time a rebuilt model goes live. */
+    bool rebuilding;         /**< True while a model rebuild is pending. */
+    double sample_rate;
+} hk_status;
+
+/** Factory preset description. Strings have static lifetime. */
+typedef struct hk_preset_info {
+    const char* name;
+    const char* description;
+} hk_preset_info;
+
+/* ------------------------------------------------------------------ */
+/* Lifecycle                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Creates an engine. Builds the initial piano model synchronously, so this
+ * may take a few tens of milliseconds. Never call from the audio thread.
+ * @param sample_rate      Output sample rate in Hz (e.g. 44100, 48000, 96000).
+ * @param max_block_frames Largest `frames` value that will be passed to render.
+ * @return A new engine, or NULL on failure.
+ */
+hk_engine* hk_engine_create(double sample_rate, int32_t max_block_frames);
+
+/** Destroys an engine. The audio thread must no longer be calling render. */
+void hk_engine_destroy(hk_engine* engine);
+
+/** Library version string, e.g. "1.0.0". */
+const char* hk_version(void);
+
+/* ------------------------------------------------------------------ */
+/* Audio (real-time thread only)                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Renders `frames` stereo samples into two non-interleaved buffers
+ * (overwrites, does not accumulate). Real-time safe.
+ */
+void hk_engine_render(hk_engine* engine, float* left, float* right, int32_t frames);
+
+/* ------------------------------------------------------------------ */
+/* Performance events (any thread)                                     */
+/* ------------------------------------------------------------------ */
+
+/** Strikes a key. velocity in (0, 1]; a velocity of 0 is treated as note-off. */
+void hk_engine_note_on(hk_engine* engine, int32_t midi_note, float velocity);
+
+/** Releases a key (the damper falls back unless a pedal holds it). */
+void hk_engine_note_off(hk_engine* engine, int32_t midi_note);
+
+/** Sets a pedal position in [0, 1] (continuous: half-pedalling is supported). */
+void hk_engine_set_pedal(hk_engine* engine, hk_pedal pedal, float value);
+
+/**
+ * Feeds raw MIDI 1.0 bytes (one or more complete channel messages; running
+ * status is supported). Handles note on/off and CC 64/66/67/120/123; other
+ * messages are ignored. All channels are accepted.
+ */
+void hk_engine_send_midi(hk_engine* engine, const uint8_t* bytes, int32_t length);
+
+/** Releases all keys and pedals and quickly damps every string. */
+void hk_engine_all_notes_off(hk_engine* engine);
+
+/* ------------------------------------------------------------------ */
+/* Parameters (any thread)                                             */
+/* ------------------------------------------------------------------ */
+
+/** Number of parameters. Indices are stable within a library version. */
+int32_t hk_param_count(void);
+
+/** Fills `out` with the description of parameter `index`. Returns false if out of range. */
+bool hk_param_get_info(int32_t index, hk_param_info* out);
+
+/** Returns the index of the parameter with the given id, or -1. */
+int32_t hk_param_find(const char* id);
+
+/** Sets a parameter (clamped to its range). */
+void hk_engine_set_param(hk_engine* engine, int32_t index, float value);
+
+/** Reads the current value of a parameter. */
+float hk_engine_get_param(const hk_engine* engine, int32_t index);
+
+/** Resets every parameter to its default. */
+void hk_engine_reset_params(hk_engine* engine);
+
+/* ------------------------------------------------------------------ */
+/* Factory presets (any thread)                                        */
+/* ------------------------------------------------------------------ */
+
+int32_t hk_preset_count(void);
+bool hk_preset_get_info(int32_t index, hk_preset_info* out);
+
+/** Resets all parameters to defaults, then applies the preset's overrides. */
+bool hk_engine_apply_preset(hk_engine* engine, int32_t index);
+
+/* ------------------------------------------------------------------ */
+/* Monitoring (any thread, lock-free, values may be a few ms old)      */
+/* ------------------------------------------------------------------ */
+
+void hk_engine_get_status(const hk_engine* engine, hk_status* out);
+
+/**
+ * Per-key visual state for HK_NUM_KEYS keys (index 0 = A0).
+ * @param levels  Receives the vibration level of each key, 0..1 (perceptual scale). May be NULL.
+ * @param held    Receives 1 if the key is physically held down, else 0. May be NULL.
+ * @param count   Number of entries available in the arrays (normally HK_NUM_KEYS).
+ * @return Number of entries written.
+ */
+int32_t hk_engine_get_key_states(const hk_engine* engine, float* levels, uint8_t* held, int32_t count);
+
+/**
+ * Copies the most recent `count` mono output samples (oldest first) for
+ * oscilloscopes / spectrum analysers. count is clamped to HK_SCOPE_CAPACITY.
+ * @return Number of samples written.
+ */
+int32_t hk_engine_read_scope(const hk_engine* engine, float* out, int32_t count);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* HK_ENGINE_H */

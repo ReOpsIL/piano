@@ -1,0 +1,114 @@
+/**
+ * @file Reverb.cpp
+ * @brief FDN reverberator implementation.
+ */
+#include "fx/Reverb.h"
+
+#include <cmath>
+
+#include "dsp/MathUtil.h"
+
+namespace hk {
+namespace {
+// Mutually prime-ish base delays (ms) for size = 1; scaled down for smaller rooms.
+constexpr std::array<float, 8> kBaseMs = {31.7f, 37.9f, 43.3f, 47.1f, 53.9f, 61.3f, 67.1f, 73.9f};
+constexpr std::array<float, 4> kDiffuserMs = {4.77f, 3.59f, 2.73f, 1.87f};
+constexpr float kMaxSizeScale = 1.6f;
+constexpr float kModDepthSamplesAt48k = 6.0f;
+
+float sizeToScale(float size) noexcept { return 0.25f + (kMaxSizeScale - 0.25f) * size * size; }
+}  // namespace
+
+void Reverb::prepare(double sampleRate) {
+    fs_ = sampleRate;
+    const double msToSamples = sampleRate / 1000.0;
+    predelay_.allocate(static_cast<size_t>(100.0 * msToSamples) + 4);
+    for (int i = 0; i < kDiffusers; ++i) {
+        diffusers_[i].length = std::max<size_t>(1, static_cast<size_t>(kDiffuserMs[i] * msToSamples));
+        diffusers_[i].delay.allocate(diffusers_[i].length + 1);
+        diffusers_[i].gain = 0.62f;
+    }
+    const float modDepth = kModDepthSamplesAt48k * static_cast<float>(sampleRate / 48000.0);
+    for (int i = 0; i < kLines; ++i) {
+        baseLengthMs_[i] = kBaseMs[i];
+        lines_[i].allocate(static_cast<size_t>(kBaseMs[i] * kMaxSizeScale * msToSamples + modDepth + 8));
+        modRate_[i] = static_cast<float>(kTwoPi * (0.11 + 0.037 * i) / sampleRate);
+        modPhase_[i] = static_cast<float>(i) * 0.7f;
+    }
+    lengthSmoothing_ = onePoleCoefficient(0.25, sampleRate);
+    setSettings(settings_);
+    for (int i = 0; i < kLines; ++i) currentLength_[i] = targetLength_[i];
+    reset();
+}
+
+void Reverb::reset() noexcept {
+    predelay_.clear();
+    for (auto& d : diffusers_) d.delay.clear();
+    for (auto& l : lines_) l.clear();
+    lpState_.fill(0.0f);
+}
+
+void Reverb::setSettings(const ReverbSettings& s) noexcept {
+    settings_ = s;
+    const float scale = sizeToScale(std::clamp(s.size, 0.0f, 1.0f));
+    for (int i = 0; i < kLines; ++i) {
+        targetLength_[i] = static_cast<float>(baseLengthMs_[i] * scale * fs_ / 1000.0);
+    }
+    predelaySamples_ = std::clamp(s.predelayMs, 0.0f, 99.0f) * static_cast<float>(fs_ / 1000.0);
+    updateLineGains();
+}
+
+void Reverb::updateLineGains() noexcept {
+    // Per-line gain g = 10^(-3 d / (T60 fs)) gives the requested RT60 for a line of length d.
+    // The absorbent low-pass makes high frequencies decay faster: its pole is chosen so the
+    // HF RT60 is shortened by a damping-dependent ratio (Jot's method, first-order approx).
+    const float t60 = std::max(0.1f, settings_.decaySec);
+    const float hfRatio = 1.0f - 0.85f * std::clamp(settings_.damping, 0.0f, 1.0f);  // T60(HF)/T60(LF)
+    for (int i = 0; i < kLines; ++i) {
+        const float d = targetLength_[i];
+        const float g = std::pow(10.0f, -3.0f * d / (t60 * static_cast<float>(fs_)));
+        const float gHf = std::pow(10.0f, -3.0f * d / (t60 * hfRatio * static_cast<float>(fs_)));
+        feedbackGain_[i] = g;
+        // One-pole y = (1-p) x + p y has DC gain 1 and Nyquist gain (1-p)/(1+p) = gHf/g.
+        const float r = std::clamp(gHf / g, 0.01f, 1.0f);
+        lpCoeff_[i] = (1.0f - r) / (1.0f + r);
+    }
+}
+
+void Reverb::process(const float* inL, const float* inR, float* outL, float* outR, size_t frames) noexcept {
+    const float modDepth = kModDepthSamplesAt48k * static_cast<float>(fs_ / 48000.0);
+    constexpr float kHouseholder = 2.0f / static_cast<float>(kLines);
+
+    for (size_t n = 0; n < frames; ++n) {
+        // Pre-delay and input diffusion on the mono sum (stereo image comes from the taps).
+        predelay_.push(0.5f * (inL[n] + inR[n]));
+        float x = predelaySamples_ >= 1.0f ? predelay_.readFractional(predelaySamples_) : predelay_.read(1);
+        for (auto& ap : diffusers_) x = ap.process(x);
+
+        // Read the delay lines (modulated, smoothed lengths) and apply absorbent filters.
+        std::array<float, kLines> y{};
+        float sum = 0.0f;
+        for (int i = 0; i < kLines; ++i) {
+            currentLength_[i] = targetLength_[i] + lengthSmoothing_ * (currentLength_[i] - targetLength_[i]);
+            modPhase_[i] += modRate_[i];
+            if (modPhase_[i] > static_cast<float>(kTwoPi)) modPhase_[i] -= static_cast<float>(kTwoPi);
+            const float len = currentLength_[i] + modDepth * (1.0f + std::sin(modPhase_[i]));
+            const float raw = lines_[i].readFractional(std::max(2.0f, len)) * feedbackGain_[i];
+            lpState_[i] = (1.0f - lpCoeff_[i]) * raw + lpCoeff_[i] * lpState_[i];
+            y[i] = lpState_[i];
+            sum += y[i];
+        }
+
+        // Householder feedback: f_i = y_i - (2/N) sum(y), plus input with alternating signs.
+        const float h = kHouseholder * sum;
+        for (int i = 0; i < kLines; ++i) {
+            const float sign = (i & 1) ? -1.0f : 1.0f;
+            lines_[i].push(y[i] - h + sign * x);
+        }
+
+        outL[n] = 0.35f * (y[0] - y[2] + y[4] - y[6]);
+        outR[n] = 0.35f * (y[1] - y[3] + y[5] - y[7]);
+    }
+}
+
+}  // namespace hk

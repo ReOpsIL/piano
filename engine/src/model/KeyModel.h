@@ -1,0 +1,103 @@
+/**
+ * @file KeyModel.h
+ * @brief Precomputed modal synthesis coefficients for every key of the piano.
+ *
+ * A KeyModel is everything the audio thread needs to make a key sound:
+ * the per-mode discrete-time recursion coefficients, input weights for the
+ * hammer force, damper rates and the sympathetic-resonance subset. Models are
+ * built on the worker thread (ModelBuilder) whenever a structural parameter
+ * changes, and published as an immutable ModelSet.
+ *
+ * Discretisation (per mode k, complex state xi_k, real force F[n]):
+ *
+ *     xi_k[n+1] = a_k * xi_k[n] + c_k * F[n]        output y[n] = sum_k Re(xi_k[n])
+ *
+ * a_k = exp(lambda_k / fs) is the exact pole of the continuous mode and
+ * c_k = W_k (a_k - 1) / lambda_k is the exact zero-order-hold response to a
+ * force held constant over one sample. W_k folds together the hammer-to-string
+ * projection, the strike position, the eigenvector projections of the coupled
+ * unison and the string-to-bridge output weight, so the output is a plain sum.
+ */
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+
+#include "dsp/Simd.h"
+#include "model/KeyDesign.h"
+
+namespace hk {
+
+class HammerSimulator;
+
+/** Maximum number of modes (all strings of a unison) per key. */
+inline constexpr int32_t kMaxModesPerKey = 400;
+/** Maximum number of partials of a key that take part in sympathetic resonance. */
+inline constexpr int32_t kMaxSympatheticModes = 24;
+
+/** String-level parameters for a model build (subset of the parameter store). */
+struct StringParams {
+    double unisonDetuneCents = 0.5;
+    double bridgeCoupling = 1.0;  ///< Multiplier for the bridge admittance.
+    double sustain = 1.0;         ///< Divides the internal string losses.
+    double hfDamping = 1.0;       ///< Multiplies the frequency-dependent loss b3.
+};
+
+/** Coefficients of a bank of complex one-pole modes (structure of arrays, SIMD padded). */
+struct ModeArrays {
+    int32_t count = 0;   ///< Number of real modes.
+    int32_t padded = 0;  ///< count rounded up to the SIMD width.
+    AlignedBuffer ar, ai;  ///< Pole a_k.
+    AlignedBuffer cr, ci;  ///< Input coefficient c_k.
+
+    void allocate(int32_t n) {
+        count = n;
+        padded = static_cast<int32_t>(padToSimd(static_cast<size_t>(n)));
+        ar.resize(static_cast<size_t>(padded));
+        ai.resize(static_cast<size_t>(padded));
+        cr.resize(static_cast<size_t>(padded));
+        ci.resize(static_cast<size_t>(padded));
+    }
+};
+
+/** Complete synthesis model of one key. */
+struct KeyModel {
+    KeyDesign design;
+
+    /// String modes. `strings.cr/ci` hold the input weights when all strings are struck.
+    ModeArrays strings;
+    /// Input weights when only the *last* string of the unison is struck (una corda blending).
+    AlignedBuffer cLastR, cLastI;
+    /// Damper decay rate per mode divided by the sample rate (sigma_d / fs).
+    AlignedBuffer damperRate;
+    int32_t partialCount = 0;
+
+    /// Sympathetic resonator subset: in-phase unison mode of the lowest partials, driven by the bridge.
+    ModeArrays sympathetic;
+    AlignedBuffer sympatheticDamperRate;
+
+    /// Lowest-partial decay time (s) of the aftersound and prompt sound, for diagnostics/UI.
+    double promptT60 = 0.0;
+    double aftersoundT60 = 0.0;
+};
+
+/** The 88 key models of one instrument configuration, immutable once published. */
+struct ModelSet {
+    double sampleRate = 48000.0;
+    uint32_t generation = 0;
+    std::array<KeyModel, 88> keys;
+};
+
+/**
+ * Builds the full instrument model. Heavy (tens of ms): call from the worker thread.
+ * @param hammerSim Simulator used to fit felt stiffness (its sample rate must equal `sampleRate`).
+ */
+std::unique_ptr<ModelSet> buildModelSet(const DesignParams& design, const StringParams& strings,
+                                        double sampleRate, HammerSimulator& hammerSim);
+
+/** Builds a single key (exposed for tests and the offline tools). */
+void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& design, const StringParams& strings,
+                   double sampleRate, HammerSimulator& hammerSim);
+
+}  // namespace hk

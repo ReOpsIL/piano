@@ -1,0 +1,4 @@
+module PianoEngine {
+    header "hk_engine.h"
+    export *
+}
