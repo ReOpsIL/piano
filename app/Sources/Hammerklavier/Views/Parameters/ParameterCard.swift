@@ -17,6 +17,9 @@ struct ParameterCard: View {
 
     @Environment(EngineController.self) private var controller
 
+    /// Choices with more text than this become a menu instead of a row of segments.
+    private static let longestSegmentedChoices = 44
+
     /// Height of a knob's dial; compact controls are centred in a box this tall.
     private static let controlHeight: CGFloat = 44
 
@@ -92,7 +95,12 @@ struct ParameterCard: View {
             Group {
                 switch parameter.descriptor.kind {
                 case .toggle: ToggleSwitch(parameter: parameter)
-                default: ChoiceControl(parameter: parameter)
+                default:
+                    if parameter.descriptor.choices.joined().count > Self.longestSegmentedChoices {
+                        ChoiceMenu(parameter: parameter)
+                    } else {
+                        ChoiceControl(parameter: parameter)
+                    }
                 }
             }
             .frame(height: Self.controlHeight)

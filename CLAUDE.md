@@ -18,6 +18,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 ./build/engine/hk_bench                   # real-time performance (watch "worst callback")
 ./build/engine/hk_bench 48000 - layered   # the same with all four parts playing
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
+scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
 swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming)
 swift run -c release Hammerklavier        # launch the app
@@ -80,8 +81,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `StringVoice`: one per key; a re-strike adds force to the ringing strings.
   - `SympatheticBank`.
 - `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
-- `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), ambience (generated scenes),
-  mechanical noise, output stage.
+- `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), `AmbienceScene` (one
+  generated scene), `Ambience` (two scenes and the surroundings), mechanical noise, output stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
@@ -105,7 +106,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - Read it in the engine.
   - The UI picks it up automatically, and `TestParameters.cpp` then *requires* that it
     audibly changes the sound. If it only matters in some context, add that context in
-    `contextFor`.
+    `contextFor`, and in `prerequisites` in `engine/tools/audit/main.cpp`.
+  - Run `scripts/audit_controls.sh`. It sweeps each control on each instrument and part, through
+    the same calls the app makes, and FAILs anything that has no effect or misses the engine.
 - **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
   contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
   within ±3 dB. `volume` stops at +6 dB, so a quiet sound may need more signal instead.

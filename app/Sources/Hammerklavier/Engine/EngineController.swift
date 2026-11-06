@@ -223,6 +223,12 @@ final class EngineController {
         if let page = DebugLaunchOptions.page { parameterPage = page }
         if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
+        if let reportPath = DebugLaunchOptions.auditReportPath {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))  // audio needs a moment to start
+                await self?.runControlAudit(reportPath: reportPath)
+            }
+        }
         let notes = DebugLaunchOptions.notes
         let recordSeconds = DebugLaunchOptions.recordSeconds
         if !notes.isEmpty || recordSeconds != nil {

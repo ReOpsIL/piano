@@ -167,6 +167,21 @@ constexpr auto kPartBreath = std::to_array<V>({{"particle_source", 4}, {"particl
 constexpr auto kPartDrift = std::to_array<V>({{"particle_source", 0}, {"particle_density", 20}, {"particle_size", 700}, {"particle_spread", 6}, {"particle_shimmer", 0.1f}, {"particle_bloom", 1.5f}, {"particle_fade", 6}, {"reverb_mix", 0.6f}, {"reverb_decay", 6}, {"fx_chorus", 0.3f}, {"volume", 5}});
 constexpr auto kPartHaze = std::to_array<V>({{"particle_source", 3}, {"particle_density", 80}, {"particle_size", 220}, {"particle_spread", 14}, {"particle_shimmer", 0.6f}, {"particle_bloom", 0.8f}, {"particle_fade", 2.5f}, {"reverb_mix", 0.45f}, {"fx_phaser", 0.3f}, {"fx_phaser_rate", 0.2f}});
 
+constexpr auto kPartFireflies = std::to_array<V>({{"particle_source", 0}, {"particle_density", 9}, {"particle_size", 70}, {"particle_spread", 40}, {"particle_shimmer", 0.5f}, {"particle_scatter", 1}, {"particle_bloom", 0.03f}, {"particle_fade", 2}, {"reverb_mix", 0.45f}, {"reverb_decay", 3.5f}});
+constexpr auto kPartSnowfall = std::to_array<V>({{"particle_source", 2}, {"particle_density", 6}, {"particle_size", 650}, {"particle_spread", 5}, {"particle_shimmer", 0.35f}, {"particle_scatter", 0.9f}, {"particle_bloom", 0.4f}, {"particle_fade", 5}, {"reverb_mix", 0.6f}, {"reverb_decay", 6}});
+constexpr auto kPartIceCavern = std::to_array<V>({{"particle_source", 2}, {"particle_density", 18}, {"particle_size", 260}, {"particle_spread", 3}, {"particle_shimmer", 0.15f}, {"particle_bloom", 0.1f}, {"particle_fade", 6}, {"fx_delay", 0.35f}, {"fx_delay_time", 540}, {"fx_delay_feedback", 0.55f}, {"reverb_mix", 0.7f}, {"reverb_decay", 8}, {"reverb_size", 1}});
+constexpr auto kPartAurora = std::to_array<V>({{"particle_source", 3}, {"particle_density", 35}, {"particle_size", 600}, {"particle_spread", 9}, {"particle_shimmer", 0.3f}, {"particle_bloom", 1.5f}, {"particle_fade", 5}, {"fx_chorus", 0.5f}, {"fx_phaser", 0.25f}, {"fx_phaser_rate", 0.1f}, {"reverb_mix", 0.55f}, {"reverb_decay", 5}, {"volume", 1}});
+constexpr auto kPartDustMotes = std::to_array<V>({{"particle_source", 4}, {"particle_density", 28}, {"particle_size", 45}, {"particle_spread", 300}, {"particle_shimmer", 0.2f}, {"particle_scatter", 1}, {"particle_bloom", 0.3f}, {"particle_fade", 2.5f}, {"reverb_mix", 0.5f}});
+constexpr auto kPartComet = std::to_array<V>({{"particle_density", 24}, {"particle_size", 90}, {"particle_spread", 16}, {"particle_shimmer", 0.75f}, {"particle_bloom", 0.01f}, {"particle_fade", 7}, {"fx_delay", 0.5f}, {"fx_delay_time", 280}, {"fx_delay_feedback", 0.65f}, {"reverb_mix", 0.5f}, {"volume", -2}});
+constexpr auto kPartTide = std::to_array<V>({{"particle_source", 0}, {"particle_density", 45}, {"particle_size", 450}, {"particle_spread", 20}, {"particle_shimmer", 0.05f}, {"particle_bloom", 1.5f}, {"particle_fade", 8}, {"fx_phaser", 0.4f}, {"fx_phaser_rate", 0.07f}, {"reverb_mix", 0.6f}, {"reverb_decay", 7}, {"volume", 2}});
+constexpr auto kPartSwarm = std::to_array<V>({{"particle_source", 3}, {"particle_density", 180}, {"particle_size", 25}, {"particle_spread", 110}, {"particle_shimmer", 0.1f}, {"particle_scatter", 1}, {"particle_bloom", 0.15f}, {"particle_fade", 0.8f}, {"reverb_mix", 0.3f}, {"volume", -4}});
+constexpr auto kPartLantern = std::to_array<V>({{"particle_source", 0}, {"particle_density", 30}, {"particle_size", 320}, {"particle_spread", 4}, {"particle_shimmer", 0.12f}, {"particle_bloom", 0.6f}, {"particle_fade", 3}, {"fx_chorus", 0.4f}, {"reverb_mix", 0.4f}});
+constexpr auto kPartPrism = std::to_array<V>({{"particle_source", 1}, {"particle_density", 50}, {"particle_size", 110}, {"particle_spread", 7}, {"particle_shimmer", 1}, {"particle_scatter", 1}, {"particle_bloom", 0.05f}, {"particle_fade", 2}, {"reverb_mix", 0.5f}});
+constexpr auto kPartWhisper = std::to_array<V>({{"particle_source", 4}, {"particle_density", 90}, {"particle_size", 500}, {"particle_spread", 60}, {"particle_shimmer", 0}, {"particle_bloom", 1.8f}, {"particle_fade", 4}, {"reverb_mix", 0.55f}, {"reverb_decay", 5}, {"volume", 3.5}});
+constexpr auto kPartScatter = std::to_array<V>({{"particle_source", 1}, {"particle_density", 22}, {"particle_size", 60}, {"particle_spread", 1200}, {"particle_shimmer", 0.2f}, {"particle_scatter", 1}, {"particle_bloom", 0.02f}, {"particle_fade", 1.5f}, {"fx_delay", 0.3f}, {"fx_delay_time", 190}, {"reverb_mix", 0.4f}});
+constexpr auto kPartMoonGlass = std::to_array<V>({{"particle_source", 2}, {"particle_density", 12}, {"particle_size", 800}, {"particle_spread", 2}, {"particle_shimmer", 0.5f}, {"particle_bloom", 1}, {"particle_fade", 9}, {"reverb_mix", 0.65f}, {"reverb_decay", 7}, {"reverb_size", 1}});
+constexpr auto kPartCandle = std::to_array<V>({{"particle_source", 0}, {"particle_density", 16}, {"particle_size", 160}, {"particle_spread", 25}, {"particle_shimmer", 0}, {"particle_scatter", 0.3f}, {"particle_bloom", 0.08f}, {"particle_fade", 1.2f}, {"reverb_mix", 0.3f}, {"reverb_size", 0.4f}, {"volume", -2.5}});
+
 // ---- Layers & Splits ----------------------------------------------------------------------------------
 
 constexpr int32_t kLower = HK_PART_LOWER, kCoupled = HK_PART_COUPLED, kPedal = HK_PART_PEDAL;
@@ -195,6 +210,14 @@ constexpr auto kVinyl = std::to_array<V>({{"ambience_scene", 5}, {"ambience_leve
 constexpr auto kOcean = std::to_array<V>({{"ambience_scene", 3}, {"ambience_level", 0.5f}});
 constexpr auto kWind = std::to_array<V>({{"ambience_scene", 2}, {"ambience_level", 0.45f}});
 constexpr auto kRoomTone = std::to_array<V>({{"ambience_scene", 4}, {"ambience_level", 0.5f}});
+constexpr auto kStormy = std::to_array<V>({{"ambience_scene", 6}, {"ambience_level", 0.5f}, {"ambience_distance", 0.25f}, {"ambience_duck", 0.4f}});
+constexpr auto kForest = std::to_array<V>({{"ambience_scene", 9}, {"ambience_level", 0.5f}, {"ambience_distance", 0.15f}});
+constexpr auto kFireAndRain = std::to_array<V>({{"ambience_scene", 8}, {"ambience_scene2", 1}, {"ambience_blend", 0.42f}, {"ambience_level", 0.5f}, {"ambience_motion", 0.35f}, {"ambience_duck", 0.3f}});
+constexpr auto kSummerNight = std::to_array<V>({{"ambience_scene", 10}, {"ambience_level", 0.5f}, {"ambience_distance", 0.25f}, {"ambience_width", 1.3f}});
+constexpr auto kCafe = std::to_array<V>({{"ambience_scene", 13}, {"ambience_level", 0.5f}, {"ambience_distance", 0.2f}, {"ambience_duck", 0.5f}});
+constexpr auto kCityRain = std::to_array<V>({{"ambience_scene", 12}, {"ambience_scene2", 1}, {"ambience_level", 0.45f}, {"ambience_distance", 0.4f}, {"ambience_motion", 0.3f}});
+constexpr auto kCave = std::to_array<V>({{"ambience_scene", 11}, {"ambience_level", 0.55f}, {"ambience_motion", 0.3f}});
+constexpr auto kStream = std::to_array<V>({{"ambience_scene", 7}, {"ambience_scene2", 9}, {"ambience_blend", 0.4f}, {"ambience_level", 0.45f}, {"ambience_distance", 0.2f}});
 
 // ---- Studio Tools ---------------------------------------------------------------------------------
 constexpr std::array kAnechoic = std::to_array<V>({{"reverb_mix", 0.0f}, {"mechanical_noise", 0.0f}, {"hammer_knock", 0.0f}});
@@ -297,6 +320,20 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Breath Cloud", "Particles", "Pitched air that swells and hangs.", "particles,granular,air,breath,pad", kParticles, kPartBreath),
     P("Deep Drift", "Particles", "Slow sine grains blooming over seconds.", "particles,granular,sine,pad,ambient", kParticles, kPartDrift),
     P("Shimmer Haze", "Particles", "A reedy cloud with octave sparkle.", "particles,granular,shimmer,pad", kParticles, kPartHaze),
+    P("Fireflies", "Particles", "Short sine sparks, drifting everywhere.", "particles,granular,sine,sparkle,sparse", kParticles, kPartFireflies),
+    P("Snowfall", "Particles", "Slow glass flakes that settle into a long room.", "particles,granular,glass,ambient,winter", kParticles, kPartSnowfall),
+    P("Ice Cavern", "Particles", "Clear glass with echoes that never quite stop.", "particles,granular,glass,echo,cinematic", kParticles, kPartIceCavern),
+    P("Aurora", "Particles", "A reedy curtain that rises over seconds and moves.", "particles,granular,reed,pad,evolving", kParticles, kPartAurora),
+    P("Dust Motes", "Particles", "Tiny breaths at scattered pitches, barely there.", "particles,granular,air,texture,sparse", kParticles, kPartDustMotes),
+    P("Comet Tail", "Particles", "A bright strike with a long, climbing tail of echoes.", "particles,granular,bell,echo,shimmer", kParticles, kPartComet),
+    P("Slow Tide", "Particles", "Sine grains that swell and recede like breathing.", "particles,granular,sine,pad,evolving", kParticles, kPartTide),
+    P("Swarm", "Particles", "Very dense, very short: an insect-like buzz around each note.", "particles,granular,reed,texture,dark", kParticles, kPartSwarm),
+    P("Lantern Glow", "Particles", "A warm, steady sine pad with a gentle flicker.", "particles,granular,sine,pad,warm", kParticles, kPartLantern),
+    P("Prism", "Particles", "Every grain jumps octaves: pure sparkle.", "particles,granular,bell,shimmer,bright", kParticles, kPartPrism),
+    P("Whisper Field", "Particles", "Wide pitched air, like distant voices.", "particles,granular,air,pad,dark", kParticles, kPartWhisper),
+    P("Scattered Bells", "Particles", "Bell grains flung across a whole octave each way, with echo.", "particles,granular,bell,random,texture", kParticles, kPartScatter),
+    P("Moon Glass", "Particles", "The longest grains: glass tones that hang for seconds.", "particles,granular,glass,ambient,slow", kParticles, kPartMoonGlass),
+    P("Candlelight", "Particles", "Small, dry and close: a quiet flicker of sine.", "particles,granular,sine,intimate,dry", kParticles, kPartCandle),
     L("Grand & Warm Pad", "A concert grand with a soft pad underneath. Morph blends them.", "layer,piano,pad", kAcoustic, "Concert Grand", kNoChange, kAddPad),
     L("Hall & Strings", "Concert hall piano with a string ensemble.", "layer,piano,strings", kAcoustic, "Concert Hall", kNoChange, kAddStrings),
     L("Grand & Choir", "Piano with a breathy choir.", "layer,piano,choir", kAcoustic, "Concert Grand", kNoChange, kAddChoir),
@@ -320,6 +357,14 @@ constexpr std::array kPresets = std::to_array<Preset>({
     L("Cathedral Pedals", "Church principals with full pipes on the bass notes.", "pedal,organ,pipe,church", kOrgan, "Church Principal", kNoChange, kPedalOrgan),
     L("Ocean Drift", "A pad and slow sine grains over breaking waves.", "layer,pad,particles,ocean,ambience", kSynth, "Warm Pad", kOcean, kAddDrift),
     L("Wind Chimes", "Glass keys and particles in the wind.", "layer,glass,particles,wind,ambience", kSynth, "Glass Keys", kWind, kAddGlassRain),
+    L("Storm Window", "Felt piano with a storm outside, which steps back when you play.", "layer,felt,storm,rain,thunder,ambience", kAcoustic, "Felt Piano", kStormy, std::span<const PresetLayer>{}),
+    L("Forest Morning", "Soft felt piano among birds and leaves.", "layer,felt,forest,birds,ambience", kAcoustic, "Lullaby", kForest, std::span<const PresetLayer>{}),
+    L("Fireside", "An old upright by the fire, with rain on the window.", "layer,upright,fire,rain,ambience", kAcoustic, "Parlour Upright", kFireAndRain, std::span<const PresetLayer>{}),
+    L("Summer Night", "Mellow tines and crickets.", "layer,electric,rhodes,night,crickets,ambience", kElectric, "Tine Mellow", kSummerNight, std::span<const PresetLayer>{}),
+    L("Late Night Cafe", "Jazz piano in the corner of a quiet cafe.", "layer,piano,jazz,cafe,ambience", kAcoustic, "Jazz Club", kCafe, std::span<const PresetLayer>{}),
+    L("City Rain", "Lo-fi tines over traffic in the rain.", "layer,electric,lofi,city,rain,ambience", kElectric, "Tine Lo-Fi", kCityRain, std::span<const PresetLayer>{}),
+    L("Cave Bells", "Frozen bells over slow drips in the dark.", "layer,particles,bell,cave,ambience", kParticles, "Frozen Bells", kCave, std::span<const PresetLayer>{}),
+    L("Mountain Stream", "Harp-like glass keys by running water.", "layer,glass,stream,forest,ambience", kSynth, "Glass Keys", kStream, std::span<const PresetLayer>{}),
     P("Anechoic", "Studio Tools", "Strings and soundboard only: no room, no mechanical noise.", "dry,analysis,reference", kAcoustic, kAnechoic),
     P("Dry Strings", "Studio Tools", "Bare string vibration without soundboard or room.", "dry,strings,analysis", kAcoustic, kDryStrings),
 });

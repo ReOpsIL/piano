@@ -17,6 +17,7 @@ import Foundation
 ///     HK_NOTES=57,60,64,67     hold these MIDI notes
 ///     HK_ADVANCED=1            switch every card to its advanced view
 ///     HK_RECORD=2              record a take of this many seconds in every format
+///     HK_AUDIT=/path           check every control reaches the engine, write a report and quit
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
         value("HK_SUPPORT_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -37,6 +38,8 @@ enum DebugLaunchOptions {
     }
 
     static var recordSeconds: Double? { value("HK_RECORD").flatMap(Double.init) }
+
+    static var auditReportPath: String? { value("HK_AUDIT") }
 
     static var showsAdvanced: Bool { value("HK_ADVANCED") == "1" }
 

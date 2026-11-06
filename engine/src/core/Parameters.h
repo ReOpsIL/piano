@@ -171,6 +171,13 @@ enum class ParamId : int32_t {
     // Organ types and the aliquot string (1.4)
     OrganType,
     Aliquot,
+    // Ambience: second scene and surroundings (1.5)
+    AmbienceScene2,
+    AmbienceBlend,
+    AmbienceDistance,
+    AmbienceWidth,
+    AmbienceDuck,
+    AmbienceEvolve,
 
     Count
 };
@@ -216,7 +223,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 23;
+inline constexpr size_t kNumGroups = 24;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

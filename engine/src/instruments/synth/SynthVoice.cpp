@@ -34,13 +34,6 @@ inline float polyBlep(float t, float dt) noexcept {
     return 0.0f;
 }
 
-/** Sine of 2 pi t for t in 0..1, with a cheap parabolic approximation refined once. */
-inline float fastSine(float t) noexcept {
-    const float x = t < 0.5f ? t : t - 1.0f;  // -0.5 .. 0.5
-    const float y = 16.0f * x * (0.5f - std::abs(x));
-    return 0.225f * (y * std::abs(y) - y) + y;
-}
-
 inline float oscillator(int32_t wave, float t, float dt) noexcept {
     switch (wave) {
         case 0:  // saw

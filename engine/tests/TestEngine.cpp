@@ -10,6 +10,7 @@
 #include "TestFramework.h"
 #include "core/Engine.h"
 #include "core/Presets.h"
+#include "fx/AmbienceScene.h"
 #include "hk_engine.h"
 
 namespace {
@@ -812,11 +813,75 @@ TEST_CASE("ambience: off is exact silence") {
 }
 
 TEST_CASE("ambience: every scene plays with no keys held, finite and below clipping") {
-    for (float scene : {1.0f, 2.0f, 3.0f, 4.0f, 5.0f}) {
-        const std::vector<float> x = ambience(scene);
+    for (int scene = 1; scene < hk::kNumAmbienceScenes; ++scene) {
+        const std::vector<float> x = ambience(static_cast<float>(scene));
+        if (rmsOf(x, 4800) <= 1e-4) std::printf("    silent scene %d\n", scene);
         CHECK(rmsOf(x, 4800) > 1e-4);
-        for (float sample : x) CHECK(std::isfinite(sample) && std::abs(sample) < 2.0f);
+        float peak = 0.0f;
+        bool finite = true;
+        for (float sample : x) {
+            finite = finite && std::isfinite(sample);
+            peak = std::max(peak, std::abs(sample));
+        }
+        CHECK(finite);
+        CHECK(peak < 2.0f);
     }
+}
+
+TEST_CASE("ambience: the two-scene stage and the surroundings work") {
+    const auto render = [](std::vector<std::pair<hk::ParamId, float>> overrides, bool play = false) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+        engine.params().set(hk::ParamId::AmbienceScene, 1.0f);
+        engine.params().set(hk::ParamId::AmbienceEvolve, 0.0f);
+        for (const auto& [id, value] : overrides) engine.params().set(id, value);
+        std::vector<float> settle, out;
+        renderSeconds(engine, 0.5, settle);
+        if (play) engine.noteOn(60, 1.0f);
+        renderSeconds(engine, 1.5, out);
+        return out;
+    };
+    using P = hk::ParamId;
+    const std::vector<float> rain = render({});
+    CHECK(differenceRms(rain, render({{P::AmbienceScene2, 8.0f}})) > 0.1 * rmsOf(rain));  // a second scene adds
+    CHECK(rmsOf(render({{P::AmbienceDistance, 1.0f}})) < 0.5 * rmsOf(rain));              // far means quieter
+    CHECK(crossingRate(render({{P::AmbienceDistance, 1.0f}})) < crossingRate(rain));      // and darker
+
+    // Duck: with the scene alone the playing level is what changes, so compare what is left of the
+    // scene under a note with the same note rendered over the unducked scene.
+    const std::vector<float> ducked = render({{P::AmbienceDuck, 1.0f}}, true);
+    const std::vector<float> open = render({}, true);
+    CHECK(differenceRms(ducked, open) > 0.3 * rmsOf(rain));
+}
+
+TEST_CASE("ambience: a scene alone ignores blend") {
+    const auto level = [](float blend) {
+        hk::Engine engine(kPartFs, hk::kBlockSize);
+        engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+        engine.params().set(hk::ParamId::AmbienceScene, 4.0f);
+        engine.params().set(hk::ParamId::AmbienceEvolve, 0.0f);
+        engine.params().set(hk::ParamId::AmbienceBlend, blend);
+        std::vector<float> out;
+        renderSeconds(engine, 1.0, out);
+        return rmsOf(out, 24000);
+    };
+    CHECK_NEAR(level(0.0f), level(1.0f), 1e-9);
+}
+
+TEST_CASE("ambience: events give scenes their character") {
+    constexpr float kNight = 10.0f, kRoom = 4.0f;
+    // Crickets are high and pulsed: much brighter than room tone, and far from steady in level.
+    CHECK(crossingRate(ambience(kNight)) > 3.0 * crossingRate(ambience(kRoom)));
+    const std::vector<float> night = ambience(kNight);
+    double quietest = 1e9, loudest = 0.0;
+    const size_t window = 2400;
+    for (size_t i = 4800; i + window < night.size(); i += window) {
+        const double rms = rmsOf(std::vector<float>(night.begin() + static_cast<std::ptrdiff_t>(i),
+                                                    night.begin() + static_cast<std::ptrdiff_t>(i + window)));
+        quietest = std::min(quietest, rms);
+        loudest = std::max(loudest, rms);
+    }
+    CHECK(loudest > 2.0 * quietest);
 }
 
 TEST_CASE("ambience: scenes differ, and level scales them") {

@@ -1,19 +1,17 @@
 /**
  * @file Ambience.h
- * @brief Environmental sound generated in real time: rain, wind, ocean, room tone and vinyl.
+ * @brief The surroundings of a patch: up to two scenes, placed around the music.
  *
- * Nothing here is a recording. Natural textures are mostly shaped noise, so each scene is a small
- * model of how its sound is made:
- *  - Rain is a soft bed plus individual drops, each a tiny decaying resonance. The drops, not the
- *    hiss, are what make it read as rain.
- *  - Wind is noise through resonances that a slow random walk moves, the way gusts change the
- *    turbulence around an obstacle.
- *  - Ocean is low noise under swells of irregular length, opening up as each wave breaks.
- *  - Room tone is the rumble and faint mains hum of a quiet building.
- *  - Vinyl is surface hiss and low rumble with random crackle.
+ * Two scenes can run together (rain on a window with a fire in the room). The shared stage then
+ * sets how they sit around the instruments:
+ *  - Distance moves them away: distant sound loses its highs and level to the air.
+ *  - Width sets how far they spread.
+ *  - Evolve lets the level wander slowly, so a long scene never sounds like a loop.
+ *  - Duck lowers them while you play, as an engineer would ride a fader, and brings them back in
+ *    the pauses, so a loud scene never fights the music.
  *
- * Left and right use independent noise, so scenes stay wide. Ambience is mixed before the room, so it shares the patch's space. It is a patch-wide
- * sound like Room and Output, plays with no keys held, and is skipped completely while off.
+ * Ambience is mixed before the room, so it shares the patch's space. It belongs to the whole patch
+ * like Room and Output, plays with no keys held, and is skipped completely while off.
  */
 #pragma once
 
@@ -22,64 +20,47 @@
 
 #include "dsp/Filters.h"
 #include "dsp/Random.h"
+#include "dsp/Simd.h"
+#include "fx/AmbienceScene.h"
 
 namespace hk {
 
 struct AmbienceSettings {
-    int32_t scene = 0;    ///< 0 off, 1 rain, 2 wind, 3 ocean, 4 room, 5 vinyl.
-    float level = 0.5f;   ///< 0..1.
-    float tone = 0.0f;    ///< -1 dark .. +1 bright.
-    float motion = 0.5f;  ///< 0..1: how busy the scene is (rain density, gustiness, ...).
+    int32_t scene = 0, scene2 = 0;  ///< 0 off; see AmbienceScene.h.
+    float level = 0.5f;
+    float blend = 0.5f;     ///< 0 first scene only, 0.5 both at full level, 1 second only.
+    float tone = 0.0f;      ///< -1 dark .. +1 bright.
+    float motion = 0.5f;    ///< 0..1.
+    float distance = 0.0f;  ///< 0 close .. 1 far away.
+    float width = 1.0f;     ///< 0 mono, 1 as generated, 1.5 extra wide.
+    float duck = 0.0f;      ///< 0 none .. 1 falls about 18 dB while playing.
+    float evolve = 0.25f;   ///< Depth of the slow level wander.
 };
 
 class Ambience {
 public:
     void prepare(double sampleRate);
 
-    /** Adds the scene to a stereo block. Does nothing while off. */
-    void process(float* left, float* right, int32_t frames, const AmbienceSettings& s) noexcept;
+    /**
+     * Adds the surroundings to a stereo block. Skipped entirely while both scenes are off.
+     * @param playingLevel  Peak of the instruments in this block, for ducking.
+     */
+    void process(float* left, float* right, int32_t frames, const AmbienceSettings& s, float playingLevel) noexcept;
+
+    bool active(const AmbienceSettings& s) const noexcept {
+        return first_.running(s.scene) || second_.running(s.scene2);
+    }
 
 private:
-    /** One raindrop or crackle: a decaying resonance. */
-    struct Drop {
-        float re = 0.0f, im = 0.0f;
-        float cosine = 1.0f, sine = 0.0f;  ///< Rotation per sample, scaled by the decay.
-        float left = 0.0f, right = 0.0f;
-        bool active = false;
-    };
-
-    /** A second-order state-variable band-pass, tuned per block. */
-    struct Band {
-        float low = 0.0f, band = 0.0f, f = 0.1f, q = 1.0f;
-        float process(float x) noexcept {
-            low += f * band;
-            const float high = x - low - q * band;
-            band += f * high;
-            return band;
-        }
-    };
-
-    float noise(size_t channel) noexcept;
-    void startDrop(float hz, float decaySeconds, float gain, float pan) noexcept;
-    void selectScene(const AmbienceSettings& s) noexcept;
-    float blockMotion(float rate, float amount) noexcept;
-    float tickDrops(float& right) noexcept;
-
-    static constexpr size_t kDrops = 24;
-
     double fs_ = 48000.0;
-    Random rng_{0xA3B1E7ull};
-    int32_t scene_ = 0;
-    float gain_ = 0.0f;
-    std::array<float, 2> brown_{}, pinkA_{}, pinkB_{}, pinkC_{};
-    std::array<Band, 2> bandA_{}, bandB_{};
-    OnePoleLowpass toneL_, toneR_;
-    DcBlocker hissL_, hissR_;  ///< Used as a gentle high-pass for the hiss.
-    std::array<Drop, kDrops> drops_{};
-    size_t nextDrop_ = 0;
-    float walk_ = 0.5f, walkTarget_ = 0.5f;  ///< Slow random motion, 0..1.
-    double swellPhase_ = 0.0, swellRate_ = 0.1;
-    double humPhase_ = 0.0;
+    AmbienceScene first_, second_;
+    AlignedBuffer sceneL_, sceneR_;
+    OnePoleLowpass airL_, airR_;  ///< Air absorption with distance.
+    Random rng_{0xE70DAull};
+    float duckEnvelope_ = 0.0f, duckGain_ = 1.0f;
+    float wander_ = 0.0f, wanderTarget_ = 0.0f;
+    float currentDistance_ = -1.0f;
+    float gain_ = -1.0f;  ///< Last block's gain; negative until the first block.
 };
 
 }  // namespace hk

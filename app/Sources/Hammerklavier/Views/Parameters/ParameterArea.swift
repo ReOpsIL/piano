@@ -5,6 +5,7 @@ import SwiftUI
 enum ParameterPage: String, CaseIterable, Identifiable {
     case sound = "Sound"
     case effects = "Effects & Room"
+    case ambience = "Ambience"
     case keyboard = "Keyboard & Tuning"
 
     var id: String { rawValue }
@@ -13,7 +14,8 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     /// the instrument itself, so a new instrument's groups land on Sound.
     static func of(group: String) -> ParameterPage {
         switch group {
-        case "Effects", "Ambience", "Room", "Output": .effects
+        case "Effects", "Room", "Output": .effects
+        case "Ambience", "Surroundings": .ambience
         case "Keyboard", "Tuning": .keyboard
         default: .sound
         }

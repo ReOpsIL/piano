@@ -21,6 +21,9 @@ target_link_libraries(hk_render PRIVATE pianoengine_internal)
 add_executable(hk_bench tools/bench/main.cpp)
 target_link_libraries(hk_bench PRIVATE pianoengine_internal)
 
+add_executable(hk_param_audit tools/audit/main.cpp)
+target_link_libraries(hk_param_audit PRIVATE pianoengine_internal)
+
 enable_testing()
 add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp tests/TestParameters.cpp)
 target_link_libraries(hk_tests PRIVATE pianoengine_internal)

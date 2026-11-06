@@ -31,6 +31,7 @@ constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t P = kMaskParticles;
+constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe";
 constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
@@ -38,7 +39,7 @@ constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y}, {"Particles", P},
-    {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Room", ALL}, {"Output", ALL},
+    {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -369,7 +370,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Ambience (patch-wide, like Room and Output) -----------------------------------------------
     {"ambience_scene", "Scene", "Ambience", "", "A sound of the surroundings, generated in real time. Plays with no keys held.",
-     0.0f, 5.0f, 0.0f, kChoice, S::Live, ALL, "Off|Rain|Wind|Ocean|Room|Vinyl"},
+     0.0f, 13.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
     {"ambience_level", "Level", "Ambience", "", "Level of the scene.",
      0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
     {"ambience_tone", "Tone", "Ambience", "", "Darker or brighter.",
@@ -403,6 +404,22 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"aliquot", "Aliquot", "Strings", "",
      "An extra string an octave above each treble note. It is not struck, but rings in sympathy.",
      0.0f, 1.0f, 0.0f, kRebuild | kAdvanced, S::KeyModel, A},
+
+    // ---- Ambience: second scene and surroundings ---------------------------------------------------
+    {"ambience_scene2", "Scene 2", "Ambience", "", "A second scene to play with the first.",
+     0.0f, 13.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
+    {"ambience_blend", "Blend", "Ambience", "", "Balance of the two scenes: at the middle, both play in full.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"ambience_distance", "Distance", "Surroundings", "",
+     "Moves the scene away: distant sound is quieter and loses its highs.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"ambience_width", "Width", "Surroundings", "", "How far the scene spreads, from mono to extra wide.",
+     0.0f, 1.5f, 1.0f, 0, S::Live, ALL},
+    {"ambience_duck", "Duck", "Surroundings", "",
+     "Lowers the scene while you play and brings it back in the pauses.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"ambience_evolve", "Evolve", "Surroundings", "", "Lets the level wander slowly, so a long scene never sounds like a loop.",
+     0.0f, 1.0f, 0.25f, 0, S::Live, ALL},
 }};
 // clang-format on
 

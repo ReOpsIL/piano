@@ -12,7 +12,7 @@ and a SwiftUI front end lets you play it, browse its library and voice it.
 | **Synthesizer** | Two band-limited oscillators, sub and noise, up to five panned unison voices, a zero-delay resonant filter, two envelopes and an LFO |
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing |
 
-The library has **113 presets in 10 categories**, and the instruments expose about
+The library has **135 presets in 10 categories**, and the instruments expose about
 132 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
@@ -104,9 +104,15 @@ M2 Pro.
 
 ## Ambient sounds
 
-Rain, wind, ocean, room tone and vinyl are generated in real time rather than played from
-recordings, on the Effects & Room page. They play with no keys held, sit in the same room as the
-instruments, and belong to the whole patch.
+Thirteen scenes are generated in real time rather than played from recordings: rain, wind, ocean,
+room tone, vinyl, storm, stream, fire, forest, night, cave, city and cafe. They have their own
+Ambience page, play with no keys held, sit in the same room as the instruments, and belong to the
+whole patch.
+
+- **Two scenes at once:** Scene 2 and Blend, for rain on the window with a fire in the room.
+- **Motion and Tone:** how busy the scene is, and how dark or bright.
+- **Surroundings:** Distance moves it away, Width spreads it, Evolve lets it wander slowly so it
+  never sounds like a loop, and Duck lowers it while you play and brings it back in the pauses.
 
 ## Advanced controls
 
@@ -142,7 +148,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 
 Categories: Grand Pianos (13), Uprights & Vintage (6), Felt & Creative (7),
 Early Keyboards (5), Electric Pianos (24), Tonewheel Organs (13), Combo & Pipe
-Organs (6), Synthesizers (8), Particles (6), Layers & Splits (23) and Studio
+Organs (6), Synthesizers (8), Particles (20), Layers & Splits (31) and Studio
 Tools (2). Every preset is level-matched to within ±3 dB of the library
 median.
 
@@ -212,6 +218,17 @@ For the organ, the pedal row becomes a rotary Slow/Fast switch. The header
 also has a live spectrum analyser, level meters, and CPU and voice readouts.
 User presets, favourites and the last session are stored in
 `~/Library/Application Support/Hammerklavier/`.
+
+## Checking the controls
+
+```sh
+scripts/audit_controls.sh
+```
+
+This proves every control works without anyone turning a knob, in about three minutes. It sweeps
+each parameter on each instrument and on two parts, listens for a change in rendered audio, then
+drives each control through the same calls the app makes and confirms the engine received it, on
+the right part and no other. A control that does nothing fails it.
 
 ## Offline rendering
 

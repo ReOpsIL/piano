@@ -153,9 +153,11 @@ enum ParameterControlKind: Sendable, Hashable {
 }
 
 extension ParameterDescriptor {
+    private static let sharedGroups: Set<String> = ["Room", "Output", "Ambience", "Surroundings"]
+
     /// Room, Output and Ambience belong to the whole patch, so they always live on Main.
     /// The instrument is filed under Output but is chosen per part.
     var isShared: Bool {
-        (group == "Room" || group == "Output" || group == "Ambience") && id != "instrument"
+        Self.sharedGroups.contains(group) && id != "instrument"
     }
 }

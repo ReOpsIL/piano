@@ -162,7 +162,9 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     if (id == P::FxChorusRate) return {"Tine Chorus Ballad", {}};
     if (id == P::FxDelayTime || id == P::FxDelayFeedback) return {"Tine Space Echo", {}};
     if (id == P::RotarySpeed) return {"Gospel", {}};
-    if (id == P::AmbienceLevel || id == P::AmbienceTone || id == P::AmbienceMotion) {
+    if (id == P::AmbienceBlend) return {"Concert Grand", {{P::AmbienceScene, 1.0f}, {P::AmbienceScene2, 2.0f}}};
+    if (id == P::AmbienceLevel || id == P::AmbienceTone || id == P::AmbienceMotion || id == P::AmbienceDistance ||
+        id == P::AmbienceWidth || id == P::AmbienceDuck || id == P::AmbienceEvolve) {
         return {"Concert Grand", {{P::AmbienceScene, 1.0f}}};
     }
     if (spec.instruments == hk::kMaskParticles) return {"Frozen Bells", {{P::ParticleDensity, 40.0f}}};

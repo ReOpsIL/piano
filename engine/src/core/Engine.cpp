@@ -544,10 +544,20 @@ void Engine::finishBlock() noexcept {
     const ParameterStore& store = main_->params();
     AmbienceSettings scene;
     scene.scene = static_cast<int32_t>(store.get(ParamId::AmbienceScene));
+    scene.scene2 = static_cast<int32_t>(store.get(ParamId::AmbienceScene2));
     scene.level = store.get(ParamId::AmbienceLevel);
+    scene.blend = store.get(ParamId::AmbienceBlend);
     scene.tone = store.get(ParamId::AmbienceTone);
     scene.motion = store.get(ParamId::AmbienceMotion);
-    ambience_.process(L, R, kBlockSize, scene);
+    scene.distance = store.get(ParamId::AmbienceDistance);
+    scene.width = store.get(ParamId::AmbienceWidth);
+    scene.duck = store.get(ParamId::AmbienceDuck);
+    scene.evolve = store.get(ParamId::AmbienceEvolve);
+    if (ambience_.active(scene)) {
+        float playing = 0.0f;
+        for (size_t n = 0; n < B; ++n) playing = std::max({playing, std::abs(L[n]), std::abs(R[n])});
+        ambience_.process(L, R, kBlockSize, scene, playing);
+    }
 
     // Room. Mix is a send into the reverb rather than a level after it: the same in a steady state
     // (the reverb is linear), but a patch with a drier room lets the existing tail ring out.

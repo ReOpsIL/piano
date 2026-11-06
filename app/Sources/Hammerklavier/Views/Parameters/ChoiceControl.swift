@@ -76,3 +76,44 @@ struct ChoiceControl: View {
         return max(26, CGFloat(longest) * 6.4 + 14)
     }
 }
+
+/// A choice with too many options for a row of segments, such as the ambient scenes.
+struct ChoiceMenu: View {
+    let parameter: ParameterState
+
+    @Environment(EngineController.self) private var controller
+
+    private var descriptor: ParameterDescriptor { parameter.descriptor }
+
+    var body: some View {
+        Menu {
+            ForEach(Array(descriptor.choices.enumerated()), id: \.offset) { index, label in
+                Button(label) {
+                    controller.setValue(descriptor.minValue + Float(index), for: parameter)
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(descriptor.choiceLabel(for: parameter.value) ?? "")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Palette.accentHot)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .frame(width: 118, height: 26)
+            .background(Capsule().fill(Palette.well.shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1))))
+            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(descriptor.description)
+        .accessibilityLabel(descriptor.name)
+        .accessibilityValue(descriptor.choiceLabel(for: parameter.value) ?? "")
+    }
+}

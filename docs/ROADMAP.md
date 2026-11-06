@@ -10,6 +10,8 @@ Out of scope, by decision: the per-note editor, recorded ambient sounds, sample 
 SoundFont loading. MP3 is replaced by AAC (`.m4a`): Core Audio cannot encode MP3, AAC needs no
 dependency and sounds better at the same bitrate.
 
+Audit every control with `scripts/audit_controls.sh` after adding or rewiring parameters.
+
 ## P0: layer engine
 
 - [x] **Named parts.** Four parts with fixed roles: Main and Coupled stack, Lower sits on a split,
@@ -58,3 +60,59 @@ engine reached 200 % on callbacks with no events, while p50 stayed the same.
 - [x] **Harpsichord string counts.** One string per register, not a grand's 1/2/3 layout.
 - [x] **Aliquot mode.** Optional fourth string an octave up on the treble keys. It is not struck
       and not part of the coupled unison, as on the real instruments, so the 3-string solver stays.
+
+# Next stage
+
+Proposed 2026-11-05, for the user to reorder. Everything above is done. Sizes: S a day or less of
+work, M a few days, L a week or more.
+
+## Polish first
+
+- [ ] **C2 fundamental.** Still -10 dB against the strongest partial, against -22 to -26 dB on the
+      real pianos. The likeliest remaining cause of the original "bass guitar" complaint. (M)
+- [ ] **Small gaps.** Morph glide time has no control. The modified dot ignores parts. Parts that
+      are off and the take formats are forgotten at quit. (S)
+- [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
+      it does so in the right direction across the range, or live while a note is held. (M)
+
+## P1: playing tools
+
+Built for one on/off pedal and no wheels, so they do the work a keyboardist's hands cannot.
+
+- [ ] **Arpeggiator and strum.** Per part, in time. Turns a held chord into movement, and pairs
+      well with Particles and pads. (M)
+- [ ] **Looper.** Record a phrase, keep playing over it, overdub on other parts. Builds directly
+      on capture and playback. (M)
+- [ ] **Macros.** Four on-screen controls per patch, each moving several parameters at once, as
+      Morph does for the balance. The foundation of a modulation system. (M)
+
+## P1: new instruments from the modal engine
+
+The string model already does this physics, so these are mostly new mode tables and exciters.
+
+- [ ] **Mallets and bells.** Vibraphone, marimba, celesta, glockenspiel, kalimba. (M)
+- [ ] **Plucked strings.** Clavinet, harp, dulcimer, cimbalom. (M)
+
+## P2: deeper sound
+
+- [ ] **Microphones.** Listening position and mic distance on the acoustic pianos: close and bright,
+      or from the hall. The most useful control Pianoteq has that we do not. (L)
+- [ ] **Particles from real sound.** Grains taken from a live part instead of tables: freeze the
+      piano's last chord into a cloud. The most distinctive thing on this list. (L)
+- [ ] **Reverb types.** Plate, spring and chamber beside the current room, with a send per part. (M)
+- [ ] **Master chain.** Compressor and tape saturation, and an EQ per part. (M)
+
+## P2: workflow
+
+- [ ] **Compare and undo.** A/B between two versions of a sound, undo for knob changes, and a
+      Randomise that stays musical. (M)
+- [ ] **Set lists.** An ordered list of patches for a gig, stepped from the Mac keyboard. (S)
+- [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
+
+## P3: reach
+
+- [ ] **Plugin.** An Audio Unit, so it runs inside Logic and other hosts. The largest item here, and
+      the one that most widens who can use it. (L)
+- [ ] **MPE.** Per-note expression, for controllers that have it. (M)
+- [ ] **Multi-core parts.** Render parts on several real-time threads, if layered patches ever need
+      more than one core. Not needed at 43 %. (L)

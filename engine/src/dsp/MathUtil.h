@@ -63,4 +63,11 @@ inline float onePoleCoefficient(double timeConstantSec, double updateRateHz) noe
     return static_cast<float>(std::exp(-1.0 / (timeConstantSec * updateRateHz)));
 }
 
+/** Sine of 2 pi t for t in 0..1: a cheap parabolic approximation refined once. */
+inline float fastSine(float t) noexcept {
+    const float x = t < 0.5f ? t : t - 1.0f;  // -0.5 .. 0.5
+    const float y = 16.0f * x * (0.5f - (x < 0.0f ? -x : x));
+    return 0.225f * (y * (y < 0.0f ? -y : y) - y) + y;
+}
+
 }  // namespace hk
