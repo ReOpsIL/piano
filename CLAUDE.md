@@ -100,6 +100,10 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
   - `MIDI/`: CoreMIDI and UMP decoding.
   - `Views/`, `Theme/`, `Input/`.
+  - `Library/`: the library browser. `SoundPreview` plays a few notes when a sound is chosen, and
+    `PresetScroller` steps through sounds from the header.
+  - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new
+    control there only if it shapes tone and cannot silence a patch.
   - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the
     stage view. Macros may only name controls that take effect live, not ones that rebuild a model.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.

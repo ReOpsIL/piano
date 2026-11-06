@@ -14,6 +14,7 @@ final class MIDIEventRouter: Sendable {
     private let counter = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     private let stepping = OSAllocatedUnfairLock(initialState: StepState())
     private let stepHandler = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    private let noteWatcher = OSAllocatedUnfairLock<(@Sendable (Int) -> Void)?>(initialState: nil)
 
     /// What is watched for on the way to the engine.
     private struct StepState {
@@ -36,6 +37,11 @@ final class MIDIEventRouter: Sendable {
     var onStep: (@Sendable () -> Void)? {
         get { stepHandler.withLock { $0 } }
         set { stepHandler.withLock { $0 = newValue } }
+    }
+
+    /// Calls `watcher`, on the MIDI thread, with each note played. Only set while it is needed.
+    func watchNotes(_ watcher: (@Sendable (Int) -> Void)?) {
+        noteWatcher.withLock { $0 = watcher }
     }
 
     func setStepControl(_ control: StepControl) {
@@ -111,6 +117,9 @@ final class MIDIEventRouter: Sendable {
         counter.withLock { $0 &+= 1 }
         if handlesStep(message) { return }
         guard let handle = engine.withLock({ $0 }) else { return }
+        if message.bytes.0 & 0xF0 == 0x90, message.bytes.2 > 0, let watcher = noteWatcher.withLock({ $0 }) {
+            watcher(Int(message.bytes.1))
+        }
         var bytes = message.bytes
         withUnsafeBytes(of: &bytes) { raw in
             guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }

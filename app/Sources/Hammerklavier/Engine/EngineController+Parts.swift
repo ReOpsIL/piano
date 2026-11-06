@@ -31,6 +31,7 @@ extension EngineController {
     /// Shows `part` in the parameter cards and makes it the library's target.
     func selectPart(_ part: KeyboardPart) {
         guard part != selectedPart else { return }
+        rollHistory = []
         presetStates[selectedPart] = currentPresetState
         selectedPart = part
         let state = presetStates[part] ?? PartPresetState()

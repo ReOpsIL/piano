@@ -150,6 +150,13 @@ M2 Pro.
 - **Set lists:** songs in order, each with its patches. Arrow keys step them. Without a set, they
   step your favourites. A set can also step from a learned MIDI note or controller, or from two
   quick taps of the sustain pedal if you turn that on.
+- **Choosing a sound:** scroll over the sound's name in the header to step through the library.
+  Each sound plays a few notes when you choose it, here and in the library, so you hear it without
+  touching a key. Your own playing cuts the phrase off. Turn **play notes** off in the library's
+  footer for a gig. Set lists, ⌘[ and ⌘] always change sound silently.
+- **Dice:** the button beside the sound's name moves many of its controls at random, from the
+  saved patch, so it stays that patch however often you roll. Volume, tuning, tempo and playing
+  tools stay put. The arrow next to it steps back, and Save Current As… keeps a sound you like.
 - **Macros:** four faders on every patch, each moving several controls at once. The centre is the
   patch as saved, and a double-click returns to it.
 - **CPU meter:** in the header, with the count of any clicks. Click it for the details and the

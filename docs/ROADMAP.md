@@ -188,8 +188,11 @@ work, M a few days, L a week or more.
 
 ## P2: workflow
 
-- [ ] **Compare and undo.** A/B between two versions of a sound, undo for knob changes, and a
-      Randomise that stays musical. (M)
+- [x] **Hearing a sound.** A few notes when a sound is chosen, in the library or by scrolling over
+      its name in the header. Off for a gig with one switch, and silent while recording or looping.
+- [x] **Dice.** Rolls many controls from the saved patch, within limits (`SoundRandomizer`), with a
+      step back.
+- [ ] **Compare and undo.** A/B between two versions of a sound, and undo for knob changes. (M)
 - [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
 
 ## P3: reach

@@ -113,11 +113,25 @@ struct LibraryFooter: View {
 
     private var hints: some View {
         HStack(spacing: 10) {
+            previewSwitch
             hint("↑↓", "audition")
             hint("←→", "section")
             hint("↩", "keep")
             hint("esc", "close")
         }
+    }
+
+    private var previewSwitch: some View {
+        @Bindable var preview = controller.preview
+        return Toggle(isOn: $preview.isEnabled) {
+            Text("play notes")
+                .font(Typography.caption)
+                .foregroundStyle(Palette.textTertiary)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .tint(Palette.accent)
+        .help("Plays a few notes when you choose a sound. Turn this off on stage.")
     }
 
     private func hint(_ key: String, _ text: String) -> some View {

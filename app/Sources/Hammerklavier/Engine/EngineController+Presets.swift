@@ -128,6 +128,7 @@ extension EngineController {
 
     /// Makes the current values the baseline of `reference`.
     private func adopt(_ reference: PresetReference) {
+        rollHistory = []
         presetName = reference.name
         loadedPreset = reference
         baseline = parameters.map(\.value)

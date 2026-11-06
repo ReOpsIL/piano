@@ -226,9 +226,13 @@ final class LibraryBrowserModel {
         auditionTask?.cancel()
         auditionTask = nil
         // Re-selecting the preset that is already loaded keeps any edits.
-        guard item.reference != controller?.loadedPreset else { return }
+        guard item.reference != controller?.loadedPreset else {
+            controller?.previewSound(item)
+            return
+        }
         guard debounced else {
             controller?.load(item, recordsRecent: false)
+            controller?.previewSound(item)
             return
         }
         auditionTask = Task { @MainActor [weak self] in
@@ -236,6 +240,7 @@ final class LibraryBrowserModel {
             guard !Task.isCancelled, let self else { return }
             self.auditionTask = nil
             self.controller?.load(item, recordsRecent: false)
+            self.controller?.previewSound(item)
         }
     }
 

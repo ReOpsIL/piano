@@ -9,10 +9,13 @@ struct HeaderView: View {
     private static let trafficLightInset: CGFloat = 78
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 16) {
             Wordmark()
             Spacer(minLength: 12)
-            PresetPill()
+            HStack(spacing: 8) {
+                PresetPill()
+                RollButtons()
+            }
             Spacer(minLength: 12)
             MIDIIndicator()
             divider

@@ -43,6 +43,12 @@ final class EngineController {
     let library: PresetLibrary
     /// The library browser overlay.
     let browser = LibraryBrowserModel()
+    /// Plays a few notes when a sound is chosen.
+    let preview = SoundPreview()
+    /// Steps through the library from the preset pill.
+    let scroller = PresetScroller()
+    /// Settings from before each roll of the dice, newest last.
+    var rollHistory: [[Float]] = []
 
     // Preset state, written by EngineController+Presets.swift (hence not
     // private(set), which would confine the setters to this file).
@@ -133,7 +139,7 @@ final class EngineController {
     @ObservationIgnored let store = PresetStore()
     /// The take being recorded, if any.
     @ObservationIgnored var takeRecorder: TakeRecorder?
-    @ObservationIgnored private let router = MIDIEventRouter()
+    @ObservationIgnored let router = MIDIEventRouter()
     @ObservationIgnored private var audioHost: AudioHost?
     @ObservationIgnored private var midiInput: MIDIInput?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -183,6 +189,8 @@ final class EngineController {
         if let macros = session?.macros, macros.count == MacroLibrary.count { macroPositions = macros }
         if let formats = session?.takeFormats { take.formats = formats }
         browser.attach(self)
+        preview.attach(self)
+        scroller.attach(self)
         setLists.loadPatch = { [weak self] reference in self?.loadSetPatch(reference) }
         setLists.onStepControlChange = { [router] control in router.setStepControl(control) }
         router.setStepControl(setLists.step)
@@ -220,7 +228,10 @@ final class EngineController {
             midiInput.start()
             if let error = midiInput.lastError, problem == nil { problem = error }
 
-            computerKeyboard.onNoteOn = { [weak self] note, velocity in self?.currentEngine?.noteOn(note, velocity: velocity) }
+            computerKeyboard.onNoteOn = { [weak self] note, velocity in
+                self?.preview.stop(keeping: note)
+                self?.currentEngine?.noteOn(note, velocity: velocity)
+            }
             computerKeyboard.onNoteOff = { [weak self] note in self?.currentEngine?.noteOff(note) }
             computerKeyboard.onSustain = { [weak self] down in self?.setPedal(.sustain, down ? 1 : 0) }
             computerKeyboard.onMorphGlide = { [weak self] in self?.glideMorph() }
@@ -475,6 +486,7 @@ final class EngineController {
 
     /// Starts a note from the on-screen keyboard.
     func noteOn(_ note: Int, velocity: Float) {
+        preview.stop(keeping: note)
         mouseNote = note
         currentEngine?.noteOn(note, velocity: velocity)
     }
@@ -490,6 +502,7 @@ final class EngineController {
     }
 
     func allNotesOff() {
+        preview.stop()
         computerKeyboard.releaseAll()
         currentEngine?.allNotesOff()
     }

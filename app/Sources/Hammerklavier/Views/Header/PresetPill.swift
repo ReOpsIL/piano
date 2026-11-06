@@ -2,16 +2,17 @@ import SwiftUI
 
 /// The header's single preset control: a pill showing the instrument glyph,
 /// the preset name, its category in a muted caption and an amber "modified"
-/// dot. Clicking it opens the library; ⌘[ / ⌘] and ⌘L live in the Play menu.
+/// dot. Clicking it opens the library, and scrolling over it steps through the
+/// sounds; ⌘[ / ⌘] and ⌘L live in the Play menu.
 ///
-/// It deliberately has no arrows or menu chevrons — browsing happens in the
-/// library, which is one click (or ⌘L) away and far better at it.
+/// It deliberately has no arrows or menu chevrons: the library is one click (or
+/// ⌘L) away and far better at browsing.
 struct PresetPill: View {
     @Environment(EngineController.self) private var controller
     @State private var isHovering = false
 
     var body: some View {
-        let instrument = controller.instrument
+        let instrument = controller.scroller.pending?.instrument ?? controller.instrument
         Button {
             controller.browser.toggle()
         } label: {
@@ -19,14 +20,14 @@ struct PresetPill: View {
                 InstrumentGlyph(instrument: instrument, size: 24, isLit: isHovering)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(controller.presetName)
+                        Text(controller.scroller.pending?.name ?? controller.presetName)
                             .font(Typography.presetName)
                             .foregroundStyle(Palette.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        ModifiedDot(isModified: controller.isModified)
+                        ModifiedDot(isModified: controller.isModified && controller.scroller.pending == nil)
                     }
-                    Text(controller.presetCategory ?? "Unsaved sound")
+                    Text(controller.scroller.pending?.category ?? controller.presetCategory ?? "Unsaved sound")
                         .font(Typography.caption)
                         .tracking(1.0)
                         .foregroundStyle(Palette.textTertiary)
@@ -39,18 +40,32 @@ struct PresetPill: View {
             }
             .padding(.leading, 6)
             .padding(.trailing, 14)
-            .frame(width: 260, height: 38)
+            .frame(width: 232, height: 38)
             .background(background)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .onHover { isHovering = $0 }
+        .onHover(perform: hover)
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .help(helpText)
         .accessibilityLabel("Preset: \(controller.presetName)")
         .accessibilityValue(controller.isModified ? "modified" : "")
         .accessibilityHint("Opens the preset library")
+    }
+
+    /// While the pointer is here, scrolling changes the sound.
+    private func hover(_ inside: Bool) {
+        isHovering = inside
+        let scrollID = "presetPill"
+        if inside {
+            let scroller = controller.scroller
+            ScrollWheelMonitor.shared.activate(scrollID) { delta, precise in
+                scroller.scroll(delta, precise: precise)
+            }
+        } else {
+            ScrollWheelMonitor.shared.deactivate(scrollID)
+        }
     }
 
     private var background: some View {
@@ -66,7 +81,7 @@ struct PresetPill: View {
 
     private var helpText: String {
         let description = controller.library.item(for: controller.loadedPreset)?.description
-        return [description, "Click or press ⌘L to open the library · ⌘[ ⌘] previous/next"]
+        return [description, "Click or press ⌘L to open the library · Scroll to step through sounds · ⌘[ ⌘] previous/next"]
             .compactMap { $0 }
             .joined(separator: "\n")
     }

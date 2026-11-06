@@ -143,3 +143,85 @@ final class StepControlTests: XCTestCase {
         wait(for: [learned], timeout: 1)
     }
 }
+
+final class PreviewPhraseTests: XCTestCase {
+    func testEachKindOfSoundGetsItsPhrase() {
+        XCTAssertEqual(PreviewPhrase.notes(for: nil), PreviewPhrase.rising)
+        XCTAssertEqual(PreviewPhrase.notes(category: "Grand Pianos", tags: ["warm"]), PreviewPhrase.rising)
+        XCTAssertEqual(PreviewPhrase.notes(category: "Poly Synths", tags: ["pad"]), PreviewPhrase.heldChord)
+        XCTAssertEqual(PreviewPhrase.notes(category: "Particles", tags: []), PreviewPhrase.heldChord)
+        XCTAssertEqual(PreviewPhrase.notes(category: "Bass & Leads", tags: ["bass"]), PreviewPhrase.bassLine)
+        XCTAssertEqual(PreviewPhrase.notes(category: "Bass & Leads", tags: ["lead"]), PreviewPhrase.leadLine)
+    }
+
+    func testPhrasesAreShortAndInRange() {
+        for phrase in [PreviewPhrase.rising, PreviewPhrase.heldChord, PreviewPhrase.bassLine, PreviewPhrase.leadLine] {
+            let end = phrase.map { $0.start + $0.length }.max() ?? 0
+            XCTAssertLessThanOrEqual(end, 2500)
+            XCTAssertTrue(phrase.allSatisfy { (21...108).contains($0.note) && $0.velocity > 0 && $0.length > 0 })
+        }
+    }
+}
+
+final class SoundRandomizerTests: XCTestCase {
+    /// Repeatable rolls, so a failure can be reproduced.
+    private struct Generator: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return state ^ (state >> 33)
+        }
+    }
+
+    private let descriptors = ParameterDescriptor.loadAll()
+    private var defaults: [Float] { descriptors.map(\.defaultValue) }
+
+    private func roll(_ instrument: Instrument, shared: Bool = true, seed: UInt64 = 1) -> [Int: Float] {
+        var generator = Generator(state: seed)
+        return SoundRandomizer.roll(descriptors, base: defaults, instrument: instrument, includesShared: shared,
+                                    using: &generator)
+    }
+
+    func testEveryListedControlExists() {
+        let ids = Set(descriptors.map(\.id))
+        XCTAssertEqual(Set(SoundRandomizer.knobs.keys).subtracting(ids), [])
+        XCTAssertEqual(Set(SoundRandomizer.choices.keys).subtracting(ids), [])
+    }
+
+    func testARollMovesManyControlsOfThatInstrument() {
+        for instrument in Instrument.allCases {
+            let moved = roll(instrument).filter { $0.value != defaults[$0.key] }
+            XCTAssertGreaterThan(moved.count, 8, "\(instrument)")
+            XCTAssertTrue(moved.keys.allSatisfy { descriptors[$0].isVisible(for: instrument) })
+        }
+    }
+
+    func testValuesStayInRangeAndNearTheirKnobPosition() {
+        for instrument in Instrument.allCases {
+            for seed in 1...50 {
+                for (position, value) in roll(instrument, seed: UInt64(seed)) {
+                    let descriptor = descriptors[position]
+                    XCTAssertTrue((descriptor.minValue...descriptor.maxValue).contains(value))
+                    guard let reach = SoundRandomizer.knobs[descriptor.id] else { continue }
+                    let travel = abs(descriptor.normalized(value) - descriptor.normalized(defaults[position]))
+                    XCTAssertLessThanOrEqual(travel, reach.share + 0.001, descriptor.id)
+                }
+            }
+        }
+    }
+
+    func testLevelTuningAndPlayingToolsNeverMove() {
+        let protected: Set<String> = [
+            "volume", "instrument", "tuning_a4", "temperament", "tempo", "polyphony", "synth_unison",
+            "synth_osc2_semitones", "arp_on", "chord_follow", "modal_type", "ep_type", "organ_type",
+            "rotary_speed", "synth_filter_type", "particle_source",
+        ]
+        for instrument in Instrument.allCases {
+            XCTAssertTrue(roll(instrument).keys.allSatisfy { !protected.contains(descriptors[$0].id) })
+        }
+    }
+
+    func testAnotherPartLeavesTheSharedRoomAlone() {
+        XCTAssertTrue(roll(.acoustic, shared: false).keys.allSatisfy { !descriptors[$0].isShared })
+    }
+}
