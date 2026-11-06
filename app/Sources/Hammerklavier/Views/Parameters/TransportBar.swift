@@ -82,6 +82,8 @@ private struct FormatToggle: View {
             Text(title)
                 .font(Typography.caption)
                 .tracking(1)
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(isOn ? Palette.accent : Palette.textTertiary)
                 .contentShape(Rectangle())
         }

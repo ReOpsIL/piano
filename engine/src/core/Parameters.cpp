@@ -38,7 +38,7 @@ constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Hammer", A}, {"Strings", A}, {"Scale", A}, {"Soundboard", A}, {"Case", A}, {"Action", A},
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
-    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y}, {"Particles", P},
+    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P},
     {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
@@ -450,6 +450,36 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"case_wood", "Wood", "Case", "",
      "Soft wood absorbs and sounds dark. Hard maple is stiffer and holds its upper resonances longer.",
      -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
+
+    // ---- Synthesizer voice features ----------------------------------------------------------------
+    {"synth_pulse_width", "Pulse Width", "Oscillators", "", "Shape of the pulse wave: hollow at the centre, thin and nasal towards the edges.",
+     0.05f, 0.95f, 0.5f, 0, S::Live, Y},
+    {"synth_sync", "Sync", "Oscillators", "", "Osc 1 restarts with Osc 2. Sweep Osc 1's pitch with Poly Mod for the tearing lead sound.",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, Y},
+    {"synth_filter_type", "Type", "Filter", "", "2-pole is open and vocal, 4-pole is smooth and heavy. Band, High and Notch thin the sound out.",
+     0.0f, 4.0f, 0.0f, kChoice, S::Live, Y, "2-Pole|4-Pole|Band|High|Notch"},
+    {"synth_drive", "Drive", "Filter", "", "Pushes the oscillators into the filter: thicker and more compressed.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_poly_env", "From Env", "Poly Mod", "", "The filter envelope sends this much to the destination, on each note separately.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_poly_osc", "From Osc 2", "Poly Mod", "", "Osc 2 sends this much to the destination at audio rate: bells, clangs and growls.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_poly_dest", "To", "Poly Mod", "", "What Poly Mod moves.",
+     0.0f, 2.0f, 0.0f, kChoice, S::Live, Y, "Pitch|Width|Filter"},
+    {"synth_voice_mode", "Play", "Voices", "", "Poly plays chords. Mono plays one note. Legato plays one note and restarts it only after a gap.",
+     0.0f, 2.0f, 0.0f, kChoice, S::Live, Y, "Poly|Mono|Legato"},
+    {"synth_glide", "Glide", "Voices", "s", "Time to slide from the last note to the new one.",
+     0.0f, 2.0f, 0.0f, 0, S::Live, Y},
+    {"synth_vintage", "Vintage", "Voices", "", "Makes each key a slightly different voice, in tuning, filter and envelope, as on an old analogue synth.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_pan_spread", "Pan Spread", "Voices", "", "Places each new note somewhere else in the stereo field.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+    {"synth_lfo_shape", "Shape", "Modulation", "", "Shape of the LFO. S&H jumps to a new random value each cycle.",
+     0.0f, 4.0f, 0.0f, kChoice, S::Live, Y, "Sin|Tri|Saw|Sq|S&H"},
+    {"synth_lfo_delay", "Delay", "Modulation", "s", "Time for the LFO to fade in on each note: vibrato that arrives by itself, with no wheel.",
+     0.0f, 3.0f, 0.0f, 0, S::Live, Y},
+    {"synth_lfo_pulse", "Pulse Width", "Modulation", "", "LFO to the pulse width: a slow, moving, chorus-like shimmer.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, Y},
 }};
 // clang-format on
 

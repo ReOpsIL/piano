@@ -27,6 +27,9 @@ constexpr float kCaseGain = 1.0f;              ///< Rim and key-bed thump, which
 constexpr float kCaseStrike = 0.55f;           ///< How hard a strike shakes the case, as a Knock setting.
 constexpr float kCaseStrikeFadeMidi = 84.0f;   ///< Above C6 a strike shakes the case less...
 constexpr float kCaseStrikeFadeDb = 1.5f;      ///< ...by this much per semitone.
+constexpr float kCaseSoftKeyLow = 60.0f;       ///< Below C4 a soft hammer shakes the case as hard as any...
+constexpr float kCaseSoftKeyHigh = 84.0f;      ///< ...and by C6 the case follows the felt in full.
+constexpr float kCasePluckStrike = 0.3f;       ///< A quill has no hammer mass to throw at the frame.
 constexpr float kCaseLevelUnity = 0.5f;        ///< Case Level at which the case sits at its fitted level.
 constexpr float kKeyLevelFloorDb = -110.0f;    ///< Energy (dB) shown as level 0 on the UI.
 constexpr float kKeyLevelRangeDb = 90.0f;
@@ -104,13 +107,16 @@ void PianoInstrument::swapInNewModels() noexcept {
 // Events
 // ---------------------------------------------------------------------------------------------
 
+double PianoInstrument::hammerStiffnessScale() const noexcept {
+    return std::pow(10.0, (params_.get(ParamId::HammerHardness) - 0.5) * 1.6);
+}
+
 void PianoInstrument::computeStrike(const KeyModel& model, float velocity, float unaCorda) noexcept {
     HammerStrike strike;
     strike.speed = velocityToHammerSpeed(velocity, params_.get(ParamId::VelocityCurve));
     // Hardness knob: +-0.8 decades of felt stiffness. The una corda shift also brings
     // less-compacted felt into play, so it softens the strike a little.
-    strike.stiffnessScale = std::pow(10.0, (params_.get(ParamId::HammerHardness) - 0.5) * 1.6) *
-                            (1.0 - 0.35 * soft_);
+    strike.stiffnessScale = hammerStiffnessScale() * (1.0 - 0.35 * soft_);
     strike.exponentOffset = (params_.get(ParamId::HammerHardening) - 0.5) * 0.8;
     strike.massScale = params_.get(ParamId::HammerMass);
     strike.struckStrings = static_cast<double>(model.design.stringCount) - unaCorda;
@@ -140,8 +146,20 @@ void PianoInstrument::noteOn(int32_t key, float velocity) noexcept {
     // The case rings at each strike even with the noises off: that is the box, not a noise. Treble
     // hammers are light and strike far from the rim's low modes, and those notes die within a
     // fraction of a second, so a full strike left a boom only 4 dB below the note at A#7.
-    const float aboveFade = std::max(0.0f, static_cast<float>(model.design.midi) - kCaseStrikeFadeMidi);
-    case_.strike(MechanicalNoise::knockStrength(velocity, kCaseStrike) * dbToGain(-kCaseStrikeFadeDb * aboveFade));
+    const auto midi = static_cast<float>(model.design.midi);
+    const float aboveFade = std::max(0.0f, midi - kCaseStrikeFadeMidi);
+    float shake = MechanicalNoise::knockStrength(velocity, kCaseStrike) * dbToGain(-kCaseStrikeFadeDb * aboveFade);
+    if (params_.get(ParamId::Excitation) >= 0.5f) {
+        shake *= kCasePluckStrike;
+    } else {
+        // Soft felt spreads the blow over more time than a treble string's period, so the note
+        // itself becomes quiet and an unchanged shake booms under it. This is a balance rule, not
+        // a measurement: only felt softer than the default counts, so the fitted grand stays put.
+        const float softness = std::min(1.0f, static_cast<float>(hammerStiffnessScale()));
+        const float reach = std::clamp((midi - kCaseSoftKeyLow) / (kCaseSoftKeyHigh - kCaseSoftKeyLow), 0.0f, 1.0f);
+        shake *= std::pow(softness, reach);
+    }
+    case_.strike(shake);
 }
 
 void PianoInstrument::noteOff(int32_t key) noexcept {

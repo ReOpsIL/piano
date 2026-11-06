@@ -13,7 +13,7 @@ import Foundation
 ///     HK_PRESET="Full Organ"   load this factory preset once audio is running
 ///     HK_OPEN_LIBRARY=1        open the preset library at launch
 ///     HK_PART=coupled          select this part (main, lower, coupled, pedal)
-///     HK_PAGE=effects          show this parameter page (sound, body, effects, ambience, keyboard)
+///     HK_PAGE=effects          show this parameter page (sound, body, mod, effects, ambience, keyboard)
 ///     HK_NOTES=57,60,64,67     hold these MIDI notes
 ///     HK_FLOAT=1               float the window in front without taking focus, so it keeps drawing
 ///     HK_MUTE=1                run the engine and meters, but send nothing to the speakers

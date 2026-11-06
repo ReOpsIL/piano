@@ -85,6 +85,13 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
             if (instrument == hk::kMaskElectric) return {{P::FxRotary, 1.0f}};
             return {};
         case P::SynthSpread: return {{P::SynthUnison, 3.0f}};
+        case P::SynthPulseWidth: return {{P::SynthWave1, 1.0f}};
+        case P::SynthLfoPulse: return {{P::SynthWave1, 1.0f}, {P::SynthLfoRate, 3.0f}};
+        case P::SynthSync: return {{P::SynthOsc2Semitones, -7.0f}};
+        case P::SynthPolyEnv: return {{P::SynthFilterEnv, 0.7f}, {P::SynthCutoff, 300.0f}};
+        case P::SynthPolyDest: return {{P::SynthPolyOsc, 0.3f}};
+        case P::SynthLfoShape:
+        case P::SynthLfoDelay: return {{P::SynthVibrato, 0.6f}, {P::SynthLfoRate, 3.0f}};
         case P::SynthFilterAttack:
         case P::SynthFilterDecay:
         case P::SynthFilterSustain:

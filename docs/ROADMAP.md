@@ -3,6 +3,33 @@
 The agreed plan for the next stage of Hammerklavier. Work through it top-down: an item is done
 when its code, tests and docs are in and `hk_tests` is green. Tick it here in the same change.
 
+## Direction
+
+Decided with the user on 2026-11-06.
+
+**Hammerklavier is an instrument for playing live.** You pick a patch and play. You can change a
+patch and save it, but you should never have to.
+
+It is not a DAW and not a sound-design workstation. Tracks, piano rolls, modulation matrices,
+wavetable editors and deep granular engines stay out until the user asks for them. That does not
+freeze the engines: the synth and Particles keep improving, within these rules.
+
+A new feature belongs here if it passes all three:
+
+1. **It works from a patch.** A player gets the benefit by choosing a sound, with nothing to set up.
+2. **It is a control, not a system.** A knob, a switch or a small card, with a name a player knows.
+   Routing is fixed. Rarely used settings go behind Advanced.
+3. **It helps on stage.** It needs no wheels, no second pedal and no menu diving mid-song. The
+   setup is an ES120 with one on/off pedal.
+
+**Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
+depend on what the engine can do, and every physics change means re-checking them. So:
+
+1. Finish what patches rely on: the synth voice features (done), macros, and the arpeggiator.
+2. Make a large library usable live: favourites, faster search and set lists, before it grows.
+3. Add the small new instruments: mallets, then plucked strings.
+4. Then grow the library, category by category, listening to each sound.
+
 The user's setup shapes the design: a Kawai ES120 with one on/off pedal and no wheels. That pedal
 stays on sustain, so live control comes from the app (mouse, trackpad, Mac keys).
 
@@ -80,10 +107,21 @@ work, M a few days, L a week or more.
 - [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
       it does so in the right direction across the range, or live while a note is held. (M)
 
+## P1: finding sounds
+
+The library now has 171 patches. Do these before it grows.
+
+- [ ] **Favourites and faster search.** Mark patches, filter the list by them, and reach a sound
+      from the Mac keyboard without the mouse. (S)
+- [ ] **Patch levels by ear.** `preset_levels.py` holds a chord for 2 s, which misjudges patches
+      that fade fast, and Mono patches when a chord plays one note. Measure each with a fitting
+      phrase, and listen through both new synth categories. (S)
+
 ## P1: playing tools
 
 Built for one on/off pedal and no wheels, so they do the work a keyboardist's hands cannot.
 
+- [ ] **Set lists.** An ordered list of patches for a gig, stepped from the Mac keyboard. (S)
 - [ ] **Arpeggiator and strum.** Per part, in time. Turns a held chord into movement, and pairs
       well with Particles and pads. (M)
 - [ ] **Looper.** Record a phrase, keep playing over it, overdub on other parts. Builds directly
@@ -110,11 +148,17 @@ The string model already does this physics, so these are mostly new mode tables 
 - [ ] **Reverb types.** Plate, spring and chamber beside the current room, with a send per part. (M)
 - [ ] **Master chain.** Compressor and tape saturation, and an EQ per part. (M)
 
+- [x] **Synth voice features.** Concepts from the classic polysynths, as fixed routing with no
+  matrix. Pulse width, sync, Poly Mod (envelope and Osc 2, to pitch, width or filter), 2-pole,
+  4-pole, band, high and notch filters, Drive, Vintage, Pan Spread, Mono and Legato with Glide, LFO
+  shapes with Delay. Delay replaces the mod wheel the ES120 does not have.
+- [x] **Patches for each family.** Uprights, felt, harpsichords and fortepiano have their own Body
+  settings. New Poly Synths and Bass & Leads categories, and six new layers and splits.
+
 ## P2: workflow
 
 - [ ] **Compare and undo.** A/B between two versions of a sound, undo for knob changes, and a
       Randomise that stays musical. (M)
-- [ ] **Set lists.** An ordered list of patches for a gig, stepped from the Mac keyboard. (S)
 - [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
 
 ## P3: reach

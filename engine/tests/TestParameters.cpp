@@ -176,6 +176,14 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
             return {"Brass Stabs", {}};
         }
         if (id == P::SynthLfoRate) return {"Analog Strings", {}};
+        if (id == P::SynthPulseWidth) return {"Unison Lead", {{P::SynthWave1, 1.0f}}};
+        if (id == P::SynthLfoPulse) return {"Unison Lead", {{P::SynthWave1, 1.0f}, {P::SynthLfoRate, 3.0f}}};
+        if (id == P::SynthSync) return {"Unison Lead", {{P::SynthOsc2Semitones, -7.0f}}};
+        if (id == P::SynthPolyEnv) return {"Brass Stabs", {}};
+        if (id == P::SynthPolyDest) return {"Unison Lead", {{P::SynthPolyOsc, 0.3f}}};
+        if (id == P::SynthLfoShape || id == P::SynthLfoDelay) {
+            return {"Unison Lead", {{P::SynthVibrato, 0.6f}, {P::SynthLfoRate, 3.0f}}};
+        }
         return {"Unison Lead", {}};
     }
     if (id == P::FxPhaserRate) return {"Tine Phase", {}};

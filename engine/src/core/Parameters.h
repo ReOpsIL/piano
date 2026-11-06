@@ -187,6 +187,21 @@ enum class ParamId : int32_t {
     CaseLevel,
     CaseRing,
     CaseWood,
+    // Synthesizer voice features (classic polysynth concepts)
+    SynthPulseWidth,
+    SynthSync,
+    SynthFilterType,
+    SynthDrive,
+    SynthPolyEnv,
+    SynthPolyOsc,
+    SynthPolyDest,
+    SynthVoiceMode,
+    SynthGlide,
+    SynthVintage,
+    SynthPanSpread,
+    SynthLfoShape,
+    SynthLfoDelay,
+    SynthLfoPulse,
 
     Count
 };
@@ -232,7 +247,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 26;
+inline constexpr size_t kNumGroups = 28;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

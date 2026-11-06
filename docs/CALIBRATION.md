@@ -322,3 +322,17 @@ For scale, the two real pianos differ from *each other* by similar or larger amo
 - Not modelled yet: longitudinal string modes and phantom partials (an important part of the
   bass "growl"), duplex scaling, and pedal-down string-to-string coupling beyond the
   sympathetic bank.
+
+## Patches and the wooden box
+
+The case was fitted on a concert grand, and on 2026-11-06 every preset still used that fit. Quieter
+or shorter strings let it dominate. With the case on against off, C2 and C3 rose 7-9 dB on Parlour
+and Practice Upright and 3.5-6 dB on harpsichords, and felt pianos had a low ring only 2.4 dB below
+C6.
+
+Two changes fixed this. A strike now shakes the case less for a pluck, and for felt softer than the
+default above C4. That second rule is a balance rule, not a measurement. Only softer felt counts, so
+the fitted grand stays where it was. Each family then got its own Case and Fullness values.
+
+Now, with the case on against off, uprights and harpsichords move C2 and C3 by about 2 dB or less,
+and the low ring under C6 is about 15 dB below the note or better. The grands are unchanged.

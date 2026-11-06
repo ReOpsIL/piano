@@ -11,11 +11,11 @@ and a SwiftUI front end lets you play it, browse its library and voice it.
 | **Acoustic pianos**: concert, chamber and baby grands, uprights, honky-tonk, felt, fortepiano, harpsichord, electric grand | Felt hammers or quills, stiff coupled strings, longitudinal vibration, bridge, soundboard, wooden case, dampers, pedals, sympathetic resonance, optional action noises |
 | **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
 | **Organs**: tonewheel, transistor combo and pipe | 91 gear-ratio-tuned generators, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
-| **Synthesizer** | Two band-limited oscillators, sub and noise, up to five panned unison voices, a zero-delay resonant filter, two envelopes and an LFO |
+| **Synthesizer** | Two band-limited oscillators with pulse width and sync, sub and noise, up to five panned unison voices, a drive stage, 2-pole, 4-pole, band, high and notch filters, Poly Mod, two envelopes, an LFO with five shapes and a delay, Mono and Legato with glide, Vintage and Pan Spread |
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing |
 
-The library has **135 presets in 11 categories**, and the instruments expose about
-146 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
+The library has **171 presets in 13 categories**, and the instruments expose about
+160 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -180,7 +180,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 
 Categories: Grand Pianos (13), Uprights & Vintage (6), Felt & Creative (7),
 Early Keyboards (5), Electric Pianos (24), Tonewheel Organs (13), Combo & Pipe
-Organs (6), Synthesizers (8), Particles (20), Layers & Splits (31) and Studio
+Organs (6), Synthesizers (8), Poly Synths (18), Bass & Leads (12), Particles (20), Layers & Splits (37) and Studio
 Tools (2). Every preset is level-matched to within ±3 dB of the library
 median.
 

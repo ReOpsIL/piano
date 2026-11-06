@@ -60,6 +60,8 @@ private:
     void updateDampers() noexcept;
     void enforcePolyphony() noexcept;
     void renderStrings() noexcept;
+    /** Felt stiffness relative to the default, from the Hardness control. */
+    double hammerStiffnessScale() const noexcept;
     void computeStrike(const KeyModel& model, float velocity, float unaCorda) noexcept;
 
     const ParameterStore& params_;

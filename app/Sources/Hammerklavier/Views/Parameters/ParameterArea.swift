@@ -5,6 +5,7 @@ import SwiftUI
 enum ParameterPage: String, CaseIterable, Identifiable {
     case sound = "Sound"
     case body = "Body"
+    case motion = "Mod & Voices"
     case effects = "Effects & Room"
     case ambience = "Ambience"
     case keyboard = "Keyboard & Tuning"
@@ -16,6 +17,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     static func of(group: String) -> ParameterPage {
         switch group {
         case "Scale", "Soundboard", "Case": .body
+        case "Poly Mod", "Modulation", "Voices": .motion
         case "Effects", "Room", "Output": .effects
         case "Ambience", "Surroundings": .ambience
         case "Keyboard", "Tuning": .keyboard
@@ -23,9 +25,16 @@ enum ParameterPage: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The pages an instrument has. Only acoustic pianos have a wooden body.
+    /// The pages an instrument has. Only acoustic pianos have a wooden body, and only the
+    /// synthesizer has enough controls to need a second page for its modulation and voices.
     static func available(for instrument: Instrument) -> [ParameterPage] {
-        allCases.filter { $0 != .body || instrument == .acoustic }
+        allCases.filter { page in
+            switch page {
+            case .body: instrument == .acoustic
+            case .motion: instrument == .synth
+            default: true
+            }
+        }
     }
 }
 
@@ -45,7 +54,7 @@ struct ParameterArea: View {
 
     var body: some View {
         let instrument = controller.instrument
-        // Leaving the acoustic piano while on Body shows Sound; the choice returns with the piano.
+        // Leaving an instrument for one without this page shows Sound; the choice returns with it.
         let page = ParameterPage.available(for: instrument).contains(controller.parameterPage)
             ? controller.parameterPage : .sound
         let cards = controller.groups.compactMap { group -> (String, [ParameterState], Bool)? in

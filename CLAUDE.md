@@ -7,7 +7,8 @@ electric piano (tine or reed), an organ (tonewheel with rotary speaker, transist
 subtractive synthesizer and a granular instrument. Four keyboard parts can play them at once.
 Presets come from a factory library.
 
-**Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land.
+**Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land. Its
+Direction section says what this instrument is and is not: check a new feature against it first.
 
 ## Build, test, run
 
@@ -54,7 +55,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     the shared `RotarySpeaker`).
   - `organ/`: `ToneGenerator` (91 wheels, gear-ratio tuning), `ScannerVibrato`,
     `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
-  - `synth/`: `SynthVoice` (polyBLEP oscillators, zero-delay filter, envelopes), `Synthesizer`.
+  - `synth/`: `SynthVoice` (polyBLEP oscillators, sync, Poly Mod, multimode zero-delay filter,
+    envelopes), `Synthesizer` (LFO, voice modes, glide, stealing). Modulation routing is fixed.
   - `particles/`: `Particles` (granular clouds from a fixed grain pool).
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
