@@ -49,7 +49,8 @@ let package = Package(
         .executableTarget(
             name: "Hammerklavier",
             dependencies: ["PianoEngine", "ChordTheory"],
-            path: "app/Sources/Hammerklavier"
+            path: "app/Sources/Hammerklavier",
+            resources: [.copy("Resources/Demos")]
         ),
     ],
     cxxLanguageStandard: .cxx20

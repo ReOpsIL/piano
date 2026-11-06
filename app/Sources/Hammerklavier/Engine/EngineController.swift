@@ -47,6 +47,8 @@ final class EngineController {
     let preview = SoundPreview()
     /// Steps through the library from the preset pill.
     let scroller = PresetScroller()
+    /// The recorded demos of what the instrument can do.
+    let demos = DemoPlayer()
     /// Settings from before each roll of the dice, newest last.
     var rollHistory: [[Float]] = []
 

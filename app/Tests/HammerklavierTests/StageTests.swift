@@ -249,3 +249,17 @@ final class SoundRandomizerTests: XCTestCase {
         XCTAssertTrue(roll(.acoustic, shared: false).keys.allSatisfy { !descriptors[$0].isShared })
     }
 }
+
+final class DemoTests: XCTestCase {
+    func testEveryDemoHasItsRecording() {
+        for demo in Demo.all {
+            let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            let file = folder.appendingPathComponent("Sources/Hammerklavier/Resources/Demos/\(demo.file).m4a")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), demo.file)
+        }
+    }
+
+    func testTitlesAreUnique() {
+        XCTAssertEqual(Set(Demo.all.map(\.title)).count, Demo.all.count)
+    }
+}

@@ -105,6 +105,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `PresetScroller` steps through sounds from the header.
   - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new
     control there only if it shapes tone and cannot silence a patch.
+  - `Demos/`: `DemoPlayer` plays the recordings in `Resources/Demos`. `make_synth_demo.py` and
+    `make_demos.py` in `tools/analysis/` render them; re-render after changing the patches they use.
   - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the
     stage view. Macros may only name controls that take effect live, not ones that rebuild a model.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.

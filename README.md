@@ -165,6 +165,14 @@ M2 Pro.
   audio buffer.
 - **All Notes Off:** ⌘.
 
+## Demos
+
+The **Demos** button beside the transport plays seven pieces, each made only from this instrument's
+own patches: Nebula (synths and particles), Neon Drive (synthwave), Cathedral (pipe organ, choir and
+bells), Paris Night (an accordion waltz), Blue Hour (a jazz band), Rain Room (felt piano and rain)
+and Bach's Prelude in C. They are recordings, so they do not change the sound you have selected.
+`tools/analysis/make_synth_demo.py` and `make_demos.py` render them again from the engine.
+
 ## A one-player band
 
 Everything here is saved in the patch, so choosing a sound brings it with it.

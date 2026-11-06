@@ -196,6 +196,7 @@ work, M a few days, L a week or more.
       with fourteen patches that use them.
 - [x] **Fitted to a sampled grand.** Midnight Grand and Midnight Felt. See "Comparison with a
       sampled grand" in `CALIBRATION.md`, which lists what a patch could not reach.
+- [x] **Demos.** A button that plays seven recorded pieces made from the instrument's own patches.
 - [ ] **Compare and undo.** A/B between two versions of a sound, and undo for knob changes. (M)
 - [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
 
