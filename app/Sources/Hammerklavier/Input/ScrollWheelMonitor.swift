@@ -1,5 +1,28 @@
 import AppKit
 
+/// Turns scrolling into whole steps through a list. A wheel gives one step per notch, and a
+/// trackpad gives one per stretch of travel, so both feel the same.
+@MainActor
+final class ScrollSteps {
+    /// Trackpad travel, in points, for one step.
+    private static let travelPerStep: CGFloat = 28
+    private var travel: CGFloat = 0
+
+    /// Takes a delta from `ScrollWheelMonitor` and returns the steps it makes, down being positive,
+    /// which moves on through a list.
+    func take(_ delta: CGFloat, precise: Bool) -> Int {
+        guard precise else { return delta > 0 ? -1 : 1 }
+        travel += delta
+        let steps = Int(travel / Self.travelPerStep)
+        travel -= CGFloat(steps) * Self.travelPerStep
+        return -steps
+    }
+
+    func reset() {
+        travel = 0
+    }
+}
+
 /// Routes scroll-wheel / trackpad scroll events to whichever knob the pointer
 /// is hovering.
 ///

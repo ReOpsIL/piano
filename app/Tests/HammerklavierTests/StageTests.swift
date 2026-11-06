@@ -163,6 +163,30 @@ final class PreviewPhraseTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ScrollStepsTests: XCTestCase {
+    func testAWheelMovesOneStepPerNotch() {
+        let steps = ScrollSteps()
+        XCTAssertEqual(steps.take(-3, precise: false), 1)
+        XCTAssertEqual(steps.take(5, precise: false), -1)
+    }
+
+    func testATrackpadBuildsUpToAStep() {
+        let steps = ScrollSteps()
+        XCTAssertEqual(steps.take(-20, precise: true), 0)
+        XCTAssertEqual(steps.take(-20, precise: true), 1)
+        XCTAssertEqual(steps.take(-44, precise: true), 2)
+        XCTAssertEqual(steps.take(30, precise: true), -1)
+    }
+
+    func testResetForgetsPartTravel() {
+        let steps = ScrollSteps()
+        _ = steps.take(-20, precise: true)
+        steps.reset()
+        XCTAssertEqual(steps.take(-20, precise: true), 0)
+    }
+}
+
 final class SoundRandomizerTests: XCTestCase {
     /// Repeatable rolls, so a failure can be reproduced.
     private struct Generator: RandomNumberGenerator {

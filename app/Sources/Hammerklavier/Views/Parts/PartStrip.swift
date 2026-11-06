@@ -66,15 +66,32 @@ private struct PartCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(isSelected ? Palette.accent.opacity(0.55) : Palette.hairline, lineWidth: 1))
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .onHover(perform: hover)
+        .onDisappear { hover(false) }
         .onTapGesture { controller.selectPart(part) }
-        .help(part.role)
+        .help("\(part.role) Scroll here to step through sounds.")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(part.title) part")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
+    /// While the pointer is here, scrolling changes this part's sound.
+    private func hover(_ inside: Bool) {
+        isHovering = inside
+        let scrollID = "part\(part.rawValue)"
+        if inside {
+            let scroller = controller.scroller
+            let part = part
+            ScrollWheelMonitor.shared.activate(scrollID) { delta, precise in
+                scroller.scroll(delta, precise: precise, part: part)
+            }
+        } else {
+            ScrollWheelMonitor.shared.deactivate(scrollID)
+        }
+    }
+
     private func soundName(isOn: Bool) -> String {
+        if controller.selectedPart == part, let pending = controller.scroller.pending { return pending.name }
         guard isOn || controller.presetName(of: part) != nil else { return "Off" }
         return controller.presetName(of: part) ?? "Default Piano"
     }

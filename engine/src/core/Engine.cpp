@@ -783,6 +783,13 @@ void Engine::finishBlock() noexcept {
     scene.width = store.get(ParamId::AmbienceWidth);
     scene.duck = store.get(ParamId::AmbienceDuck);
     scene.evolve = store.get(ParamId::AmbienceEvolve);
+    scene.detail = store.get(ParamId::AmbienceDetail);
+    scene.key = static_cast<int32_t>(store.get(ParamId::AmbienceKey));
+    scene.lowCutHz = store.get(ParamId::AmbienceLowCut);
+    scene.drift = store.get(ParamId::AmbienceDrift);
+    scene.swell = store.get(ParamId::AmbienceSwell);
+    scene.swellSeconds = store.get(ParamId::AmbienceSwellTime);
+    scene.follow = store.get(ParamId::AmbienceFollow);
     if (ambience_.active(scene)) {
         float playing = 0.0f;
         for (size_t n = 0; n < B; ++n) playing = std::max({playing, std::abs(L[n]), std::abs(R[n])});

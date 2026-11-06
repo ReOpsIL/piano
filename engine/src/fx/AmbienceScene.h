@@ -21,6 +21,26 @@
  *  - City: distant traffic with cars passing across the stereo field.
  *  - Cafe: a murmur of voices with no words, made of noise through moving vocal formants, and the
  *    occasional clink of a cup.
+ *  - Roof Rain: drops on a roof, whose thuds ring lower than drops on leaves.
+ *  - Waterfall: a broad steady roar with a little spray.
+ *  - Beach: the ocean's swells with gulls, whose calls fall in pitch and are rich in harmonics.
+ *  - Harbour: water lapping at a hull, creaking rope, a bell buoy and a few gulls.
+ *  - Snowstorm: wind through narrow resonances, which whistles higher than the Wind scene.
+ *  - Far Thunder: thunder alone, slow and low, with no rain.
+ *  - Jungle: dense birds and insects over moving leaves.
+ *  - Pond: frogs, whose croak is a train of low pulses, with crickets behind them.
+ *  - Chimes: tubes struck by the wind. A tube's overtones sit far from harmonic, at 2.76 and 5.4.
+ *  - Temple: a large bell far away. Its hum, prime, tierce, quint and nominal ring on separately.
+ *  - Train: the double clack of wheels over rail joints above a steady rumble.
+ *  - Cabin: the steady broadband roar and low drone inside an airliner.
+ *  - Clock: a tick and a tock in a quiet room.
+ *  - Radio: static with a narrow band tuning through it and a heterodyne whistle.
+ *  - Underwater: heard through water, so very dark, with bubbles rising past.
+ *  - Space: slowly moving resonances of noise, with a rare glassy ping. It has no pitch, so it
+ *    fits any key.
+ *  - Audience: a large room of people waiting, with the odd cough.
+ *
+ * Chimes and Temple are tuned. The Key control sets what they are tuned to.
  *
  * Left and right use independent noise, so scenes stay wide. All state is fixed in size, so the
  * audio thread never allocates.
@@ -37,7 +57,7 @@
 namespace hk {
 
 /** Number of scenes, including "off". Matches the labels of the scene parameters. */
-inline constexpr int32_t kNumAmbienceScenes = 14;
+inline constexpr int32_t kNumAmbienceScenes = 31;
 
 class AmbienceScene {
 public:
@@ -50,9 +70,11 @@ public:
      * Adds a stereo block of the scene. A change of `scene` fades the old one out first.
      * @param tone    -1 dark .. +1 bright.
      * @param motion  0..1: how busy the scene is (rain density, gustiness, wave length, ...).
+     * @param detail  0 steady bed only, 0.5 both in full, 1 individual sounds only.
+     * @param keySemitones  Transposition of the tuned scenes.
      */
     void process(float* left, float* right, int32_t frames, int32_t scene, float level, float tone,
-                 float motion) noexcept;
+                 float motion, float detail, float keySemitones) noexcept;
 
 private:
     /** One raindrop, bubble or crackle: a decaying resonance that may glide up. */
@@ -86,12 +108,24 @@ private:
         bool active = false;
     };
 
-    /** A cricket: pulses of one pitch, grouped into chirps. */
+    /** A cricket or frog: pulses of one pitch, grouped into chirps or croaks. */
     struct Cricket {
         float phase = 0.0f, increment = 0.09f;
         float chirp = 0.0f, chirpIncrement = 0.00005f;
         float left = 0.0f, right = 0.0f;
     };
+
+    /** What separates one kind of caller from another. */
+    struct CallShape {
+        float pulseFraction;  ///< One pulse, as a fraction of the chirp period.
+        float pulses;         ///< Pulses in a chirp.
+        bool harmonics;       ///< A frog's throat adds overtones. A cricket's wing is nearly pure.
+    };
+
+    static const CallShape kCricketCall, kFrogCall;
+
+    /** A bird's song, or the falling cry of a gull. */
+    enum class BirdKind { Song, Gull };
 
     /** A car crossing the stereo field. */
     struct Car {
@@ -108,7 +142,8 @@ private:
     };
 
     static constexpr size_t kDrops = 32;
-    static constexpr size_t kBirds = 3;
+    static constexpr size_t kBirds = 5;
+    static constexpr size_t kFewBirds = 3;  ///< One open wood. The jungle takes all of them.
     static constexpr size_t kCrickets = 5;
     static constexpr size_t kCars = 3;
     static constexpr size_t kTalkers = 6;
@@ -121,9 +156,14 @@ private:
     void selectScene(int32_t scene, float level) noexcept;
     float walk(float rate, float amount) noexcept;
     void rain(float dropsPerSecond, float blockSeconds) noexcept;
-    void updateBirds(float motion, float blockSeconds, float rate) noexcept;
-    float tickBirds(float& right, float rate) noexcept;
-    float tickCrickets(float& right) noexcept;
+    void updateBirds(float motion, float blockSeconds, float rate, BirdKind kind, size_t count) noexcept;
+    float tickBirds(float& right, float rate, BirdKind kind) noexcept;
+    float tickCallers(std::array<Cricket, 5>& callers, const CallShape& shape, float& right) noexcept;
+    float swell(float motion, float blockSeconds) noexcept;
+    void rollThunder(float chance, float seconds, float blockSeconds) noexcept;
+    void bubbles(float perSecond, float lowHz, float rangeHz, float gain, float blockSeconds) noexcept;
+    void strikeChime(float hz, float gain, float pan) noexcept;
+    void strikeBell(float hz, float gain, float pan) noexcept;
     void updateCars(float motion, float blockSeconds, float& gainLeft, float& gainRight) noexcept;
     void updateTalkers(float rate) noexcept;
     float tickTalkers(float excitation, float& right) noexcept;
@@ -140,11 +180,15 @@ private:
     size_t nextDrop_ = 0;
     std::array<Bird, kBirds> birds_{};
     std::array<Cricket, kCrickets> crickets_{};
+    std::array<Cricket, kCrickets> frogs_{};
     std::array<Car, kCars> cars_{};
     std::array<Talker, kTalkers> talkers_{};
     DelayLine echoL_, echoR_;  ///< The long, dark reflections of a cave.
     float walk_ = 0.5f, walkTarget_ = 0.5f;  ///< Slow random motion, 0..1.
     float thunder_ = 0.0f, thunderDecay_ = 0.999f;
+    float burst_ = 0.0f;       ///< A short burst of noise: a cough.
+    double beatClock_ = 0.0;   ///< Seconds into the train's or the clock's cycle.
+    int32_t beatStep_ = 0;
     double swellPhase_ = 0.0, swellRate_ = 0.1;
     double humPhase_ = 0.0;
 };

@@ -170,9 +170,13 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     if (id == P::RotarySpeed) return {"Gospel", {}};
     if (id == P::AmbienceBlend) return {"Concert Grand", {{P::AmbienceScene, 1.0f}, {P::AmbienceScene2, 2.0f}}};
     if (id == P::AmbienceLevel || id == P::AmbienceTone || id == P::AmbienceMotion || id == P::AmbienceDistance ||
-        id == P::AmbienceWidth || id == P::AmbienceDuck || id == P::AmbienceEvolve) {
+        id == P::AmbienceWidth || id == P::AmbienceDuck || id == P::AmbienceEvolve || id == P::AmbienceDetail ||
+        id == P::AmbienceDrift || id == P::AmbienceSwell || id == P::AmbienceFollow) {
         return {"Concert Grand", {{P::AmbienceScene, 1.0f}}};
     }
+    if (id == P::AmbienceLowCut) return {"Concert Grand", {{P::AmbienceScene, 4.0f}}};
+    if (id == P::AmbienceKey) return {"Concert Grand", {{P::AmbienceScene, 22.0f}, {P::AmbienceMotion, 1.0f}}};
+    if (id == P::AmbienceSwellTime) return {"Concert Grand", {{P::AmbienceScene, 1.0f}, {P::AmbienceSwell, 0.8f}}};
     if (id == P::PartReverbSend || id == P::ReverbType) return {"Concert Hall", {}};
     if (spec.instruments == hk::kMaskModal) {
         if (id == P::ModalDamping) return {"Vibraphone", {{P::ModalDecay, 3.0f}}};

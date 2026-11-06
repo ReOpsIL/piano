@@ -149,7 +149,7 @@ Done 2026-11-06, apart from the test by ear against Pianoteq.
 
 Done 2026-11-06, apart from listening, which needs you.
 
-- [x] **Library growth.** 512 patches in 17 categories. Each recipe is written by hand around a
+- [x] **Library growth.** 526 patches in 17 categories. Each recipe is written by hand around a
       musical idea, with Accordions (folk and jazz registers) and Style Sets (ballad, gospel, 80s
       pop, film, jazz) as new categories.
 - [x] **Automatic review.** `tools/analysis/library_check.py` catches silence, clipping, offset,
@@ -192,6 +192,8 @@ work, M a few days, L a week or more.
       its name in the header. Off for a gig with one switch, and silent while recording or looping.
 - [x] **Dice.** Rolls many controls from the saved patch, within limits (`SoundRandomizer`), with a
       step back.
+- [x] **More ambience.** Seventeen new scenes, and Detail, Key, Low Cut, Drift, Swell and Follow,
+      with fourteen patches that use them.
 - [ ] **Compare and undo.** A/B between two versions of a sound, and undo for knob changes. (M)
 - [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
 

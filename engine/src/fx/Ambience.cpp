@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "dsp/MathUtil.h"
 #include "instruments/Instrument.h"
 
 namespace hk {
@@ -19,6 +20,10 @@ constexpr float kDuckSensitivity = 6.0f;     ///< Level at which ducking reaches
 constexpr float kDuckRelease = 0.9985f;      ///< Per block: recovers over a couple of seconds.
 constexpr float kDuckSmoothing = 0.1f;       ///< Per block: dips within about 10 ms.
 constexpr float kWanderDb = 5.0f;            ///< Level wander at Evolve 1.
+constexpr float kLowCutOffHz = 21.0f;        ///< At the bottom of the control, the filter is out.
+constexpr double kDriftHz = 0.06;            ///< About 16 seconds from side to side and back.
+constexpr float kFollowRise = 0.0015f;       ///< Per block: comes in over about a second.
+constexpr float kFollowFall = 0.9996f;       ///< Per block: fades over several seconds.
 
 }  // namespace
 
@@ -42,8 +47,12 @@ void Ambience::process(float* left, float* right, int32_t frames, const Ambience
     const float blend = std::clamp(s.blend, 0.0f, 1.0f);
     const float firstLevel = both ? std::min(1.0f, 2.0f * (1.0f - blend)) : 1.0f;
     const float secondLevel = both ? std::min(1.0f, 2.0f * blend) : 1.0f;
-    first_.process(sceneL_.data(), sceneR_.data(), frames, s.scene, s.level * firstLevel, s.tone, s.motion);
-    second_.process(sceneL_.data(), sceneR_.data(), frames, s.scene2, s.level * secondLevel, s.tone, s.motion);
+    // Bells stay in the register they were tuned for: the key moves at most a tritone.
+    const auto semitones = static_cast<float>(s.key <= 6 ? s.key : s.key - 12);
+    first_.process(sceneL_.data(), sceneR_.data(), frames, s.scene, s.level * firstLevel, s.tone, s.motion, s.detail,
+                   semitones);
+    second_.process(sceneL_.data(), sceneR_.data(), frames, s.scene2, s.level * secondLevel, s.tone, s.motion,
+                    s.detail, semitones);
 
     // Distance: air absorbs the highs first, and everything gets quieter.
     const float distance = std::clamp(s.distance, 0.0f, 1.0f);
@@ -57,6 +66,19 @@ void Ambience::process(float* left, float* right, int32_t frames, const Ambience
         for (size_t n = 0; n < count; ++n) {
             sceneL_[n] = airL_.process(sceneL_[n]);
             sceneR_[n] = airR_.process(sceneR_[n]);
+        }
+    }
+
+    // Low Cut keeps a scene's rumble off the left hand.
+    if (s.lowCutHz > kLowCutOffHz) {
+        if (s.lowCutHz != currentLowCut_) {
+            currentLowCut_ = s.lowCutHz;
+            for (DcBlocker& filter : lowCutL_) filter.setCutoff(s.lowCutHz, fs_);
+            for (DcBlocker& filter : lowCutR_) filter.setCutoff(s.lowCutHz, fs_);
+        }
+        for (size_t n = 0; n < count; ++n) {
+            sceneL_[n] = lowCutL_[1].process(lowCutL_[0].process(sceneL_[n]));
+            sceneR_[n] = lowCutR_[1].process(lowCutR_[0].process(sceneR_[n]));
         }
     }
 
@@ -80,15 +102,36 @@ void Ambience::process(float* left, float* right, int32_t frames, const Ambience
     wander_ += 0.0015f * (wanderTarget_ - wander_);
     const float wanderGain = std::pow(10.0f, s.evolve * kWanderDb * wander_ / 20.0f);
 
-    const float gain = duckGain_ * wanderGain * (1.0f + (kFarGain - 1.0f) * distance);
+    // Swell: a slow breath. Its top is the set level, so turning it up only takes away.
+    const double blockSeconds = static_cast<double>(frames) / fs_;
+    swellPhase_ += kTwoPi * blockSeconds / std::max(0.1f, s.swellSeconds);
+    if (swellPhase_ > kTwoPi) swellPhase_ -= kTwoPi;
+    const float breath = 0.5f * (1.0f + static_cast<float>(std::cos(swellPhase_)));
+    const float swellGain = 1.0f - std::clamp(s.swell, 0.0f, 1.0f) * (1.0f - breath);
+
+    // Follow: the scene comes up with the playing, and stays a while after it.
+    const bool played = playingLevel * kDuckSensitivity > 0.5f;
+    followEnvelope_ = played ? std::min(1.0f, followEnvelope_ + kFollowRise) : followEnvelope_ * kFollowFall;
+    const float follow = std::clamp(s.follow, 0.0f, 1.0f);
+    const float followGain = 1.0f - follow * (1.0f - followEnvelope_);
+
+    const float gain = duckGain_ * wanderGain * swellGain * followGain * (1.0f + (kFarGain - 1.0f) * distance);
     const float start = gain_ < 0.0f ? gain : gain_;
     const float step = (gain - start) / static_cast<float>(frames);
+
+    // Drift pans the whole scene. At rest it costs nothing and changes nothing.
+    driftPhase_ += kTwoPi * kDriftHz * blockSeconds;
+    if (driftPhase_ > kTwoPi) driftPhase_ -= kTwoPi;
+    const float pan = std::clamp(s.drift, 0.0f, 1.0f) * static_cast<float>(std::sin(driftPhase_));
+    const float panStep = (pan - pan_) / static_cast<float>(frames);
     for (int32_t n = 0; n < frames; ++n) {
         const float g = start + step * static_cast<float>(n + 1);
-        left[n] += g * sceneL_[static_cast<size_t>(n)];
-        right[n] += g * sceneR_[static_cast<size_t>(n)];
+        const float p = pan_ + panStep * static_cast<float>(n + 1);
+        left[n] += g * std::min(1.0f, 1.0f - p) * sceneL_[static_cast<size_t>(n)];
+        right[n] += g * std::min(1.0f, 1.0f + p) * sceneR_[static_cast<size_t>(n)];
     }
     gain_ = gain;
+    pan_ = pan;
 }
 
 }  // namespace hk

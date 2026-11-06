@@ -47,6 +47,7 @@ struct PresetPill: View {
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .onHover(perform: hover)
+        .onDisappear { hover(false) }
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .help(helpText)
         .accessibilityLabel("Preset: \(controller.presetName)")

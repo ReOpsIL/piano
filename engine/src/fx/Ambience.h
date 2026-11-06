@@ -9,6 +9,10 @@
  *  - Evolve lets the level wander slowly, so a long scene never sounds like a loop.
  *  - Duck lowers them while you play, as an engineer would ride a fader, and brings them back in
  *    the pauses, so a loud scene never fights the music.
+ *  - Follow is the opposite: the scene grows while you play and fades when you stop.
+ *  - Low Cut takes away the rumble that would sit on the left hand.
+ *  - Drift moves the scene slowly from side to side.
+ *  - Swell makes it rise and fall like breathing, over Swell Time.
  *
  * Ambience is mixed before the room, so it shares the patch's space. It belongs to the whole patch
  * like Room and Output, plays with no keys held, and is skipped completely while off.
@@ -35,6 +39,13 @@ struct AmbienceSettings {
     float width = 1.0f;     ///< 0 mono, 1 as generated, 1.5 extra wide.
     float duck = 0.0f;      ///< 0 none .. 1 falls about 18 dB while playing.
     float evolve = 0.25f;   ///< Depth of the slow level wander.
+    float detail = 0.5f;    ///< 0 steady bed only, 0.5 both in full, 1 individual sounds only.
+    int32_t key = 0;        ///< Tuned scenes: semitones above A, 0..11.
+    float lowCutHz = 20.0f; ///< 20 is off.
+    float drift = 0.0f;     ///< 0 still .. 1 moves fully from side to side.
+    float swell = 0.0f;     ///< 0 steady .. 1 falls to silence at the bottom of each swell.
+    float swellSeconds = 8.0f;
+    float follow = 0.0f;    ///< 0 always there .. 1 heard only while you play.
 };
 
 class Ambience {
@@ -56,11 +67,16 @@ private:
     AmbienceScene first_, second_;
     AlignedBuffer sceneL_, sceneR_;
     OnePoleLowpass airL_, airR_;  ///< Air absorption with distance.
+    std::array<DcBlocker, 2> lowCutL_{}, lowCutR_{};  ///< Two poles: 12 dB per octave.
+    float currentLowCut_ = 0.0f;
+    double driftPhase_ = 0.0, swellPhase_ = 0.0;
+    float followEnvelope_ = 0.0f;
     Random rng_{0xE70DAull};
     float duckEnvelope_ = 0.0f, duckGain_ = 1.0f;
     float wander_ = 0.0f, wanderTarget_ = 0.0f;
     float currentDistance_ = -1.0f;
     float gain_ = -1.0f;  ///< Last block's gain; negative until the first block.
+    float pan_ = 0.0f;    ///< Last block's drift, -1 .. 1.
 };
 
 }  // namespace hk

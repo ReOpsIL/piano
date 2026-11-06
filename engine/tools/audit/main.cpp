@@ -113,7 +113,14 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
         case P::AmbienceDistance:
         case P::AmbienceWidth:
         case P::AmbienceDuck:
-        case P::AmbienceEvolve: return {{P::AmbienceScene, 1.0f}};
+        case P::AmbienceEvolve:
+        case P::AmbienceDetail:
+        case P::AmbienceDrift:
+        case P::AmbienceSwell:
+        case P::AmbienceFollow: return {{P::AmbienceScene, 1.0f}};
+        case P::AmbienceLowCut: return {{P::AmbienceScene, 4.0f}};
+        case P::AmbienceKey: return {{P::AmbienceScene, 22.0f}, {P::AmbienceMotion, 1.0f}};
+        case P::AmbienceSwellTime: return {{P::AmbienceScene, 1.0f}, {P::AmbienceSwell, 0.8f}};
         case P::AmbienceScene2: return {{P::AmbienceScene, 1.0f}};
         default: return {};
     }

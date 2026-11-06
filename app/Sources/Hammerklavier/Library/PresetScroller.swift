@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// Steps through the library by scrolling over the preset pill.
+/// Steps through the library by scrolling over the preset pill or a part's card.
 ///
 /// The name moves at once, and the sound loads when the scrolling pauses. A trackpad sends dozens of
 /// events a second, and each load of a piano rebuilds its model, so loading every step would lag.
@@ -14,27 +14,26 @@ final class PresetScroller {
 
     @ObservationIgnored private weak var controller: EngineController?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var travel: CGFloat = 0
+    @ObservationIgnored private let steps = ScrollSteps()
 
-    /// Trackpad travel, in points, for one sound.
-    private static let travelPerStep: CGFloat = 28
     private static let settleDelay: Duration = .milliseconds(180)
 
     func attach(_ controller: EngineController) {
         self.controller = controller
     }
 
-    /// Takes a scroll delta from `ScrollWheelMonitor`: positive is up, which goes back in the list.
-    func scroll(_ delta: CGFloat, precise: Bool) {
-        guard precise else {
-            step(by: delta > 0 ? -1 : 1)
-            return
+    /// Takes a scroll delta from `ScrollWheelMonitor`. Over a part's card, `part` names it: scrolling
+    /// selects that part, and the sound it lands on switches the part on.
+    func scroll(_ delta: CGFloat, precise: Bool, part: KeyboardPart? = nil) {
+        guard let controller, !controller.browser.isOpen else { return }
+        let count = steps.take(delta, precise: precise)
+        guard count != 0 else { return }
+        if let part, part != controller.selectedPart {
+            task?.cancel()
+            pending = nil
+            controller.selectPart(part)
         }
-        travel += delta
-        let steps = Int(travel / Self.travelPerStep)
-        guard steps != 0 else { return }
-        travel -= CGFloat(steps) * Self.travelPerStep
-        step(by: -steps)
+        step(by: count)
     }
 
     private func step(by offset: Int) {
@@ -50,7 +49,7 @@ final class PresetScroller {
             try? await Task.sleep(for: Self.settleDelay)
             guard !Task.isCancelled, let self, let item = self.pending else { return }
             self.pending = nil
-            self.travel = 0
+            self.steps.reset()
             self.controller?.load(item)
             self.controller?.preview.play(PreviewPhrase.notes(for: item))
         }

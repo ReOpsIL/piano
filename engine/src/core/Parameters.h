@@ -237,6 +237,13 @@ enum class ParamId : int32_t {
     MasterTape,
     MicDistance,
     MicAngle,
+    AmbienceDetail,
+    AmbienceKey,
+    AmbienceLowCut,
+    AmbienceDrift,
+    AmbienceSwell,
+    AmbienceSwellTime,
+    AmbienceFollow,
 
     Count
 };

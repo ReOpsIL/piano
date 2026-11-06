@@ -33,6 +33,7 @@ struct ChoiceControl: View {
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.05), lineWidth: 1))
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedIndex)
         .help(descriptor.description)
+        .scrollsChoice(parameter)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(descriptor.name)
         .accessibilityValue(descriptor.choiceLabel(for: parameter.value) ?? "")
@@ -77,6 +78,41 @@ struct ChoiceControl: View {
     }
 }
 
+/// Scrolling over a choice moves through its options, and stops at each end.
+private struct ChoiceScrolling: ViewModifier {
+    let parameter: ParameterState
+
+    @Environment(EngineController.self) private var controller
+    @State private var steps = ScrollSteps()
+
+    func body(content: Content) -> some View {
+        content
+            .onHover(perform: hover)
+            .onDisappear { hover(false) }
+    }
+
+    private func hover(_ inside: Bool) {
+        let scrollID = "choice-\(parameter.descriptor.id)"
+        if inside {
+            steps.reset()
+            let controller = controller, parameter = parameter, steps = steps
+            ScrollWheelMonitor.shared.activate(scrollID) { delta, precise in
+                let count = steps.take(delta, precise: precise)
+                guard count != 0 else { return }
+                controller.setValue(parameter.value + Float(count), for: parameter)
+            }
+        } else {
+            ScrollWheelMonitor.shared.deactivate(scrollID)
+        }
+    }
+}
+
+extension View {
+    fileprivate func scrollsChoice(_ parameter: ParameterState) -> some View {
+        modifier(ChoiceScrolling(parameter: parameter))
+    }
+}
+
 /// A choice with too many options for a row of segments, such as the ambient scenes.
 struct ChoiceMenu: View {
     let parameter: ParameterState
@@ -113,6 +149,7 @@ struct ChoiceMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(descriptor.description)
+        .scrollsChoice(parameter)
         .accessibilityLabel(descriptor.name)
         .accessibilityValue(descriptor.choiceLabel(for: parameter.value) ?? "")
     }

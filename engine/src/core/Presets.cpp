@@ -291,6 +291,20 @@ constexpr auto kSummerNight = std::to_array<V>({{"ambience_scene", 10}, {"ambien
 constexpr auto kCafe = std::to_array<V>({{"ambience_scene", 13}, {"ambience_level", 0.5f}, {"ambience_distance", 0.2f}, {"ambience_duck", 0.5f}});
 constexpr auto kCityRain = std::to_array<V>({{"ambience_scene", 12}, {"ambience_scene2", 1}, {"ambience_level", 0.45f}, {"ambience_distance", 0.4f}, {"ambience_motion", 0.3f}});
 constexpr auto kCave = std::to_array<V>({{"ambience_scene", 11}, {"ambience_level", 0.55f}, {"ambience_motion", 0.3f}});
+constexpr auto kSnow = std::to_array<V>({{"ambience_scene", 18}, {"ambience_level", 0.42f}, {"ambience_distance", 0.3f}, {"ambience_motion", 0.35f}, {"ambience_low_cut", 120}});
+constexpr auto kTemple = std::to_array<V>({{"ambience_scene", 23}, {"ambience_level", 0.5f}, {"ambience_motion", 0.3f}, {"ambience_distance", 0.25f}, {"reverb_mix", 0.35f}, {"reverb_decay", 4}});
+constexpr auto kPorch = std::to_array<V>({{"ambience_scene", 22}, {"ambience_scene2", 10}, {"ambience_blend", 0.4f}, {"ambience_level", 0.48f}, {"ambience_motion", 0.3f}});
+constexpr auto kNightTrain = std::to_array<V>({{"ambience_scene", 24}, {"ambience_level", 0.5f}, {"ambience_distance", 0.35f}, {"ambience_low_cut", 80}, {"ambience_duck", 0.3f}});
+constexpr auto kHarbour = std::to_array<V>({{"ambience_scene", 17}, {"ambience_level", 0.5f}, {"ambience_distance", 0.15f}, {"ambience_duck", 0.3f}});
+constexpr auto kBeach = std::to_array<V>({{"ambience_scene", 16}, {"ambience_level", 0.48f}, {"ambience_distance", 0.2f}, {"ambience_width", 1.3f}, {"ambience_low_cut", 60}});
+constexpr auto kJungle = std::to_array<V>({{"ambience_scene", 20}, {"ambience_level", 0.45f}, {"ambience_distance", 0.2f}, {"ambience_width", 1.3f}, {"ambience_drift", 0.3f}});
+constexpr auto kDeepSea = std::to_array<V>({{"ambience_scene", 28}, {"ambience_level", 0.55f}, {"ambience_motion", 0.3f}, {"ambience_swell", 0.4f}, {"ambience_swell_time", 12}});
+constexpr auto kDeepSpace = std::to_array<V>({{"ambience_scene", 29}, {"ambience_level", 0.55f}, {"ambience_drift", 0.5f}, {"ambience_swell", 0.35f}, {"ambience_swell_time", 16}});
+constexpr auto kRadioDays = std::to_array<V>({{"ambience_scene", 27}, {"ambience_scene2", 5}, {"ambience_level", 0.38f}, {"ambience_motion", 0.25f}, {"ambience_low_cut", 200}, {"ambience_follow", 0.5f}});
+constexpr auto kWaitingRoom = std::to_array<V>({{"ambience_scene", 26}, {"ambience_scene2", 4}, {"ambience_level", 0.5f}, {"ambience_blend", 0.4f}, {"ambience_motion", 0}});
+constexpr auto kFrogPond = std::to_array<V>({{"ambience_scene", 21}, {"ambience_level", 0.48f}, {"ambience_distance", 0.25f}, {"ambience_width", 1.3f}});
+constexpr auto kBeforeConcert = std::to_array<V>({{"ambience_scene", 30}, {"ambience_level", 0.45f}, {"ambience_distance", 0.3f}, {"ambience_duck", 0.85f}});
+constexpr auto kLongFlight = std::to_array<V>({{"ambience_scene", 25}, {"ambience_level", 0.4f}, {"ambience_low_cut", 90}, {"ambience_duck", 0.5f}});
 constexpr auto kStream = std::to_array<V>({{"ambience_scene", 7}, {"ambience_scene2", 9}, {"ambience_blend", 0.4f}, {"ambience_level", 0.45f}, {"ambience_distance", 0.2f}});
 
 // ---- The larger library ---------------------------------------------------------------------------
@@ -1088,6 +1102,20 @@ constexpr std::array kPresets = std::to_array<Preset>({
     L("Fireside", "An old upright by the fire, with rain on the window.", "layer,upright,fire,rain,ambience", kAcoustic, "Parlour Upright", kFireAndRain, std::span<const PresetLayer>{}),
     L("Summer Night", "Mellow tines and crickets.", "layer,electric,rhodes,night,crickets,ambience", kElectric, "Tine Mellow", kSummerNight, std::span<const PresetLayer>{}),
     L("Late Night Cafe", "Jazz piano in the corner of a quiet cafe.", "layer,piano,jazz,cafe,ambience", kAcoustic, "Jazz Club", kCafe, std::span<const PresetLayer>{}),
+    L("Felt & Snow", "Felt piano indoors, with a snowstorm at the window.", "layer,felt,snow,wind,ambience,sleep", kAcoustic, "Felt Piano", kSnow, std::span<const PresetLayer>{}),
+    L("Temple Morning", "Soft piano and a far bell in a long, still room.", "layer,felt,bell,temple,ambience,meditation", kAcoustic, "Felt Piano", kTemple, std::span<const PresetLayer>{}),
+    L("Porch Chimes", "Mellow tines with chimes and crickets on a warm night.", "layer,electric,chimes,night,ambience", kElectric, "Tine Mellow", kPorch, std::span<const PresetLayer>{}),
+    L("Night Train", "Late jazz on a moving train.", "layer,electric,jazz,train,ambience", kElectric, "Tine Jazz", kNightTrain, std::span<const PresetLayer>{}),
+    L("Harbour Waltz", "Musette on the quay, with boats and a bell buoy.", "layer,accordion,folk,harbour,ambience", kSynth, "French Musette", kHarbour, std::span<const PresetLayer>{}),
+    L("Beach House", "An old upright with the windows open to the sea.", "layer,upright,ocean,beach,gulls,ambience", kAcoustic, "Parlour Upright", kBeach, std::span<const PresetLayer>{}),
+    L("Jungle Pad", "A warm pad among birds and insects.", "layer,pad,jungle,birds,ambience", kSynth, "Warm Pad", kJungle, std::span<const PresetLayer>{}),
+    L("Deep Sea", "A warm pad heard from under the water.", "layer,pad,underwater,dark,ambience", kSynth, "Warm Pad", kDeepSea, std::span<const PresetLayer>{}),
+    L("Deep Space", "Slow bell grains in an endless, moving dark.", "layer,particles,space,dark,ambience,drone", kParticles, "Frozen Bells", kDeepSpace, std::span<const PresetLayer>{}),
+    L("Radio Days", "An old upright through a radio that wakes as you play.", "layer,upright,radio,vintage,ambience", kAcoustic, "Old Upright", kRadioDays, std::span<const PresetLayer>{}),
+    L("Waiting Room", "Felt piano, a quiet room and a slow clock.", "layer,felt,clock,room,ambience", kAcoustic, "Felt Piano", kWaitingRoom, std::span<const PresetLayer>{}),
+    L("Frog Pond", "Mellow tines by the water at dusk.", "layer,electric,frogs,night,ambience", kElectric, "Tine Mellow", kFrogPond, std::span<const PresetLayer>{}),
+    L("Before the Concert", "The audience settles as you start to play.", "layer,piano,concert,audience,ambience", kAcoustic, "Concert Grand", kBeforeConcert, std::span<const PresetLayer>{}),
+    L("Long Flight", "A soft electric piano over a steady cabin.", "layer,electric,cabin,plane,ambience,sleep", kElectric, "Tine Mellow", kLongFlight, std::span<const PresetLayer>{}),
     L("City Rain", "Lo-fi tines over traffic in the rain.", "layer,electric,lofi,city,rain,ambience", kElectric, "Tine Lo-Fi", kCityRain, std::span<const PresetLayer>{}),
     L("Cave Bells", "Frozen bells over slow drips in the dark.", "layer,particles,bell,cave,ambience", kParticles, "Frozen Bells", kCave, std::span<const PresetLayer>{}),
     L("Mountain Stream", "Harp-like glass keys by running water.", "layer,glass,stream,forest,ambience", kSynth, "Glass Keys", kStream, std::span<const PresetLayer>{}),

@@ -17,8 +17,8 @@ save it, but you should never have to.
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them |
 | **Mallets and plucked strings** | Banks of decaying modes for vibes, marimba, xylophone, glockenspiel, celesta, kalimba, tubular bell, harp, clavinet, dulcimer and cimbalom |
 
-The library has **512 presets in 17 categories**, and the instruments expose about
-190 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
+The library has **526 presets in 17 categories**, and the instruments expose about
+200 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -150,7 +150,9 @@ M2 Pro.
 - **Set lists:** songs in order, each with its patches. Arrow keys step them. Without a set, they
   step your favourites. A set can also step from a learned MIDI note or controller, or from two
   quick taps of the sustain pedal if you turn that on.
-- **Choosing a sound:** scroll over the sound's name in the header to step through the library.
+- **Choosing a sound:** scroll over the sound's name in the header, or over a part's card, to step
+  through the library. Scrolling over any list of choices, such as an ambient scene or an
+  oscillator's waveform, steps through its options.
   Each sound plays a few notes when you choose it, here and in the library, so you hear it without
   touching a key. Your own playing cuts the phrase off. Turn **play notes** off in the library's
   footer for a gig. Set lists, ⌘[ and ⌘] always change sound silently.
@@ -177,15 +179,30 @@ Everything here is saved in the patch, so choosing a sound brings it with it.
 
 ## Ambient sounds
 
-Thirteen scenes are generated in real time rather than played from recordings: rain, wind, ocean,
-room tone, vinyl, storm, stream, fire, forest, night, cave, city and cafe. They have their own
+Thirty scenes are generated in real time rather than played from recordings. They have their own
 Ambience page, play with no keys held, sit in the same room as the instruments, and belong to the
 whole patch.
 
+| Kind | Scenes |
+|---|---|
+| Water | Rain, Roof Rain, Storm, Ocean, Beach, Stream, Waterfall, Harbour, Underwater |
+| Air and weather | Wind, Snowstorm, Far Thunder |
+| Living things | Forest, Jungle, Night, Pond |
+| Indoors | Room, Fire, Cafe, Audience, Clock |
+| Places and travel | Cave, City, Train, Cabin, Temple |
+| Machines and space | Vinyl, Radio, Space |
+| Tuned | Chimes (Temple is tuned too) |
+
 - **Two scenes at once:** Scene 2 and Blend, for rain on the window with a fire in the room.
 - **Motion and Tone:** how busy the scene is, and how dark or bright.
-- **Surroundings:** Distance moves it away, Width spreads it, Evolve lets it wander slowly so it
-  never sounds like a loop, and Duck lowers it while you play and brings it back in the pauses.
+- **Detail:** the steady bed against the single sounds in it, such as drops, birds and bells.
+- **Key:** tunes Chimes and Temple to your song.
+- **Surroundings:** Distance moves it away, Width spreads it, Drift moves it from side to side, and
+  Evolve lets it wander slowly so it never sounds like a loop.
+- **Low Cut:** takes out the rumble, to keep a scene off your left hand.
+- **Swell and Swell Time:** the scene rises and falls like breathing.
+- **Duck and Follow:** Duck lowers it while you play and brings it back in the pauses. Follow does
+  the opposite: it grows while you play and fades when you stop.
 
 ## Advanced controls
 
@@ -224,7 +241,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 Categories: Grand Pianos (33), Uprights & Vintage (16), Felt & Creative (17), Early Keyboards (10),
 Electric Pianos (49), Tonewheel Organs (38), Combo & Pipe Organs (18), Synthesizers (8), Poly Synths
 (47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Accordions (37), Particles (36),
-Layers & Splits (67), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
+Layers & Splits (81), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
 ±3 dB of the library median.
 
 Accordions has folk sounds (musette, Irish, Cajun, klezmer, tango bandoneon) and jazz sounds

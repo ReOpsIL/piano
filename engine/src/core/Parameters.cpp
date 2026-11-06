@@ -32,7 +32,9 @@ constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t P = kMaskParticles;
 constexpr uint32_t M = kMaskModal;
-constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe";
+constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe|"
+    "Roof Rain|Waterfall|Beach|Harbour|Snowstorm|Far Thunder|Jungle|Pond|Chimes|Temple|Train|Cabin|Clock|Radio|"
+    "Underwater|Space|Audience";
 constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
@@ -371,7 +373,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Ambience (patch-wide, like Room and Output) -----------------------------------------------
     {"ambience_scene", "Scene", "Ambience", "", "A sound of the surroundings, generated in real time. Plays with no keys held.",
-     0.0f, 13.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
+     0.0f, 30.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
     {"ambience_level", "Level", "Ambience", "", "Level of the scene.",
      0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
     {"ambience_tone", "Tone", "Ambience", "", "Darker or brighter.",
@@ -408,7 +410,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Ambience: second scene and surroundings ---------------------------------------------------
     {"ambience_scene2", "Scene 2", "Ambience", "", "A second scene to play with the first.",
-     0.0f, 13.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
+     0.0f, 30.0f, 0.0f, kChoice, S::Live, ALL, kSceneNames},
     {"ambience_blend", "Blend", "Ambience", "", "Balance of the two scenes: at the middle, both play in full.",
      0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
     {"ambience_distance", "Distance", "Surroundings", "",
@@ -552,6 +554,22 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
     {"mic_angle", "Angle", "Microphones", "", "Towards the bass side or the treble side.",
      -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
+
+    // ---- Ambience: shaping the scene ---------------------------------------------------------------
+    {"ambience_detail", "Detail", "Ambience", "", "Balance of the steady bed and the single sounds in it, such as drops, birds and bells.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"ambience_key", "Key", "Ambience", "", "What Chimes and Temple are tuned to, so they can sit in your song.",
+     0.0f, 11.0f, 0.0f, kChoice, S::Live, ALL, "A|A#|B|C|C#|D|D#|E|F|F#|G|G#"},
+    {"ambience_low_cut", "Low Cut", "Surroundings", "Hz", "Takes the rumble out of a scene, to keep it off your left hand.",
+     20.0f, 800.0f, 20.0f, kLog, S::Live, ALL},
+    {"ambience_drift", "Drift", "Surroundings", "", "Moves the scene slowly from side to side.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"ambience_swell", "Swell", "Surroundings", "", "Makes the scene rise and fall like breathing.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"ambience_swell_time", "Swell Time", "Surroundings", "s", "How long one breath of Swell takes.",
+     2.0f, 30.0f, 8.0f, kLog, S::Live, ALL},
+    {"ambience_follow", "Follow", "Surroundings", "", "The scene grows while you play and fades when you stop: the opposite of Duck.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
 }};
 // clang-format on
 

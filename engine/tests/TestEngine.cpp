@@ -904,6 +904,84 @@ TEST_CASE("ambience: scenes differ, and level scales them") {
     CHECK(rmsOf(ambience(kRain, 0.8f), 4800) > 2.0 * rmsOf(ambience(kRain, 0.3f), 4800));
 }
 
+TEST_CASE("ambience: the new scenes keep their character") {
+    constexpr float kRoom = 4.0f, kUnderwater = 28.0f, kSnowstorm = 18.0f, kPond = 21.0f;
+    // Water takes away the highs, and wind through narrow gaps whistles.
+    CHECK(crossingRate(ambience(kUnderwater)) < crossingRate(ambience(kRoom)) * 3.0);
+    CHECK(crossingRate(ambience(kSnowstorm)) > 3.0 * crossingRate(ambience(kUnderwater)));
+    // Frogs call in bursts, so their level is far from steady.
+    const std::vector<float> pond = ambience(kPond);
+    double quietest = 1e9, loudest = 0.0;
+    const size_t window = 4800;
+    for (size_t i = 4800; i + window < pond.size(); i += window) {
+        const double rms = rmsOf(std::vector<float>(pond.begin() + static_cast<std::ptrdiff_t>(i),
+                                                    pond.begin() + static_cast<std::ptrdiff_t>(i + window)));
+        quietest = std::min(quietest, rms);
+        loudest = std::max(loudest, rms);
+    }
+    CHECK(loudest > 1.5 * quietest);
+}
+
+namespace {
+
+/** The scene alone, with one control changed. */
+std::vector<float> shaped(hk::ParamId id, float value, float scene = 1.0f) {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::AmbienceScene, scene);
+    engine.params().set(id, value);
+    std::vector<float> out;
+    renderSeconds(engine, 3.0, out);
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("ambience: Detail takes away the bed or the single sounds") {
+    constexpr float kClock = 26.0f;
+    auto peak = [](const std::vector<float>& x) {
+        float highest = 0.0f;
+        for (float sample : x) highest = std::max(highest, std::abs(sample));
+        return highest;
+    };
+    // The ticks are short and stand out by their peaks. With them gone, only the quiet room is left.
+    CHECK(peak(shaped(hk::ParamId::AmbienceDetail, 1.0f, kClock)) >
+          2.0f * peak(shaped(hk::ParamId::AmbienceDetail, 0.0f, kClock)));
+}
+
+TEST_CASE("ambience: Low Cut removes rumble") {
+    constexpr float kRoom = 4.0f;
+    CHECK(rmsOf(shaped(hk::ParamId::AmbienceLowCut, 600.0f, kRoom), 4800) <
+          0.5 * rmsOf(shaped(hk::ParamId::AmbienceLowCut, 20.0f, kRoom), 4800));
+}
+
+TEST_CASE("ambience: Follow is silent until you play") {
+    CHECK(rmsOf(shaped(hk::ParamId::AmbienceFollow, 1.0f), 4800) <
+          0.05 * rmsOf(shaped(hk::ParamId::AmbienceFollow, 0.0f), 4800));
+}
+
+TEST_CASE("ambience: Swell lowers the level on average, and Drift keeps it") {
+    const double steady = rmsOf(shaped(hk::ParamId::AmbienceSwellTime, 2.0f), 4800);
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::AmbienceScene, 1.0f);
+    engine.params().set(hk::ParamId::AmbienceSwell, 1.0f);
+    engine.params().set(hk::ParamId::AmbienceSwellTime, 2.0f);
+    std::vector<float> out;
+    renderSeconds(engine, 3.0, out);
+    CHECK(rmsOf(out, 4800) < 0.9 * steady);
+    CHECK(rmsOf(shaped(hk::ParamId::AmbienceDrift, 1.0f), 4800) > 0.3 * rmsOf(shaped(hk::ParamId::AmbienceDrift, 0.0f), 4800));
+}
+
+TEST_CASE("ambience: a tuned scene follows Key") {
+    constexpr float kTemple = 23.0f;
+    CHECK_NEAR(rmsOf(shaped(hk::ParamId::AmbienceKey, 0.0f, kTemple)), rmsOf(shaped(hk::ParamId::AmbienceKey, 0.0f, kTemple)), 1e-12);
+    const std::vector<float> a = shaped(hk::ParamId::AmbienceKey, 0.0f, 22.0f), b = shaped(hk::ParamId::AmbienceKey, 5.0f, 22.0f);
+    bool differs = false;
+    for (size_t i = 0; i < a.size(); ++i) differs = differs || a[i] != b[i];
+    CHECK(differs);
+}
+
 TEST_CASE("ambience: changing scene does not click") {
     hk::Engine engine(kPartFs, hk::kBlockSize);
     engine.params().set(hk::ParamId::ReverbMix, 0.0f);
