@@ -26,6 +26,7 @@ struct ReverbSettings {
     float decaySec = 2.2f;    ///< RT60 at low/mid frequencies.
     float damping = 0.5f;     ///< 0 (bright) ... 1 (very absorbent).
     float predelayMs = 12.0f;
+    int32_t type = 0;         ///< 0 room, 1 plate, 2 chamber, 3 spring.
 };
 
 class Reverb {
@@ -44,6 +45,7 @@ public:
 private:
     static constexpr int kLines = 8;
     static constexpr int kDiffusers = 4;
+    static constexpr int kSpringStages = 24;
 
     struct Allpass {
         DelayLine delay;
@@ -73,6 +75,10 @@ private:
     std::array<float, kLines> modPhase_{};
     std::array<float, kLines> modRate_{};
     float predelaySamples_ = 0.0f;
+    float diffusion_ = 0.62f;
+    float hfScale_ = 1.0f;
+    std::array<float, kSpringStages> springL_{}, springR_{};  ///< Allpass chain states.
+    float springCoefficient_ = 0.0f;
     float lengthSmoothing_ = 0.999f;
 };
 

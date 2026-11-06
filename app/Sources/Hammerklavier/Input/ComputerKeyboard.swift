@@ -19,6 +19,11 @@ import Observation
 @MainActor
 @Observable
 final class ComputerKeyboard {
+    /// A move through the set, from the arrow keys.
+    enum Move {
+        case next, previous, nextSong, previousSong, leave
+    }
+
     /// MIDI note of the "A" key (C of the current octave). 60 = middle C.
     private(set) var baseNote = 60
     /// Velocity used for computer-keyboard notes, 0...1.
@@ -44,6 +49,12 @@ final class ComputerKeyboard {
     @ObservationIgnored var onNoteOn: (Int, Float) -> Void = { _, _ in }
     @ObservationIgnored var onNoteOff: (Int) -> Void = { _ in }
     @ObservationIgnored var onSustain: (Bool) -> Void = { _ in }
+    /// What the arrow keys and Esc ask for. Returns false to let the key through.
+    @ObservationIgnored var onNavigate: (Move) -> Bool = { _ in false }
+    /// The loop key: true with Shift, which stops the loop.
+    @ObservationIgnored var onLoop: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onTapTempo: () -> Void = {}
+    @ObservationIgnored var onFreeze: () -> Void = {}
     /// Glides Morph to its other end.
     @ObservationIgnored var onMorphGlide: () -> Void = {}
     /// Nudges Morph: negative toward Main, positive toward Coupled.
@@ -74,6 +85,12 @@ final class ComputerKeyboard {
     private static let velocityDown: UInt16 = 0x08 // C
     private static let velocityUp: UInt16 = 0x09   // V
     private static let space: UInt16 = 0x31
+    private static let moves: [UInt16: Move] = [
+        124: .next, 123: .previous, 125: .nextSong, 126: .previousSong, 53: .leave,
+    ]
+    private static let loopKey: UInt16 = 0x30 // Tab
+    private static let tapKey: UInt16 = 0x2A  // backslash
+    private static let freezeKey: UInt16 = 0x32  // backquote
     private static let morphGlide: UInt16 = 0x2E // M
     private static let morphTowardMain: UInt16 = 0x2B // ,
     private static let morphTowardCoupled: UInt16 = 0x2F // .
@@ -116,6 +133,11 @@ final class ComputerKeyboard {
         let code = event.keyCode
         let isDown = event.type == .keyDown
 
+        if let move = Self.moves[code] {
+            guard isDown, !event.isARepeat else { return false }
+            return onNavigate(move)
+        }
+
         if let offset = Self.noteKeys[code] {
             if isDown {
                 guard !event.isARepeat, sounding[code] == nil else { return true }
@@ -130,6 +152,15 @@ final class ComputerKeyboard {
         }
 
         switch code {
+        case Self.loopKey:
+            if isDown, !event.isARepeat { onLoop(event.modifierFlags.contains(.shift)) }
+            return true
+        case Self.freezeKey:
+            if isDown, !event.isARepeat { onFreeze() }
+            return true
+        case Self.tapKey:
+            if isDown, !event.isARepeat { onTapTempo() }
+            return true
         case Self.space:
             if isDown, !event.isARepeat, !sustainHeld {
                 sustainHeld = true

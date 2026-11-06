@@ -3,9 +3,11 @@ import SwiftUI
 /// The pages of parameter cards. Only one shows at a time, so the keyboard and
 /// the parts stay in view however many controls an instrument has.
 enum ParameterPage: String, CaseIterable, Identifiable {
+    case macros = "Macros"
     case sound = "Sound"
     case body = "Body"
     case motion = "Mod & Voices"
+    case arp = "Arp & Tempo"
     case effects = "Effects & Room"
     case ambience = "Ambience"
     case keyboard = "Keyboard & Tuning"
@@ -16,8 +18,9 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     /// the instrument itself, so a new instrument's groups land on Sound.
     static func of(group: String) -> ParameterPage {
         switch group {
-        case "Scale", "Soundboard", "Case": .body
+        case "Scale", "Soundboard", "Case", "Microphones": .body
         case "Poly Mod", "Modulation", "Voices": .motion
+        case "Tempo", "Arpeggiator": .arp
         case "Effects", "Room", "Output": .effects
         case "Ambience", "Surroundings": .ambience
         case "Keyboard", "Tuning": .keyboard
@@ -68,10 +71,16 @@ struct ParameterArea: View {
         }
         VStack(spacing: 10) {
             ParameterPagePicker()
-            CardFlowLayout(spacing: 12) {
-                ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
-                    ParameterCard(name: name, parameters: parameters, hasAdvanced: hasAdvanced)
-                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            Group {
+                if page == .macros {
+                    MacroRow()
+                } else {
+                    CardFlowLayout(spacing: 12) {
+                        ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
+                            ParameterCard(name: name, parameters: parameters, hasAdvanced: hasAdvanced)
+                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                        }
+                    }
                 }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)

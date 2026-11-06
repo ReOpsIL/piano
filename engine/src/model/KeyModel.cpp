@@ -87,7 +87,12 @@ double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, const String
     reactanceOut = params.reactance * rng.bipolar();
     const double keyScale = interpolateTable(calib::kAdmittanceMidi, calib::kAdmittanceScale,
                                              static_cast<double>(key.midi));
-    return calib::kBridgeAdmittance * keyScale * rolloff * irregular;
+    const double midi = static_cast<double>(key.midi);
+    const double keyWeight = std::clamp((calib::kBassMidReliefEndMidi - midi) / (calib::kBassMidReliefEndMidi - calib::kBassMidReliefTopMidi), 0.0, 1.0) *
+                             std::clamp((midi - calib::kBassMidReliefFloorMidi) / 3.0, 0.0, 1.0);
+    const double octaves = std::log2(std::max(fn, 1.0) / calib::kBassMidReliefHz) / calib::kBassMidReliefOctaves;
+    const double relief = 1.0 - calib::kBassMidRelief * keyWeight * std::exp(-octaves * octaves);
+    return calib::kBridgeAdmittance * keyScale * rolloff * irregular * relief;
 }
 
 void storeMode(ModeArrays& arr, int32_t i, cplx a, cplx c) {

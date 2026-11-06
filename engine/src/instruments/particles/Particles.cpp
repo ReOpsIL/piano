@@ -4,6 +4,8 @@
  */
 #include "instruments/particles/Particles.h"
 
+#include "core/LiveBuffer.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -29,6 +31,8 @@ constexpr std::array<Harmonics, 4> kHarmonics = {{
     {{1, 0, 0.33f, 0, 0.2f, 0, 0.14f, 0}},            // reed: odd harmonics
 }};
 constexpr int32_t kAirSource = 4;
+constexpr double kLiveReferenceHz = 261.626;  ///< Middle C plays live sound back at its own pitch.
+constexpr float kLiveGain = 6.0f;             ///< Live sound is quieter than the full-scale tables.
 
 }  // namespace
 
@@ -118,20 +122,30 @@ void Particles::spawn(const Cloud& cloud, float gain) noexcept {
     const float spreadCents = params_.get(ParamId::ParticleSpread);
     double ratio = centsToRatio(spreadCents * rng_.bipolar());
     if (rng_.uniform() < params_.get(ParamId::ParticleShimmer)) ratio *= rng_.uniform() < 0.3 ? 4.0 : 2.0;
-    const double increment = cloud.hz * ratio / fs_ * kTableSize;
-    if (increment >= kMaxIncrement * kTableSize) return;
+    const auto source = static_cast<int32_t>(params_.get(ParamId::ParticleSource));
+    const bool fromLive = source == kLiveSource && live_ != nullptr;
+    const double increment = fromLive ? cloud.hz * ratio / kLiveReferenceHz : cloud.hz * ratio / fs_ * kTableSize;
+    if (!fromLive && increment >= kMaxIncrement * kTableSize) return;
 
     const float scatter = params_.get(ParamId::ParticleScatter);
     const float pan = scatter * rng_.bipolar();
     const float seconds = params_.get(ParamId::ParticleSize) * 1e-3f * (0.7f + 0.6f * static_cast<float>(rng_.uniform()));
 
-    slot->phase = rng_.uniform() * kTableSize;
+    if (fromLive) {
+        // Far enough back that a grain playing forward cannot catch up with the writing.
+        const double reach = params_.get(ParamId::ParticleRegion) * fs_;
+        const double length = seconds * fs_ * increment;
+        const double newest = static_cast<double>(live_->position) - length - 1.0;
+        slot->phase = std::max(0.0, newest - rng_.uniform() * reach);
+    } else {
+        slot->phase = rng_.uniform() * kTableSize;
+    }
     slot->increment = increment;
     slot->position = 0.0f;
     slot->step = 1.0f / (seconds * static_cast<float>(fs_));
     slot->left = gain * std::sqrt(0.5f * (1.0f - pan));
     slot->right = gain * std::sqrt(0.5f * (1.0f + pan));
-    slot->source = static_cast<int32_t>(params_.get(ParamId::ParticleSource));
+    slot->source = source;
 }
 
 void Particles::render(float* left, float* right) noexcept {
@@ -172,13 +186,19 @@ void Particles::render(float* left, float* right) noexcept {
     for (Grain& grain : grains_) {
         if (grain.increment == 0.0) continue;
         ++active;
-        const float* table = &tables_[static_cast<size_t>(grain.source * (kTableSize + 1))];
+        const bool fromLive = grain.source == kLiveSource && live_ != nullptr;
+        const float* table = fromLive ? nullptr : &tables_[static_cast<size_t>(std::min(grain.source, kNumSources - 1) * (kTableSize + 1))];
         double phase = grain.phase;
         float position = grain.position;
         for (size_t n = 0; n < B; ++n) {
-            const auto i = static_cast<int32_t>(phase);
-            const float f = static_cast<float>(phase - i);
-            const float x = table[i] + f * (table[i + 1] - table[i]);
+            float x = 0.0f;
+            if (fromLive) {
+                x = kLiveGain * live_->read(phase);
+            } else {
+                const auto i = static_cast<int32_t>(phase);
+                const float f = static_cast<float>(phase - i);
+                x = table[i] + f * (table[i + 1] - table[i]);
+            }
             const float w = position * kWindowSize;
             const auto j = std::min(static_cast<int32_t>(w), kWindowSize - 1);
             const float envelope = window_[static_cast<size_t>(j)] +
@@ -187,7 +207,7 @@ void Particles::render(float* left, float* right) noexcept {
             left[n] += sample * grain.left;
             right[n] += sample * grain.right;
             phase += grain.increment;
-            if (phase >= kTableSize) phase -= kTableSize;
+            if (!fromLive && phase >= kTableSize) phase -= kTableSize;
             position += grain.step;
             if (position >= 1.0f) {
                 grain.increment = 0.0;  // free the slot

@@ -35,6 +35,8 @@ public:
     virtual void noteOff(int32_t key) noexcept = 0;
     /** Pedal position 0..1 (instruments ignore pedals they do not have). */
     virtual void setPedal(Pedal pedal, float value) noexcept { (void)pedal; (void)value; }
+    /** The shared tempo in beats per minute, for anything that follows it. */
+    virtual void setTempo(float bpm) noexcept { (void)bpm; }
     /** Swell / expression pedal 0..1 (default 1). */
     virtual void setExpression(float value) noexcept { (void)value; }
     /** Releases everything with a short fade (instrument switch, panic). */
@@ -42,6 +44,15 @@ public:
 
     /** Renders one block of kBlockSize stereo samples, overwriting the buffers. */
     virtual void render(float* left, float* right) noexcept = 0;
+
+    /**
+     * Fades out up to `count` of the quietest voices to free up time, returning how many went.
+     * The load guard calls this close to an audio deadline: a thinner chord is better than a click.
+     */
+    virtual int32_t shedVoices(int32_t count) noexcept {
+        (void)count;
+        return 0;
+    }
 
     /** True when the instrument produces (and will keep producing) silence. */
     virtual bool isSilent() const noexcept = 0;

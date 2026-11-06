@@ -52,12 +52,13 @@ struct InstrumentContext {
     const char* name;
     const char* preset;
 };
-constexpr std::array<InstrumentContext, 5> kInstruments = {{
+constexpr std::array<InstrumentContext, 6> kInstruments = {{
     {hk::kMaskAcoustic, "acoustic", "Concert Grand"},
     {hk::kMaskElectric, "electric", "Tine Stage"},
     {hk::kMaskOrgan, "organ", "Gospel"},
     {hk::kMaskSynth, "synth", "Unison Lead"},
     {hk::kMaskParticles, "particles", "Frozen Bells"},
+    {hk::kMaskModal, "modal", "Vibraphone"},
 }};
 
 /** State a control needs before it can do anything. */
@@ -84,6 +85,15 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
         case P::RotaryMix:
             if (instrument == hk::kMaskElectric) return {{P::FxRotary, 1.0f}};
             return {};
+        case P::Tempo:
+        case P::ArpMode:
+        case P::ArpRate:
+        case P::ArpOctaves:
+        case P::ArpGate:
+        case P::ArpHold: return {{P::ArpOn, 1.0f}};
+        case P::FxDelaySync: return {{P::FxDelay, 0.8f}};
+        case P::ModalTremoloRate: return {{P::ModalTremolo, 0.8f}};
+        case P::SynthLfoSync: return {{P::SynthVibrato, 0.6f}};
         case P::SynthSpread: return {{P::SynthUnison, 3.0f}};
         case P::SynthPulseWidth: return {{P::SynthWave1, 1.0f}};
         case P::SynthLfoPulse: return {{P::SynthWave1, 1.0f}, {P::SynthLfoRate, 3.0f}};
@@ -112,7 +122,7 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
 /** Part of the patch rather than of a part, so these stay on Main. */
 bool isShared(const hk::ParamSpec& spec) {
     const std::string group = spec.group;
-    const bool sharedGroup = group == "Room" || group == "Output" || group == "Ambience" || group == "Surroundings";
+    const bool sharedGroup = group == "Room" || group == "Output" || group == "Ambience" || group == "Surroundings" || group == "Tempo";
     return sharedGroup && std::strcmp(spec.id, "instrument") != 0;
 }
 
@@ -319,6 +329,9 @@ int main(int argc, char** argv) {
         if (spec.flags & HK_PARAM_FLAG_HIDDEN) continue;
         if (!filter.empty() && std::string(spec.id).find(filter) == std::string::npos) continue;
         if (part != HK_PART_MAIN && isShared(spec)) continue;  // these belong to Main
+        // These act on what another part plays, which this sweep does not set up. hk_tests covers them.
+        const auto id = static_cast<ParamId>(i);
+        if (id == ParamId::ParticleFreeze || id == ParamId::ParticleRegion) continue;
         for (const InstrumentContext& instrument : kInstruments) {
             if (spec.instruments & instrument.mask) {
                 // A patch-wide control does not depend on the instrument: one is enough.

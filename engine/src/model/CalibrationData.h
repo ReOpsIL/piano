@@ -117,6 +117,17 @@ inline constexpr double kBridgeAdmittance = 4.0e-4;
  */
 inline constexpr double kAdmittanceMidi[] = {21, 27, 33, 39, 45, 51, 57, 63, 69, 75, 81, 87, 93, 99, 105, 108};
 inline constexpr double kAdmittanceScale[] = {0.602, 0.649, 1.517, 1.975, 1.631, 1.549, 1.364, 1.779, 2.060, 1.127, 0.596, 0.603, 0.556, 0.828, 0.700, 0.750};
+/**
+ * The low bridge drains the upper-middle partials of A1-C3 too fast at the fitted admittance: their
+ * 500-1500 Hz band falls 3-6 dB further in 1.5 s than the Model D's. The board's mobility is lower
+ * up there than the fit assumes, so those partials keep this much less of it.
+ */
+inline constexpr double kBassMidRelief = 0.45;
+inline constexpr double kBassMidReliefHz = 850.0;       ///< Centre of the band.
+inline constexpr double kBassMidReliefOctaves = 1.0;    ///< Half-width of the band.
+inline constexpr double kBassMidReliefTopMidi = 48.0;   ///< Full relief up to C3...
+inline constexpr double kBassMidReliefEndMidi = 55.0;   ///< ...and none from G3.
+inline constexpr double kBassMidReliefFloorMidi = 30.0; ///< None at or below F#1, full from A1.
 /** Admittance roll-off frequency above which the board becomes stiffer/heavier (Hz). */
 inline constexpr double kAdmittanceRolloffHz = 2500.0;
 /** Relative random spread of the admittance between partials (soundboard modal irregularity). */

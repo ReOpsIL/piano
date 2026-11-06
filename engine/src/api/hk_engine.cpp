@@ -303,6 +303,42 @@ void hk_engine_get_status(const hk_engine* engine, hk_status* out) {
     out->instrument = s.instrument;
     out->param_generation = s.paramGeneration;
     out->preset_index = s.presetIndex;
+    out->peak_load = s.peakLoad;
+    out->missed_deadlines = s.missedDeadlines;
+    out->device_overloads = s.deviceOverloads;
+    out->shed_voices = s.shedVoices;
+    out->render_threads = s.renderThreads;
+}
+
+void hk_engine_loop_command(hk_engine* engine, hk_loop_command command) {
+    if (engine != nullptr) engine->engine.loopCommand(static_cast<hk::Looper::Command>(command));
+}
+
+void hk_engine_loop_get_status(const hk_engine* engine, hk_loop_status* out) {
+    if (engine == nullptr || out == nullptr) return;
+    out->state = engine->engine.loopState();
+    out->position_seconds = engine->engine.loopSeconds();
+    out->length_seconds = engine->engine.loopLengthSeconds();
+}
+
+void hk_engine_report_device_overload(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.reportDeviceOverload();
+}
+
+void hk_engine_reset_health(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.resetHealthCounters();
+}
+
+void hk_engine_start_render_workers(hk_engine* engine, int32_t count, double callback_seconds) {
+    if (engine != nullptr) engine->engine.startRenderWorkers(count, callback_seconds);
+}
+
+void hk_engine_set_render_workgroup(hk_engine* engine, void* workgroup) {
+    if (engine != nullptr) engine->engine.setRenderWorkgroup(workgroup);
+}
+
+void hk_engine_set_load_guard(hk_engine* engine, bool enabled) {
+    if (engine != nullptr) engine->engine.setLoadGuard(enabled);
 }
 
 int32_t hk_engine_get_key_states(const hk_engine* engine, float* levels, uint8_t* held, int32_t count) {

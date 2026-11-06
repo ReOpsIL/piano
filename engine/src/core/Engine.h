@@ -41,6 +41,10 @@
 #include "core/ModelBuilder.h"
 #include "core/Parameters.h"
 #include "core/Part.h"
+#include "core/LiveBuffer.h"
+#include "core/Looper.h"
+#include "core/Performer.h"
+#include "core/RenderWorkers.h"
 #include "dsp/Simd.h"
 #include "fx/Ambience.h"
 #include "fx/OutputStage.h"
@@ -87,6 +91,11 @@ struct EngineStatus {
     int32_t instrument = 0;
     uint32_t paramGeneration = 0;
     int32_t presetIndex = -1;
+    float peakLoad = 0.0f;          ///< Slowest recent callback, as a share of its deadline.
+    uint32_t missedDeadlines = 0;   ///< Callbacks that took longer than their deadline.
+    uint32_t deviceOverloads = 0;   ///< Overloads reported by the audio device.
+    uint32_t shedVoices = 0;        ///< Voices the load guard has faded out.
+    int32_t renderThreads = 1;      ///< Threads that can render parts, counting the audio thread.
 };
 
 class Engine final : private MidiHandler {
@@ -108,6 +117,34 @@ public:
     void setPedal(Pedal pedal, float value) noexcept;
     void sendMidi(const uint8_t* bytes, int32_t length) noexcept;
     void allNotesOff() noexcept;
+
+    // ---- Real-time health --------------------------------------------------------------------
+    /** Records an overload reported by the audio device. Any thread, including the HAL's. */
+    void reportDeviceOverload() noexcept { statDeviceOverloads_.fetch_add(1, std::memory_order_relaxed); }
+    /** Zeroes the counts of missed deadlines, device overloads and shed voices. */
+    void resetHealthCounters() noexcept;
+    /**
+     * Starts helper threads that render parts on other cores. Call once, before audio runs. They
+     * only work when two or more parts are sounding; a single part stays on the audio thread.
+     */
+    void startRenderWorkers(int32_t count, double callbackSeconds);
+    /** Has the helpers join the audio device's os_workgroup_t. See RenderWorkers::setWorkgroup. */
+    void setRenderWorkgroup(void* workgroup) noexcept { workers_.setWorkgroup(workgroup); }
+    /** Turns the load guard on or off. It stays off in offline rendering, which has no deadline. */
+    void setLoadGuard(bool enabled) noexcept { loadGuard_.store(enabled, std::memory_order_relaxed); }
+    /** Presses the looper's main button, or stops or clears it. Any thread. */
+    void loopCommand(Looper::Command command) noexcept {
+        loopCommand_.store(static_cast<int32_t>(command), std::memory_order_release);
+    }
+    int32_t loopState() const noexcept { return statLoopState_.load(std::memory_order_relaxed); }
+    double loopSeconds() const noexcept {
+        return static_cast<double>(statLoopPosition_.load(std::memory_order_relaxed)) / fs_;
+    }
+    double loopLengthSeconds() const noexcept {
+        return static_cast<double>(statLoopLength_.load(std::memory_order_relaxed)) / fs_;
+    }
+    /** Sheds voices at the next block, as the load guard does. Any thread. */
+    void requestShed() noexcept { shedRequest_.store(true, std::memory_order_relaxed); }
 
     /**
      * Applies factory preset `index` as a whole patch (any thread except audio). A layered preset
@@ -193,6 +230,7 @@ private:
         bool ringing = false;                    ///< Disabled, with a tail still sounding.
         std::array<int8_t, kNumKeys> sounding{}; ///< Played key -> sounding key, or -1.
         std::array<float, kNumKeys> lowHeld{};   ///< Low-note priority: velocity of held keys.
+        Performer performer;                     ///< Arpeggiator, strum and Chord Follow.
         int32_t lowKey = -1;                     ///< Low-note priority: the key now playing.
         float gainL = 1.0f, gainR = 1.0f;
     };
@@ -218,6 +256,23 @@ private:
     void refreshLowNote(PartRoute& route, const PartControl& control) noexcept;
     void clearRoute(PartRoute& route) noexcept;
     void mixParts() noexcept;
+    /** Renders one entry of renderOrder_. Runs on any of the render threads. */
+    void renderPart(int32_t index) noexcept;
+    /** Fades voices out when the load guard, or a caller, has asked for it. */
+    void shedIfRequested() noexcept;
+    /** Rough start: how many parts will render in the next block. */
+    int32_t soundingParts() const noexcept;
+    /** How much of a part goes to the room. */
+    float partSend(const Part& part) const noexcept;
+    /** Reads each part's playing tools into its performer. */
+    void configurePerformers() noexcept;
+    /** Advances the shared clock, the performers and the looper by one block. */
+    void updatePlaying() noexcept;
+    /** Reads a part's playing tools from its parameters. */
+    Performer::Settings performerSettings(const Part& part) const noexcept;
+    /** Starts a note on a part, past the performer. */
+    void soundKey(size_t part, int32_t key, float velocity) noexcept;
+    void silenceKey(size_t part, int32_t key) noexcept;
     void finishBlock() noexcept;
     void publishMonitoring(float renderSeconds, int32_t frames) noexcept;
 
@@ -246,7 +301,23 @@ private:
     Ambience ambience_;
     Reverb reverb_;
     OutputStage output_;
-    AlignedBuffer partL_, partR_, sendL_, sendR_, wetL_, wetR_, blockL_, blockR_;
+    std::array<AlignedBuffer, kNumParts> partL_{}, partR_{};  ///< Main uses the block buffers.
+    AlignedBuffer sendL_, sendR_, wetL_, wetR_, blockL_, blockR_;
+    std::array<int32_t, kNumParts> renderOrder_{};  ///< Parts rendering this block.
+    int32_t renderCount_ = 0;
+    bool parallelCallback_ = false;                 ///< The helpers are awake for this callback.
+    float peakLoad_ = 0.0f;
+    int32_t shedCooldown_ = 0;                      ///< Callbacks before the guard may act again.
+    RenderWorkers workers_;
+    double beat_ = 0.0;       ///< The shared clock, in beats.
+    double clockSeconds_ = 0.0;
+    std::unique_ptr<Looper> looper_;
+    LiveBuffer live_;         ///< What the parts played, for Particles.
+    bool liveWanted_ = false; ///< Some part is reading it.
+    AlignedBuffer liveL_, liveR_;
+    AlignedBuffer sendExtraL_, sendExtraR_;  ///< Room send beyond the full mix, from parts that differ.
+    bool sendDiffers_ = false;
+    bool loopPlayback_ = false;  ///< A note is coming from the loop, so it is not recorded again.
     int32_t fifoPos_ = kBlockSize;  ///< Read position in blockL_/blockR_ (== kBlockSize: empty).
 
     // ---- Cross-thread ------------------------------------------------------------------------
@@ -266,6 +337,15 @@ private:
 
     std::atomic<int32_t> statActiveVoices_{0};
     std::atomic<float> statCpu_{0.0f};
+    std::atomic<float> statPeakLoad_{0.0f};
+    std::atomic<uint32_t> statMissedDeadlines_{0};
+    std::atomic<uint32_t> statDeviceOverloads_{0};
+    std::atomic<uint32_t> statShedVoices_{0};
+    std::atomic<bool> loadGuard_{false};
+    std::atomic<bool> shedRequest_{false};
+    std::atomic<int32_t> loopCommand_{0};
+    std::atomic<int32_t> statLoopState_{0};
+    std::atomic<uint32_t> statLoopPosition_{0}, statLoopLength_{0};
     std::atomic<float> statPeakL_{0.0f}, statPeakR_{0.0f};
     std::atomic<float> statSustain_{0.0f}, statSostenuto_{0.0f}, statSoft_{0.0f};
     std::atomic<uint32_t> statGeneration_{0};

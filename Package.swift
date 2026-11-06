@@ -37,6 +37,11 @@ let package = Package(
             path: "app/Sources/ChordTheory"
         ),
         .testTarget(
+            name: "HammerklavierTests",
+            dependencies: ["Hammerklavier"],
+            path: "app/Tests/HammerklavierTests"
+        ),
+        .testTarget(
             name: "ChordTheoryTests",
             dependencies: ["ChordTheory"],
             path: "app/Tests/ChordTheoryTests"

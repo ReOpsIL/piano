@@ -74,7 +74,10 @@ SynthSettings Synthesizer::readSettings() noexcept {
 }
 
 float Synthesizer::nextLfoValue(int32_t shape) noexcept {
-    const double inc = kTwoPi * params_.get(ParamId::SynthLfoRate) * kBlockSize / fs_;
+    static constexpr std::array<float, 6> kCyclesPerBeat = {0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
+    const auto sync = static_cast<size_t>(params_.get(ParamId::SynthLfoSync));
+    const float hz = sync == 0 ? params_.get(ParamId::SynthLfoRate) : kCyclesPerBeat[sync % kCyclesPerBeat.size()] * tempo_ / 60.0f;
+    const double inc = kTwoPi * hz * kBlockSize / fs_;
     lfoPhase_ += inc;
     const bool wrapped = lfoPhase_ > kTwoPi;
     if (wrapped) lfoPhase_ -= kTwoPi;
@@ -213,7 +216,12 @@ void Synthesizer::enforcePolyphony() noexcept {
     // Notes already fading out are on their way: they must not be stolen twice, or the quietest
     // one would be chosen again and again and nothing else would ever make room.
     for (const SynthVoice& voice : voices_) count += voice.active() && !voice.killed();
-    while (count > limit) {
+    if (count > limit) shedVoices(count - limit);
+}
+
+int32_t Synthesizer::shedVoices(int32_t count) noexcept {
+    int32_t shed = 0;
+    while (shed < count) {
         // Steal the quietest note, preferring one that has been released.
         SynthVoice* quietest = nullptr;
         float lowest = 1e9f;
@@ -226,10 +234,11 @@ void Synthesizer::enforcePolyphony() noexcept {
                 quietest = &voice;
             }
         }
-        if (quietest == nullptr) return;
+        if (quietest == nullptr) break;
         quietest->kill();
-        --count;
+        ++shed;
     }
+    return shed;
 }
 
 void Synthesizer::render(float* left, float* right) noexcept {

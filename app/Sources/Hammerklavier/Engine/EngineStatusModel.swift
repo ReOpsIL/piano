@@ -13,6 +13,16 @@ final class EngineStatusModel {
     private(set) var activeVoices = 0
     /// Render load in percent (rounded, refreshed a few times per second so it is readable).
     private(set) var cpuPercent = 0
+    /// The slowest recent callback as a percentage of its deadline. Above 100 is a click.
+    private(set) var peakPercent = 0
+    /// Clicks counted so far: the larger of the engine's missed deadlines and the device's reports,
+    /// since one click usually shows up in both.
+    private(set) var overloads = 0
+    /// Notes the load guard faded out to avoid a click.
+    private(set) var shedVoices = 0
+    private(set) var renderThreads = 1
+    /// What the output is really doing.
+    var output = AudioOutputInfo()
     private(set) var sustain: Float = 0
     private(set) var sostenuto: Float = 0
     private(set) var soft: Float = 0
@@ -37,7 +47,14 @@ final class EngineStatusModel {
             lastCPUUpdate = now
             let cpu = Int((status.cpu_load * 100).rounded())
             if cpuPercent != cpu { cpuPercent = cpu }
+            let peak = Int((status.peak_load * 100).rounded())
+            if peakPercent != peak { peakPercent = peak }
+            if shedVoices != Int(status.shed_voices) { shedVoices = Int(status.shed_voices) }
+            if renderThreads != Int(status.render_threads) { renderThreads = Int(status.render_threads) }
         }
+        // Not throttled: a click should show at once.
+        let counted = Int(max(status.missed_deadlines, status.device_overloads))
+        if overloads != counted { overloads = counted }
         // Quantise pedal positions so sensor noise doesn't cause redraws.
         let sus = (status.sustain_pedal * 64).rounded() / 64
         let sos = (status.sostenuto_pedal * 64).rounded() / 64

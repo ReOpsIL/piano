@@ -27,9 +27,11 @@ public:
 
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
+    void setTempo(float bpm) noexcept override { tempo_ = bpm; }
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
+    int32_t shedVoices(int32_t count) noexcept override;
     /// ~2.7 s after the last voice, and only once any echo repeats have faded.
     bool isSilent() const noexcept override { return silentBlocks_ > 2000 && effects_.echoLevel() < 1e-5f; }
     int32_t activeVoices() const noexcept override { return activeVoices_; }
@@ -47,6 +49,7 @@ private:
     RotarySpeaker rotary_;
     AlignedBuffer mono_, rotL_, rotR_;
     float sustain_ = 0.0f;
+    float tempo_ = 120.0f;
     int32_t activeVoices_ = 0;
     int32_t silentBlocks_ = 1000;
 };

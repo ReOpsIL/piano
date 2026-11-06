@@ -25,6 +25,8 @@
 
 namespace hk {
 
+struct LiveBuffer;
+
 class Particles final : public Instrument {
 public:
     Particles(const ParameterStore& params, double sampleRate);
@@ -37,12 +39,16 @@ public:
     bool isSilent() const noexcept override { return activeClouds_ == 0 && activeGrains_ == 0; }
     int32_t activeVoices() const noexcept override { return activeClouds_; }
     float keyLevel(int32_t key) const noexcept override;
+    /** The sound of the other parts, read by the Live source. */
+    void setLiveBuffer(const LiveBuffer* buffer) noexcept { live_ = buffer; }
 
 private:
     static constexpr int32_t kMaxGrains = 192;
     static constexpr int32_t kTableSize = 2048;
     static constexpr int32_t kWindowSize = 1024;
     static constexpr int32_t kNumSources = 5;
+
+    static constexpr int32_t kLiveSource = 5;
 
     struct Cloud {
         float level = 0.0f;      ///< Bloom and fade envelope.
@@ -72,6 +78,7 @@ private:
     std::vector<float> window_;
     float sustain_ = 0.0f;
     int32_t activeGrains_ = 0, activeClouds_ = 0;
+    const LiveBuffer* live_ = nullptr;
 };
 
 }  // namespace hk

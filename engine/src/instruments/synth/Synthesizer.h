@@ -23,9 +23,11 @@ public:
 
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
+    void setTempo(float bpm) noexcept override { tempo_ = bpm; }
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
+    int32_t shedVoices(int32_t count) noexcept override;
     bool isSilent() const noexcept override { return activeVoices_ == 0; }
     int32_t activeVoices() const noexcept override { return activeVoices_; }
     float keyLevel(int32_t key) const noexcept override;
@@ -52,6 +54,7 @@ private:
     double lastHz_ = 0.0;   ///< Where the next note glides from.
     size_t panSlot_ = 0;
     float sustain_ = 0.0f;
+    float tempo_ = 120.0f;
     double lfoPhase_ = 0.0;
     float lfoHeld_ = 0.0f, lfoSmooth_ = 0.0f;  ///< Sample and hold, and the slew on stepped shapes.
     uint32_t lfoNoise_ = 0x1234567u;

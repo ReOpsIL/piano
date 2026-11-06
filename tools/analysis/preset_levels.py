@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Loudness check of the whole factory library.
 
-Renders the same phrase (a mezzo-forte four-note chord, held 2 s) with every factory preset
-and reports RMS and peak level. Presets more than --tolerance dB away from the library median
-are flagged, so gain staging stays consistent when browsing the library.
+Renders a phrase with every factory preset and reports its level and peak. Presets more than
+--tolerance dB away from the library median are flagged, so gain staging stays consistent when
+browsing the library.
+
+Most presets hold a mezzo-forte four-note chord. A held chord says little about the Bass & Leads
+category, whose patches often play one note at a time, so those play a short line in their own
+register. The level is gated: it is the mean of the loudest half of the 100 ms frames, as loudness
+meters do. A plain average over 2 s would call a plucked sound quiet because it stops early.
 
 Usage: python3 -P tools/analysis/preset_levels.py [--tolerance 3]
 """
@@ -29,12 +34,40 @@ PRESETS = os.path.join(ROOT, "engine", "src", "core", "Presets.cpp")
 
 def preset_names() -> list[tuple[str, str]]:
     text = open(PRESETS).read()
-    # P(name, category, ...) is one sound; L(name, description, ...) is a layered patch. The order
+    # P(name, category, ...) is one sound; L(name, description, ...) is a layered patch, and
+    # T(name, category, ...) one with its own category. The order
     # must match the engine's, because presets are rendered by index.
     rows = []
-    for kind, name, second in re.findall(r'\b([PL])\("([^"]+)",\s*"([^"]+)"', text):
-        rows.append((name, second if kind == "P" else "Layers & Splits"))
+    for kind, name, second in re.findall(r'\b([PLT])\("([^"]+)",\s*"([^"]+)"', text):
+        rows.append((name, "Layers & Splits" if kind == "L" else second))
     return rows
+
+
+CHORD = ["--notes", "48:0.6,60:0.6,64:0.6,67:0.6", "--hold", "2", "--tail", "0.5"]
+BASS_LINE = ["--seq", "0.0:36:0.6:0.4,0.5:43:0.6:0.4,1.0:48:0.6:0.4,1.5:43:0.6:0.4", "--tail", "0.5"]
+LEAD_LINE = ["--seq", "0.0:60:0.6:0.45,0.5:64:0.6:0.45,1.0:67:0.6:0.45,1.5:72:0.6:0.45", "--tail", "0.5"]
+
+
+# Silent on its own by design: it is a cloud of whatever the other parts play.
+NEEDS_ANOTHER_PART = {"Live Cloud", "Long Live Cloud", "Shattered Live", "Octave Live"}
+
+
+BASSES = {"Rubber Bass", "Round Mono", "Soft Sub", "Square Bass", "Acid Line", "Reso Square", "Slap Machine"}
+
+
+def phrase_for(name: str, category: str) -> list[str]:
+    if category != "Bass & Leads":
+        return CHORD
+    return BASS_LINE if "Bass" in name or name in BASSES else LEAD_LINE
+
+
+def gated_level(x: np.ndarray, fs: float) -> float:
+    """Mean power of the loudest half of the 100 ms frames, in dB."""
+    mono = x.reshape(-1) if x.ndim == 1 else x
+    hop = int(0.1 * fs)
+    power = np.array([np.mean(mono[i:i + hop] ** 2) for i in range(0, max(1, len(mono) - hop), hop)])
+    loud = np.sort(power)[len(power) // 2:]
+    return 10 * np.log10(np.mean(loud) + 1e-20)
 
 
 def main() -> int:
@@ -44,12 +77,14 @@ def main() -> int:
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, (name, category) in enumerate(preset_names()):
+            if name in NEEDS_ANOTHER_PART:
+                continue
             out = os.path.join(tmp, f"p{i}.wav")
-            subprocess.run([RENDER, "--out", out, "--preset", str(i), "--notes", "48:0.6,60:0.6,64:0.6,67:0.6",
-                            "--hold", "2", "--tail", "0.5"], check=True, capture_output=True)
+            subprocess.run([RENDER, "--out", out, "--preset", str(i), *phrase_for(name, category)],
+                           check=True, capture_output=True)
             x, fs = load_channels(out)
             seg = x[: int(2.0 * fs)]
-            rms = 10 * np.log10(np.mean(seg ** 2) + 1e-20)
+            rms = gated_level(seg, fs)
             peak = 20 * np.log10(np.max(np.abs(x)) + 1e-12)
             rows.append((name, category, rms, peak))
     median = float(np.median([r[2] for r in rows]))

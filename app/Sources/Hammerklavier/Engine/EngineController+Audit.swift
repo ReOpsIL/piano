@@ -10,7 +10,7 @@ extension EngineController {
     /// One sound per instrument, and the instrument each should show.
     private static let auditSounds: [(preset: String, instrument: Instrument)] = [
         ("Concert Grand", .acoustic), ("Tine Stage", .electric), ("Gospel", .organ),
-        ("Unison Lead", .synth), ("Frozen Bells", .particles),
+        ("Unison Lead", .synth), ("Vibraphone", .modal), ("Frozen Bells", .particles),
     ]
 
     func runControlAudit(reportPath: String) async {

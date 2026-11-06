@@ -55,11 +55,12 @@ typedef enum hk_instrument {
     HK_INSTRUMENT_ORGAN = 2,    /**< Tonewheel organ with drawbars, percussion, vibrato and rotary speaker. */
     HK_INSTRUMENT_SYNTH = 3,    /**< Subtractive synthesizer. */
     HK_INSTRUMENT_PARTICLES = 4,/**< Granular clouds. */
-    HK_INSTRUMENT_COUNT = 5
+    HK_INSTRUMENT_MODAL = 5,    /**< Mallets, bells and plucked strings. */
+    HK_INSTRUMENT_COUNT = 6
 } hk_instrument;
 
 /** Bit mask with every instrument set. */
-#define HK_INSTRUMENT_MASK_ALL 0x1Fu
+#define HK_INSTRUMENT_MASK_ALL 0x3Fu
 
 /** Piano pedals. */
 typedef enum hk_pedal {
@@ -157,6 +158,11 @@ typedef struct hk_status {
     int32_t instrument;        /**< Active hk_instrument. */
     uint32_t param_generation; /**< Increments whenever any parameter changes (re-read params when it moves). */
     int32_t preset_index;      /**< Last factory preset applied (also via MIDI program change), or -1. */
+    float peak_load;           /**< Slowest recent callback as a share of its deadline, 0..1+. Falls over about 1 s. */
+    uint32_t missed_deadlines; /**< Callbacks that took longer than their deadline. */
+    uint32_t device_overloads; /**< Overloads the audio device reported (hk_engine_report_device_overload). */
+    uint32_t shed_voices;      /**< Voices the load guard faded out to protect a deadline. */
+    int32_t render_threads;    /**< Threads that can render parts, counting the audio thread. */
 } hk_status;
 
 /** One MIDI message of a take, stamped with its frame from the start of the take. */
@@ -358,6 +364,50 @@ void hk_engine_player_get_status(const hk_engine* engine, hk_player_status* out)
 /* ------------------------------------------------------------------ */
 
 void hk_engine_get_status(const hk_engine* engine, hk_status* out);
+
+/** Records an overload reported by the audio device. Safe from any thread, including the HAL's. */
+void hk_engine_report_device_overload(hk_engine* engine);
+/** Zeroes missed_deadlines, device_overloads and shed_voices. */
+void hk_engine_reset_health(hk_engine* engine);
+/**
+ * Starts `count` helper threads that render parts on other cores when two or more parts are
+ * sounding. Call once, before audio starts. `callback_seconds` is the audio buffer length.
+ */
+void hk_engine_start_render_workers(hk_engine* engine, int32_t count, double callback_seconds);
+/**
+ * Has the helpers join the audio device's workgroup (an os_workgroup_t, or NULL to leave), which
+ * gives them the audio thread's deadline and cores. The engine retains it; the caller keeps its own.
+ */
+void hk_engine_set_render_workgroup(hk_engine* engine, void* workgroup);
+/** Looper commands. */
+typedef enum hk_loop_command {
+    HK_LOOP_NEXT = 1,  /**< The main button: arm, close the loop, overdub, or play again. */
+    HK_LOOP_STOP = 2,  /**< Stops playing and keeps the loop. */
+    HK_LOOP_CLEAR = 3  /**< Throws the loop away. */
+} hk_loop_command;
+
+/** What the looper is doing. */
+typedef enum hk_loop_state {
+    HK_LOOP_EMPTY = 0,
+    HK_LOOP_ARMED = 1,       /**< Waiting for the first note. */
+    HK_LOOP_RECORDING = 2,
+    HK_LOOP_PLAYING = 3,
+    HK_LOOP_OVERDUBBING = 4,
+    HK_LOOP_STOPPED = 5
+} hk_loop_state;
+
+typedef struct hk_loop_status {
+    int32_t state;           /**< hk_loop_state. */
+    double position_seconds;
+    double length_seconds;
+} hk_loop_status;
+
+/** Sends a command to the looper. Safe from any thread. */
+void hk_engine_loop_command(hk_engine* engine, hk_loop_command command);
+void hk_engine_loop_get_status(const hk_engine* engine, hk_loop_status* out);
+
+/** Turns the load guard on or off: near a deadline it fades the quietest voices instead of clicking. */
+void hk_engine_set_load_guard(hk_engine* engine, bool enabled);
 
 /**
  * Per-key visual state for HK_NUM_KEYS keys (index 0 = A0).

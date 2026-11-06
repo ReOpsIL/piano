@@ -30,6 +30,11 @@ struct HammerklavierApp: App {
                     .keyboardShortcut("[", modifiers: .command)
                 Button("Next Preset") { controller.stepPreset(by: 1) }
                     .keyboardShortcut("]", modifiers: .command)
+                Divider()
+                Button(controller.isStageViewOpen ? "Leave Stage View" : "Stage View") {
+                    controller.isStageViewOpen.toggle()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
             }
         }
     }

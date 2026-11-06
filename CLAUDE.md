@@ -2,9 +2,10 @@
 
 Guidance for working in this repository. Hammerklavier is a physical-modelling keyboard
 instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front end. The engine
-hosts five instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
+hosts six instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
 electric piano (tine or reed), an organ (tonewheel with rotary speaker, transistor or pipe), a
-subtractive synthesizer and a granular instrument. Four keyboard parts can play them at once.
+subtractive synthesizer, a granular instrument, and a modal instrument for mallets, bells and
+plucked strings. Four keyboard parts can play them at once.
 Presets come from a factory library.
 
 **Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land. Its
@@ -18,10 +19,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 ./build/engine/hk_tests [filter]          # test suite (must stay green)
 ./build/engine/hk_bench                   # real-time performance (watch "worst callback")
 ./build/engine/hk_bench 48000 - layered   # the same with all four parts playing
+scripts/stress_realtime.sh                # worst playing on a true audio thread, and at twice the load
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
 swift build                               # app + engine via SwiftPM
-swift test                                # Swift unit tests (chord naming)
+swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
 swift run -c release Hammerklavier        # launch the app
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
@@ -35,6 +37,7 @@ python3 -P tools/analysis/fit_admittance.py [--apply]     # refit prompt decay (
 # Pianoteq reference (local install): make_note_midi.py -> Pianoteq --headless ... -> split_notes.py
 # (see docs/CALIBRATION.md; reference/pianoteq_ny_d/ is local only)
 python3 -P tools/analysis/preset_levels.py  # whole-library loudness check (+-3 dB around the median)
+python3 -P tools/analysis/library_check.py  # whole-library review: broken patches and near-twins
 ```
 
 The engine is built twice, by CMake (`engine/CMakeLists.txt` globs `src/**/*.cpp`) and by
@@ -57,7 +60,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `RotarySpeaker`, `TonewheelOrgan` (contacts, click, percussion, leakage, preamp).
   - `synth/`: `SynthVoice` (polyBLEP oscillators, sync, Poly Mod, multimode zero-delay filter,
     envelopes), `Synthesizer` (LFO, voice modes, glide, stealing). Modulation routing is fixed.
-  - `particles/`: `Particles` (granular clouds from a fixed grain pool).
+  - `particles/`: `Particles` (granular clouds from a fixed grain pool; the Live source reads
+    `LiveBuffer`, what the other parts just played).
+  - `modal/`: `ModalInstrument` (banks of decaying modes, with a table of models).
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
     Morph, the room, the output stage and monitoring.
@@ -67,8 +72,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Parameters`: the single parameter table, which drives the API, presets and UI.
   - `Presets`: the factory library, with category, tags and instrument for each preset,
     stored as overrides of the defaults. Layered patches name a base preset and extra parts.
+  - `Performer`: arpeggiator, strum and Chord Follow, one per part. `Looper`: records notes, not
+    sound. Both run on the audio thread with fixed storage.
   - `Capture`: lock-free rings for takes. `MidiFile`: Standard MIDI Files and playback sequences.
   - `ModelBuilder`: worker thread that rebuilds models.
+  - `RenderWorkers`: helper threads that render parts on other cores (see "Real time" below).
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
   - `MidiParser`.
 - `engine/src/model/`: the physics. All of it runs off the audio thread except
@@ -92,6 +100,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
   - `MIDI/`: CoreMIDI and UMP decoding.
   - `Views/`, `Theme/`, `Input/`.
+  - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the
+    stage view. Macros may only name controls that take effect live, not ones that rebuild a model.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
@@ -115,7 +125,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     the same calls the app makes, and FAILs anything that has no effect or misses the engine.
 - **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
   contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
-  within ±3 dB.
+  within ±3 dB. `library_check.py` then looks for silence, clipping, stuck tails and near-twins.
+  `T(...)` is a layered patch with a category of its own; `L(...)` is one in Layers & Splits.
 - **Changing the physics or defaults**: re-run `compare.py` against both reference sets, then
   `voice_keys.py` (loudness trims depend on everything upstream), then `key_scan.py` (no key
   may brighten as it decays or jump in brightness from its neighbours), then `hk_tests`.
@@ -131,10 +142,22 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
 - Performance budget, on an Apple M2 Pro: `hk_bench` average ≤ 25 % of one core for one
   instrument, and `hk_bench 48000 - layered` (all four parts, two of them acoustic) ≤ 50 %. The
   worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-06:
-  18 % and 45 %, worst about 46 % and 63 %. Check after touching voice, kernel, sympathetic,
+  18 % and 45 %, worst about 30 % and 64 %. Check after touching voice, kernel, sympathetic,
   convolution or part-mixing code, on an idle machine: `hk_bench` is not a real audio thread, so
   other work pre-empts it. A high worst callback on a callback with no events, with a normal
   p99.9, is the machine and not the engine.
+- **Real time.** A click or a late note is the worst thing this instrument can do.
+  - `hk_bench` alone is not an audio thread. `realtime` makes it one (time-constraint priority in
+    an audio workgroup, paced to the period); `scripts/stress_realtime.sh` is the check that counts.
+    macOS runs a real-time thread only as fast as its deadline needs, so in `realtime` runs average
+    load overstates what is used: judge those by missed deadlines. Judge capacity by doubling the
+    sample rate, which halves every deadline.
+  - Parts render on `RenderWorkers` when two or more sound. Each renders into its own buffer and
+    the Engine sums them in a fixed order, so the output is bit-identical to one thread (tested).
+    A part may therefore touch nothing another part touches. After changing shared state, build
+    with `-fsanitize=thread` and run `hk_tests realtime`.
+  - The app counts missed deadlines and device overloads, and shows them on the CPU meter. Near a
+    deadline the load guard fades the quietest voices (`Instrument::shedVoices`).
 - **One part sounds as it always did.** Main at unity with no other part enabled must pass through
   untouched: gains skip unity and an idle rack skips processing. To check a change that should be
   inaudible, null-test `hk_render` against a build from before it, with notes starting after

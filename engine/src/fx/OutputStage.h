@@ -17,6 +17,8 @@ struct OutputSettings {
     float eqLowDb = 0.0f;   ///< Master EQ: low shelf.
     float eqMidDb = 0.0f;   ///< Master EQ: mid band.
     float eqHighDb = 0.0f;  ///< Master EQ: high shelf.
+    float compressor = 0.0f;  ///< 0 (off) ... 1.
+    float tape = 0.0f;        ///< 0 (off) ... 1.
 };
 
 class OutputStage {
@@ -43,6 +45,9 @@ private:
     bool eqActive_ = false;  ///< False at flat, which leaves the signal exactly as it was.
     SmoothedValue volume_;
     SmoothedValue width_;
+    float compressor_ = 0.0f, tape_ = 0.0f;
+    float compressorEnvelope_ = 0.0f, compressorAttack_ = 0.0f, compressorRelease_ = 0.0f;
+    float tapeLowL_ = 0.0f, tapeLowR_ = 0.0f, tapeCoefficient_ = 0.0f;
     float limiterGain_ = 1.0f;
     float limiterRelease_ = 0.9995f;
     bool first_ = true;  ///< Snap (rather than glide) to the first settings received.

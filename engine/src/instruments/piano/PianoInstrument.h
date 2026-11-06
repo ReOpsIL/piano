@@ -26,6 +26,7 @@
 #include "dsp/PartitionedConvolver.h"
 #include "dsp/Simd.h"
 #include "fx/CaseBody.h"
+#include "fx/Microphone.h"
 #include "fx/MechanicalNoise.h"
 #include "instruments/Instrument.h"
 #include "model/Hammer.h"
@@ -46,6 +47,7 @@ public:
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
+    int32_t shedVoices(int32_t count) noexcept override;
     bool isSilent() const noexcept override;
     int32_t activeVoices() const noexcept override { return activeVoices_; }
     float keyLevel(int32_t key) const noexcept override;
@@ -76,6 +78,7 @@ private:
     SympatheticBank sympathetic_;
     MechanicalNoise noise_;
     CaseBody case_;
+    Microphone mic_;
     PartitionedConvolver boardL_, boardR_;
 
     std::array<bool, kNumKeys> keyHeld_{};

@@ -22,6 +22,12 @@ constexpr int32_t kMaxEventsPerBlock = 256;
 constexpr int32_t kDefaultSplitMidi = 60;     ///< Lower ends just below middle C.
 constexpr int32_t kDefaultPedalTopMidi = 47;  ///< Pedal covers the bottom of the keyboard.
 constexpr int32_t kMorphController = 16;      ///< MIDI CC 16 (general purpose 1).
+constexpr float kMicRoomSend = 1.5f;           ///< Extra room send with the microphone at its furthest.
+constexpr int32_t kLiveParticleSource = 5;    ///< The Live choice of Particles Source.
+constexpr float kPeakLoadReleaseSec = 1.0f;   ///< How long the meter's peak mark takes to fall away.
+constexpr float kGuardLoad = 0.85f;           ///< Share of the deadline at which voices start to go.
+constexpr int32_t kGuardCooldownCallbacks = 8;///< About 40 ms between steps at 256 frames.
+constexpr int32_t kGuardShedShare = 8;        ///< Each step takes this fraction (1/n) of a part's voices.
 
 /** Linear ramp of a stereo gain across one block, removing zipper noise from level changes. */
 void applyGain(float* left, float* right, float& gainL, float& gainR, float targetL, float targetR) noexcept {
@@ -37,14 +43,17 @@ void applyGain(float* left, float* right, float& gainL, float& gainR, float targ
 }
 }  // namespace
 
-Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/) : fs_(sampleRate) {
+Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
+    : fs_(sampleRate), looper_(std::make_unique<Looper>(sampleRate)) {
     resetLayout();
     main_ = &ensurePart(HK_PART_MAIN);
     ambience_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
-    for (AlignedBuffer* b : {&partL_, &partR_, &sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_}) {
-        b->resize(kBlockSize);
+    for (AlignedBuffer* b : {&sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_, &liveL_, &liveR_, &sendExtraL_, &sendExtraR_}) b->resize(kBlockSize);
+    for (size_t p = 0; p < partL_.size(); ++p) {
+        partL_[p].resize(kBlockSize);
+        partR_[p].resize(kBlockSize);
     }
     for (PartRoute& route : routes_) route.sounding.fill(-1);
     statGeneration_.store(main_->modelGeneration());
@@ -151,6 +160,7 @@ Part& Engine::ensurePart(int32_t part) {
     auto& slot = owned_[static_cast<size_t>(part)];
     if (!slot) {
         slot = std::make_unique<Part>(fs_);
+        slot->setLiveBuffer(&live_);
         parts_[static_cast<size_t>(part)].store(slot.get(), std::memory_order_release);
     }
     return *slot;
@@ -265,6 +275,10 @@ void Engine::render(float* left, float* right, int32_t frames) noexcept {
     ScopedFlushDenormals ftz;
     const auto start = std::chrono::steady_clock::now();
 
+    // Waking the helpers has a cost, so one part alone never does.
+    parallelCallback_ = workers_.count() > 0 && soundingParts() >= 2;
+    if (parallelCallback_) workers_.beginCallback();
+
     int32_t written = 0;
     while (written < frames) {
         if (fifoPos_ >= kBlockSize) {
@@ -277,6 +291,7 @@ void Engine::render(float* left, float* right, int32_t frames) noexcept {
         fifoPos_ += n;
         written += n;
     }
+    if (parallelCallback_) workers_.endCallback();
 
     const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
     publishMonitoring(elapsed.count(), frames);
@@ -309,9 +324,115 @@ void Engine::updateParts() noexcept {
 }
 
 void Engine::clearRoute(PartRoute& route) noexcept {
+    route.performer.reset();
     route.sounding.fill(-1);
     route.lowHeld.fill(0.0f);
     route.lowKey = -1;
+}
+
+namespace {
+
+/** Hands a performer's notes to one part. */
+template <typename Start, typename Stop>
+class RouteSink final : public PerformerSink {
+public:
+    RouteSink(Start start, Stop stop) : start_(start), stop_(stop) {}
+    void noteOn(int32_t key, float velocity) noexcept override { start_(key, velocity); }
+    void noteOff(int32_t key) noexcept override { stop_(key); }
+
+private:
+    Start start_;
+    Stop stop_;
+};
+
+constexpr std::array<int32_t, 6> kArpStepsPerBeat = {1, 2, 3, 4, 6, 8};
+
+}  // namespace
+
+void Engine::soundKey(size_t part, int32_t key, float velocity) noexcept {
+    PartRoute& route = routes_[part];
+    startKey(route, controls_[part], key, velocity);
+    if (!loopPlayback_) looper_->recordNoteOn(static_cast<int32_t>(part), key, velocity);
+}
+
+void Engine::silenceKey(size_t part, int32_t key) noexcept {
+    stopKey(routes_[part], key);
+    if (!loopPlayback_) looper_->recordNoteOff(static_cast<int32_t>(part), key);
+}
+
+Performer::Settings Engine::performerSettings(const Part& part) const noexcept {
+    const ParameterStore& p = part.params();
+    Performer::Settings s;
+    s.arpeggiate = p.get(ParamId::ArpOn) >= 0.5f;
+    s.mode = static_cast<Performer::Mode>(static_cast<int32_t>(p.get(ParamId::ArpMode)));
+    s.stepsPerBeat = kArpStepsPerBeat[static_cast<size_t>(p.get(ParamId::ArpRate)) % kArpStepsPerBeat.size()];
+    s.octaves = static_cast<int32_t>(p.get(ParamId::ArpOctaves));
+    s.gate = p.get(ParamId::ArpGate);
+    s.hold = p.get(ParamId::ArpHold) >= 0.5f;
+    s.strumSeconds = p.get(ParamId::StrumTime) * 0.001f;
+    s.follow = static_cast<Performer::Follow>(static_cast<int32_t>(p.get(ParamId::ChordFollow)));
+    return s;
+}
+
+void Engine::configurePerformers() noexcept {
+    for (size_t p = 0; p < routes_.size(); ++p) {
+        PartRoute& route = routes_[p];
+        if (route.part == nullptr || !route.live) continue;
+        auto sink = RouteSink([this, p](int32_t key, float velocity) noexcept { soundKey(p, key, velocity); },
+                              [this, p](int32_t key) noexcept { silenceKey(p, key); });
+        route.performer.configure(performerSettings(*route.part), sink);
+    }
+}
+
+void Engine::updatePlaying() noexcept {
+    const auto blockSeconds = static_cast<double>(kBlockSize) / fs_;
+    const float tempo = main_->params().get(ParamId::Tempo);
+    beat_ += static_cast<double>(tempo) / 60.0 * blockSeconds;
+    clockSeconds_ += blockSeconds;
+
+    for (size_t p = 0; p < routes_.size(); ++p) {
+        PartRoute& route = routes_[p];
+        if (route.part == nullptr || !route.live) continue;
+        route.part->setTempo(tempo);
+        auto sink = RouteSink([this, p](int32_t key, float velocity) noexcept { soundKey(p, key, velocity); },
+                              [this, p](int32_t key) noexcept { silenceKey(p, key); });
+        route.performer.tick(beat_, clockSeconds_, sink);
+    }
+
+    class LoopOutput final : public Looper::Sink {
+    public:
+        explicit LoopOutput(Engine& engine) : engine_(engine) {}
+        void noteOn(int32_t part, int32_t key, float velocity) noexcept override {
+            auto& route = engine_.routes_[static_cast<size_t>(part)];
+            if (route.part != nullptr && route.live) engine_.soundKey(static_cast<size_t>(part), key, velocity);
+        }
+        void noteOff(int32_t part, int32_t key) noexcept override {
+            auto& route = engine_.routes_[static_cast<size_t>(part)];
+            if (route.part != nullptr && route.live) engine_.silenceKey(static_cast<size_t>(part), key);
+        }
+        void sustain(float value) noexcept override {
+            // A foot on the pedal outranks the loop.
+            const float applied = std::max(value, engine_.pedals_[0]);
+            for (size_t p = 0; p < engine_.routes_.size(); ++p) {
+                auto& route = engine_.routes_[p];
+                if (route.live && engine_.controls_[p].receivePedals.load(std::memory_order_relaxed)) {
+                    route.part->setPedal(Pedal::Sustain, applied);
+                }
+            }
+        }
+
+    private:
+        Engine& engine_;
+    } output(*this);
+
+    loopPlayback_ = true;
+    const int32_t command = loopCommand_.exchange(0, std::memory_order_acq_rel);
+    if (command != 0) looper_->command(static_cast<Looper::Command>(command), output);
+    looper_->process(kBlockSize, output);
+    loopPlayback_ = false;
+    statLoopState_.store(static_cast<int32_t>(looper_->state()), std::memory_order_relaxed);
+    statLoopPosition_.store(looper_->position(), std::memory_order_relaxed);
+    statLoopLength_.store(looper_->length(), std::memory_order_relaxed);
 }
 
 void Engine::startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept {
@@ -355,11 +476,15 @@ void Engine::routeNoteOn(size_t part, int32_t key, float velocity) noexcept {
         midiVelocity > control.velocityHigh.load(std::memory_order_relaxed)) {
         return;
     }
-    if (control.lowNotePriority.load(std::memory_order_relaxed)) {
+    if (!route.performer.idle()) {
+        auto sink = RouteSink([this, part](int32_t k, float v) noexcept { soundKey(part, k, v); },
+                              [this, part](int32_t k) noexcept { silenceKey(part, k); });
+        route.performer.keyOn(key, velocity, sink);
+    } else if (control.lowNotePriority.load(std::memory_order_relaxed)) {
         route.lowHeld[static_cast<size_t>(key)] = velocity;
         refreshLowNote(route, control);
     } else {
-        startKey(route, control, key, velocity);
+        soundKey(part, key, velocity);
     }
 }
 
@@ -368,7 +493,13 @@ void Engine::routeNoteOff(size_t part, int32_t key) noexcept {
     const PartControl& control = controls_[part];
     route.lowHeld[static_cast<size_t>(key)] = 0.0f;
     if (key == route.lowKey) route.lowKey = -1;
-    stopKey(route, key);
+    if (!route.performer.idle() && route.performer.tracks(key)) {
+        auto sink = RouteSink([this, part](int32_t k, float v) noexcept { soundKey(part, k, v); },
+                              [this, part](int32_t k) noexcept { silenceKey(part, k); });
+        route.performer.keyOff(key, sink);
+        return;
+    }
+    silenceKey(part, key);
     if (control.lowNotePriority.load(std::memory_order_relaxed)) refreshLowNote(route, control);
 }
 
@@ -394,6 +525,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
         case PerformanceEvent::Type::Pedal:
             if (e.index < pedals_.size()) {
                 pedals_[e.index] = e.value;
+                if (e.index == 0) looper_->recordSustain(e.value);
                 static constexpr std::array<uint8_t, 3> kPedalControllers = {64, 66, 67};
                 capture_.addMidi(0xB0, kPedalControllers[e.index], byte(e.value));
             }
@@ -496,13 +628,43 @@ void Engine::mixParts() noexcept {
     const float mainMorph = routes_[HK_PART_COUPLED].live ? std::min(1.0f, 2.0f * (1.0f - morph)) : 1.0f;
     const float coupledMorph = std::min(1.0f, 2.0f * morph);
 
+    renderCount_ = 0;
     for (size_t p = 0; p < routes_.size(); ++p) {
+        const PartRoute& route = routes_[p];
+        if (route.part != nullptr && (route.live || route.ringing)) renderOrder_[static_cast<size_t>(renderCount_++)] = static_cast<int32_t>(p);
+    }
+    if (parallelCallback_ && renderCount_ >= 2) {
+        workers_.run(renderCount_);
+    } else {
+        for (int32_t i = 0; i < renderCount_; ++i) renderPart(i);
+    }
+
+    // The live buffer takes everything but Particles, which would otherwise feed on itself.
+    bool frozen = false;
+    liveWanted_ = false;
+    for (int32_t i = 0; i < renderCount_; ++i) {
+        const Part& part = *routes_[static_cast<size_t>(renderOrder_[static_cast<size_t>(i)])].part;
+        if (part.activeInstrument() != HK_INSTRUMENT_PARTICLES ||
+            part.params().get(ParamId::ParticleSource) < static_cast<float>(kLiveParticleSource)) {
+            continue;
+        }
+        liveWanted_ = true;
+        frozen = frozen || part.params().get(ParamId::ParticleFreeze) >= 0.5f;
+    }
+    if (liveWanted_) {
+        std::fill_n(liveL_.data(), B, 0.0f);
+        std::fill_n(liveR_.data(), B, 0.0f);
+    }
+
+    sendDiffers_ = false;
+
+    // Summed in part order on this thread, so which core rendered a part cannot change the result.
+    for (int32_t i = 0; i < renderCount_; ++i) {
+        const auto p = static_cast<size_t>(renderOrder_[static_cast<size_t>(i)]);
         PartRoute& route = routes_[p];
-        if (route.part == nullptr || !(route.live || route.ringing)) continue;
         const bool isMain = p == HK_PART_MAIN;
-        float* partL = isMain ? L : partL_.data();
-        float* partR = isMain ? R : partR_.data();
-        route.part->render(partL, partR);
+        float* partL = isMain ? L : partL_[p].data();
+        float* partR = isMain ? R : partR_[p].data();
 
         const PartControl& control = controls_[p];
         const float levelDb = control.levelDb.load(std::memory_order_relaxed);
@@ -514,6 +676,25 @@ void Engine::mixParts() noexcept {
         const float targetR = gain * std::min(1.0f, 1.0f + pan);
         applyGain(partL, partR, route.gainL, route.gainR, targetL, targetR);
 
+        // A part's own send, as a difference from the full mix, so the usual value costs nothing.
+        const float send = partSend(*route.part);
+        if (send != 1.0f) {
+            if (!sendDiffers_) {
+                std::fill_n(sendExtraL_.data(), B, 0.0f);
+                std::fill_n(sendExtraR_.data(), B, 0.0f);
+                sendDiffers_ = true;
+            }
+            for (size_t n = 0; n < B; ++n) {
+                sendExtraL_[n] += (send - 1.0f) * partL[n];
+                sendExtraR_[n] += (send - 1.0f) * partR[n];
+            }
+        }
+        if (liveWanted_ && route.part->activeInstrument() != HK_INSTRUMENT_PARTICLES) {
+            for (size_t n = 0; n < B; ++n) {
+                liveL_[n] += partL[n];
+                liveR_[n] += partR[n];
+            }
+        }
         if (!isMain) {
             for (size_t n = 0; n < B; ++n) {
                 L[n] += partL[n];
@@ -521,14 +702,62 @@ void Engine::mixParts() noexcept {
             }
         }
     }
+    if (liveWanted_ && !frozen) live_.write(liveL_.data(), liveR_.data(), kBlockSize);
+}
+
+float Engine::partSend(const Part& part) const noexcept {
+    float send = part.params().get(ParamId::PartReverbSend);
+    // A microphone out in the hall hears more of the room.
+    if (part.activeInstrument() == HK_INSTRUMENT_ACOUSTIC) {
+        const float far = std::max(0.0f, part.params().get(ParamId::MicDistance));
+        if (far > 0.0f) send *= 1.0f + kMicRoomSend * far;
+    }
+    return send;
+}
+
+void Engine::renderPart(int32_t index) noexcept {
+    const auto p = static_cast<size_t>(renderOrder_[static_cast<size_t>(index)]);
+    const bool isMain = p == HK_PART_MAIN;
+    routes_[p].part->render(isMain ? blockL_.data() : partL_[p].data(), isMain ? blockR_.data() : partR_[p].data());
+}
+
+int32_t Engine::soundingParts() const noexcept {
+    int32_t count = 0;
+    for (const PartRoute& route : routes_) count += route.part != nullptr && (route.live || route.ringing) ? 1 : 0;
+    return count;
+}
+
+void Engine::startRenderWorkers(int32_t count, double callbackSeconds) {
+    workers_.start(
+        count, callbackSeconds,
+        [](void* self, int32_t index) noexcept { static_cast<Engine*>(self)->renderPart(index); }, this);
+}
+
+void Engine::resetHealthCounters() noexcept {
+    statMissedDeadlines_.store(0, std::memory_order_relaxed);
+    statDeviceOverloads_.store(0, std::memory_order_relaxed);
+    statShedVoices_.store(0, std::memory_order_relaxed);
+}
+
+void Engine::shedIfRequested() noexcept {
+    if (!shedRequest_.exchange(false, std::memory_order_relaxed)) return;
+    uint32_t shed = 0;
+    for (const PartRoute& route : routes_) {
+        if (route.part == nullptr || !(route.live || route.ringing)) continue;
+        shed += static_cast<uint32_t>(route.part->shedVoices(std::max(1, route.part->activeVoices() / kGuardShedShare)));
+    }
+    statShedVoices_.fetch_add(shed, std::memory_order_relaxed);
 }
 
 void Engine::renderBlock() noexcept {
     // The first block of a take writes the current Morph, so the take starts from it.
     if (capture_.beginBlock() && capture_.framesRecorded() == 0) capturedMorph_ = -1.0f;
     updateParts();
+    configurePerformers();  // before the notes, so a patch and its first chord can share a block
     updatePlayer();
     processEvents();
+    updatePlaying();
+    shedIfRequested();
     mixParts();
     finishBlock();
     capture_.addAudio(blockL_.data(), blockR_.data(), kBlockSize);
@@ -569,10 +798,17 @@ void Engine::finishBlock() noexcept {
     rs.decaySec = params.get(ParamId::ReverbDecay);
     rs.damping = params.get(ParamId::ReverbDamping);
     rs.predelayMs = params.get(ParamId::ReverbPredelay);
+    rs.type = static_cast<int32_t>(params.get(ParamId::ReverbType));
     reverb_.setSettings(rs);
     for (size_t n = 0; n < B; ++n) {
         sendL_[n] = mix * L[n];
         sendR_[n] = mix * R[n];
+    }
+    if (sendDiffers_) {
+        for (size_t n = 0; n < B; ++n) {
+            sendL_[n] += mix * sendExtraL_[n];
+            sendR_[n] += mix * sendExtraR_[n];
+        }
     }
     reverb_.process(sendL_.data(), sendR_.data(), wetL_.data(), wetR_.data(), B);
     const float dry = 1.0f - 0.35f * mix;  // keep perceived loudness roughly constant
@@ -588,6 +824,8 @@ void Engine::finishBlock() noexcept {
     os.eqLowDb = params.get(ParamId::EqLow);
     os.eqMidDb = params.get(ParamId::EqMid);
     os.eqHighDb = params.get(ParamId::EqHigh);
+    os.compressor = params.get(ParamId::MasterCompressor);
+    os.tape = params.get(ParamId::MasterTape);
     output_.setSettings(os);
     output_.process(L, R, kBlockSize);
 
@@ -610,6 +848,20 @@ void Engine::publishMonitoring(float renderSeconds, int32_t frames) noexcept {
     const float load = renderSeconds * static_cast<float>(fs_) / static_cast<float>(std::max(1, frames));
     cpuSmoothed_ = 0.92f * cpuSmoothed_ + 0.08f * load;
     statCpu_.store(cpuSmoothed_, std::memory_order_relaxed);
+
+    // The meter's peak mark, and the deadline itself. The average hides the one slow callback that
+    // is heard as a click, so this looks at each callback.
+    const float seconds = static_cast<float>(frames) / static_cast<float>(fs_);
+    peakLoad_ = std::max(load, peakLoad_ * std::exp(-seconds / kPeakLoadReleaseSec));
+    statPeakLoad_.store(peakLoad_, std::memory_order_relaxed);
+    if (load > 1.0f) statMissedDeadlines_.fetch_add(1, std::memory_order_relaxed);
+
+    if (shedCooldown_ > 0) {
+        --shedCooldown_;
+    } else if (load > kGuardLoad && loadGuard_.load(std::memory_order_relaxed)) {
+        shedRequest_.store(true, std::memory_order_relaxed);
+        shedCooldown_ = kGuardCooldownCallbacks;
+    }
     statPeakL_.store(peakL_, std::memory_order_relaxed);
     statPeakR_.store(peakR_, std::memory_order_relaxed);
     statSustain_.store(pedals_[0], std::memory_order_relaxed);
@@ -660,6 +912,11 @@ EngineStatus Engine::status() const noexcept {
     s.instrument = std::clamp(static_cast<int32_t>(params().get(ParamId::Instrument) + 0.5f), 0, kNumInstruments - 1);
     s.paramGeneration = params().anyGeneration();
     s.presetIndex = presetIndex_.load(std::memory_order_relaxed);
+    s.peakLoad = statPeakLoad_.load(std::memory_order_relaxed);
+    s.missedDeadlines = statMissedDeadlines_.load(std::memory_order_relaxed);
+    s.deviceOverloads = statDeviceOverloads_.load(std::memory_order_relaxed);
+    s.shedVoices = statShedVoices_.load(std::memory_order_relaxed);
+    s.renderThreads = 1 + workers_.count();
     return s;
 }
 

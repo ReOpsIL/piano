@@ -276,11 +276,11 @@ modal-fade corners. A low chord looked 9 dB short at 60-200 Hz against Pianoteq'
 but the all-key average did not show it, so that was where the chord's few partials landed.
 
 **Still open:**
-- 500-1500 Hz dies too fast from A1 to C3: 14-21 dB in 1.5 s against about 10-14 dB.
 - Fundamentals of A0-F#1 remain 10-15 dB above the references, which a steeper filter would fix only
   by hurting A1-D#2.
 - Upper partials of C2 fall 25-35 dB in the first 2.5 s on the real pianos, against 11 dB here and
-  8-13 dB on the Model D. This may be the larger part of what still separates the bass from theirs.
+  8-13 dB on the Model D. The references disagree, and we match the one the player compares with,
+  so this was left alone on purpose. Moving towards the recordings would move away from Pianoteq.
 - Single partials have holes on some keys, such as p3 of F#2 and A3 (-20 to -27 dB).
 
 ## Two-way string coupling
@@ -311,6 +311,23 @@ For scale, the two real pianos differ from *each other* by similar or larger amo
 10–20 dB in individual upper partials, and 2× in decay rates. The full tables are in
 `calibration_report_iowa.md` and `calibration_report_salamander.md`.
 
+### The bass mid band
+
+From A1 to C3 the 500-1500 Hz band fell 3-6 dB further in 1.5 s than the Model D's, while C4 and
+above matched. Moving the admittance corner had not helped (see above), because that shifts every
+partial above it. `kBassMidRelief` lowers the admittance only in a one-octave band around 850 Hz, and
+only on those keys.
+
+| Key | Before | Now | Model D |
+|---|---|---|---|
+| A1 | 14.7 | 12.9 | 10.6 |
+| C2 | 16.9 | 14.9 | 11.8 |
+| F#2 | 14.5 | 11.7 | 12.3 |
+| A2 | 15.3 | 12.7 | 13.9 |
+| C3 | 20.0 | 15.1 | 13.4 |
+
+Values are dB lost in 1.5 s. The voicing moved by 0.09 dB, and the key scan did not change.
+
 ## Known limitations
 
 - Single-note analysis of the extreme treble (B7, C8) is unreliable: there are only 1–2
@@ -322,6 +339,8 @@ For scale, the two real pianos differ from *each other* by similar or larger amo
 - Not modelled yet: longitudinal string modes and phantom partials (an important part of the
   bass "growl"), duplex scaling, and pedal-down string-to-string coupling beyond the
   sympathetic bank.
+- The Modal instrument's decay times and amplitudes are typical values, not fits to recordings.
+  Its bar ratios are the standard published ones.
 
 ## Patches and the wooden box
 

@@ -12,6 +12,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
     case organ = 2
     case synth = 3
     case particles = 4
+    case modal = 5
 
     var id: Int { rawValue }
 
@@ -35,6 +36,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
         case .organ: "Organ"
         case .synth: "Synth"
         case .particles: "Particles"
+        case .modal: "Mallets"
         }
     }
 
@@ -47,6 +49,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
         case .organ: "slider.vertical.3"
         case .synth: "waveform"
         case .particles: "sparkles"
+        case .modal: "tuningfork"
         }
     }
 }

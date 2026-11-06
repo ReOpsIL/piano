@@ -16,6 +16,8 @@ struct UserPreset: Codable, Identifiable, Hashable, Sendable {
     var parts: [PartPatch]?
     /// Main/Coupled balance of a layered patch.
     var morph: Float?
+    /// Where the macros stood when it was saved. The values they moved are in `parameters`.
+    var macros: [Float]?
 
     var id: String { name }
 }
@@ -38,6 +40,8 @@ struct SessionState: Codable, Sendable {
     var parts: [PartPatch]?
     var morph: Float?
     var morphGlideTime: Double?
+    var macros: [Float]?
+    var takeFormats: TakeFormats?
 }
 
 /// Library favourites and recently used presets.
@@ -85,6 +89,7 @@ struct PresetStore: Sendable {
     private var presetsURL: URL { directory.appendingPathComponent("UserPresets.json") }
     private var sessionURL: URL { directory.appendingPathComponent("Session.json") }
     private var libraryURL: URL { directory.appendingPathComponent("Library.json") }
+    private var setListsURL: URL { directory.appendingPathComponent("SetLists.json") }
 
     func loadUserPresets() -> [UserPreset] {
         (read([UserPreset].self, from: presetsURL) ?? []).map { preset in
@@ -117,6 +122,14 @@ struct PresetStore: Sendable {
 
     func saveLibrary(_ library: LibraryState) {
         write(library, to: libraryURL)
+    }
+
+    func loadSetLists() -> SetListState {
+        read(SetListState.self, from: setListsURL) ?? SetListState()
+    }
+
+    func saveSetLists(_ state: SetListState) {
+        write(state, to: setListsURL)
     }
 
     /// Action noises became opt-in with the case controls. Files older than those hold the old

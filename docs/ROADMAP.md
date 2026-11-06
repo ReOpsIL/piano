@@ -23,18 +23,15 @@ A new feature belongs here if it passes all three:
    setup is an ES120 with one on/off pedal.
 
 **Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
-depend on what the engine can do, and every physics change means re-checking them. So:
-
-1. Finish what patches rely on: the synth voice features (done), macros, and the arpeggiator.
-2. Make a large library usable live: favourites, faster search and set lists, before it grows.
-3. Add the small new instruments: mallets, then plucked strings.
-4. Then grow the library, category by category, listening to each sound.
+depend on what the engine can do, and every physics change means re-checking them. Real-time
+reliability comes before everything: a click or a late note cannot be taken back on stage. Stages 0
+to 5 below follow that order. What remains of them is listening.
 
 The user's setup shapes the design: a Kawai ES120 with one on/off pedal and no wheels. That pedal
 stays on sustain, so live control comes from the app (mouse, trackpad, Mac keys).
 
-Out of scope, by decision: the per-note editor, recorded ambient sounds, sample playback and
-SoundFont loading. MP3 is replaced by AAC (`.m4a`): Core Audio cannot encode MP3, AAC needs no
+Out of scope, by decision: the per-note editor, recorded ambient sounds, sample playback, SoundFont
+loading and an Audio Unit plugin (it stays a standalone app). MP3 is replaced by AAC (`.m4a`): Core Audio cannot encode MP3, AAC needs no
 dependency and sounds better at the same bitrate.
 
 Audit every control with `scripts/audit_controls.sh` after adding or rewiring parameters.
@@ -88,6 +85,74 @@ engine reached 200 % on callbacks with no events, while p50 stayed the same.
 - [x] **Aliquot mode.** Optional fourth string an octave up on the treble keys. It is not struck
       and not part of the coupled unison, as on the real instruments, so the 3-string solver stays.
 
+# Stage 0: real time
+
+Done 2026-11-06. A click or a late note is the worst thing a live instrument can do.
+
+- [x] **Click counter.** Missed deadlines and device overloads are counted and shown.
+- [x] **CPU meter.** Average, slowest recent callback and clicks, in the header. Click it for details.
+- [x] **Real measurements.** `hk_bench realtime` is a true audio thread, and `HK_STRESS` runs the app.
+- [x] **Response setting.** 128 frames is the default, with 256 and 512 on the meter's panel.
+- [x] **Multi-core parts.** `RenderWorkers`, bit-identical to one thread.
+- [x] **Load guard.** Fades the quietest voices near a deadline.
+- [x] **Stress test.** `scripts/stress_realtime.sh`.
+
+# Stage 1: ready for the stage
+
+Done 2026-11-06, apart from listening, which needs you.
+
+- [ ] **Listening pass.** Play the new Poly Synths, Bass & Leads and per-family piano patches.
+- [x] **Level check.** Gated, and Bass & Leads play a line instead of a chord.
+- [x] **Stage safety.** All Notes Off (⌘.), audio retries if the device vanishes, and macro and take
+      settings restored at launch.
+- [x] **Favourites and search.** Already there. Arrow keys now step favourites when no set is open.
+- [x] **Set lists.** Songs and patches in order, stepped by arrow keys, a learned MIDI note or
+      controller, or two quick pedal taps if you turn that on.
+- [x] **Stage view.** ⇧⌘S: patch, next patch and chord in large type.
+- [x] **Macros.** Four per instrument, on their own page and the stage view.
+
+# Stage 2: a one-player band
+
+Done 2026-11-06.
+
+- [x] **Shared tempo.** One clock for the patch, set by tapping (`\\`).
+- [x] **Arpeggiator and strum.** Per part, saved in patches, on the shared grid (`Performer`).
+- [x] **Chord Follow.** A held chord plays its root in the bass, on the audio thread, so it cannot
+      lag. It can feed the arpeggiator: a left hand becomes a walking bass.
+- [x] **Looper.** Records notes per part (`Looper`). Tab arms, closes, overdubs; Shift-Tab stops.
+
+# Stage 3: new sounds
+
+Done 2026-11-06.
+
+- [x] **Mallets and plucked strings.** One modal instrument with eleven types, because both are
+      struck once and then ring: vibes, marimba, xylophone, glockenspiel, celesta, kalimba,
+      tubular bell, harp, clavinet, dulcimer, cimbalom.
+- [x] **Live Freeze.** Particles reads grains from what the other parts just played. ` freezes it.
+
+# Stage 4: deeper sound
+
+Done 2026-11-06, apart from the test by ear against Pianoteq.
+
+- [x] **Bass decay.** The 500-1500 Hz band of A1-C3 now fades within 2-3 dB of the Model D, from
+      3-6 dB. See "The bass mid band" in `CALIBRATION.md`, which explains why C2's upper partials
+      were left alone.
+- [x] **Microphones.** Distance and angle on the Body page, cheap enough for every piano part.
+- [x] **Reverb types.** Room, Plate, Chamber and Spring, and a Room Send per part.
+- [x] **Master chain.** Compressor, tape saturation, and a three-band EQ per part.
+
+# Stage 5: the full library
+
+Done 2026-11-06, apart from listening, which needs you.
+
+- [x] **Library growth.** 512 patches in 17 categories. Each recipe is written by hand around a
+      musical idea, with Accordions (folk and jazz registers) and Style Sets (ballad, gospel, 80s
+      pop, film, jazz) as new categories.
+- [x] **Automatic review.** `tools/analysis/library_check.py` catches silence, clipping, offset,
+      stuck tails, slow speaking and near-identical patches.
+- [ ] **Category reviews by ear.** Play through and keep, repair or remove. Macros work on every
+      patch already, because they are offsets from it.
+
 # Next stage
 
 Proposed 2026-11-05, for the user to reorder. Everything above is done. Sizes: S a day or less of
@@ -99,54 +164,16 @@ work, M a few days, L a week or more.
       fundamentals and the case" in `CALIBRATION.md`, which lists what is still open.
 - [x] **Deep bass brightness.** The fit had made the bass hammers 28x too soft over an octave. See
       "The bass hammers" in `CALIBRATION.md`.
-- [ ] **Bass mid band.** 500-1500 Hz dies too fast from A1 to C3. (M)
-- [ ] **Bass prompt decay.** C2's upper partials fall 25-35 dB in 2.5 s on the real pianos against
-      11 dB here. Possibly the larger part of what still separates the bass from theirs. (M)
 - [ ] **Small gaps.** Morph glide time has no control. The modified dot ignores parts. Parts that
-      are off and the take formats are forgotten at quit. (S)
+      are off are forgotten at quit. (S)
 - [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
       it does so in the right direction across the range, or live while a note is held. (M)
-
-## P1: finding sounds
-
-The library now has 171 patches. Do these before it grows.
-
-- [ ] **Favourites and faster search.** Mark patches, filter the list by them, and reach a sound
-      from the Mac keyboard without the mouse. (S)
-- [ ] **Patch levels by ear.** `preset_levels.py` holds a chord for 2 s, which misjudges patches
-      that fade fast, and Mono patches when a chord plays one note. Measure each with a fitting
-      phrase, and listen through both new synth categories. (S)
-
-## P1: playing tools
-
-Built for one on/off pedal and no wheels, so they do the work a keyboardist's hands cannot.
-
-- [ ] **Set lists.** An ordered list of patches for a gig, stepped from the Mac keyboard. (S)
-- [ ] **Arpeggiator and strum.** Per part, in time. Turns a held chord into movement, and pairs
-      well with Particles and pads. (M)
-- [ ] **Looper.** Record a phrase, keep playing over it, overdub on other parts. Builds directly
-      on capture and playback. (M)
-- [ ] **Macros.** Four on-screen controls per patch, each moving several parameters at once, as
-      Morph does for the balance. The foundation of a modulation system. (M)
-
-## P1: new instruments from the modal engine
-
-The string model already does this physics, so these are mostly new mode tables and exciters.
-
-- [ ] **Mallets and bells.** Vibraphone, marimba, celesta, glockenspiel, kalimba. (M)
-- [ ] **Plucked strings.** Clavinet, harp, dulcimer, cimbalom. (M)
 
 ## P2: deeper sound
 
 - [x] **Body page.** Scale, Soundboard and Case cards. String length, board size and box size are
   independent of Piano Size. New Power and Fullness controls. The case rings with the strings
   (`CaseBody`). Action noises are off by default.
-- [ ] **Microphones.** Listening position and mic distance on the acoustic pianos: close and bright,
-      or from the hall. The most useful control Pianoteq has that we do not. (L)
-- [ ] **Particles from real sound.** Grains taken from a live part instead of tables: freeze the
-      piano's last chord into a cloud. The most distinctive thing on this list. (L)
-- [ ] **Reverb types.** Plate, spring and chamber beside the current room, with a send per part. (M)
-- [ ] **Master chain.** Compressor and tape saturation, and an EQ per part. (M)
 
 - [x] **Synth voice features.** Concepts from the classic polysynths, as fixed routing with no
   matrix. Pulse width, sync, Poly Mod (envelope and Osc 2, to pitch, width or filter), 2-pole,
@@ -163,8 +190,4 @@ The string model already does this physics, so these are mostly new mode tables 
 
 ## P3: reach
 
-- [ ] **Plugin.** An Audio Unit, so it runs inside Logic and other hosts. The largest item here, and
-      the one that most widens who can use it. (L)
 - [ ] **MPE.** Per-note expression, for controllers that have it. (M)
-- [ ] **Multi-core parts.** Render parts on several real-time threads, if layered patches ever need
-      more than one core. Not needed at 43 %. (L)

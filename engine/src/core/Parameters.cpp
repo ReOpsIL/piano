@@ -31,15 +31,16 @@ constexpr uint32_t E = kMaskElectric;
 constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t P = kMaskParticles;
+constexpr uint32_t M = kMaskModal;
 constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe";
 constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
-    {"Hammer", A}, {"Strings", A}, {"Scale", A}, {"Soundboard", A}, {"Case", A}, {"Action", A},
+    {"Hammer", A}, {"Strings", A}, {"Scale", A}, {"Soundboard", A}, {"Case", A}, {"Microphones", A}, {"Action", A},
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
-    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P},
-    {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
+    {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P}, {"Mallet", M},
+    {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -63,7 +64,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
     {"velocity_curve", "Velocity Curve", "Keyboard", "",
      "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P},
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P | M},
 
     // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
@@ -140,13 +141,13 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      -40.0f, 12.0f, 0.0f, 0, S::Live, ALL},
     {"polyphony", "Polyphony", "Keyboard", "",
      "Maximum number of simultaneously sounding keys (the quietest are released first).",
-     8.0f, 88.0f, 64.0f, kInt, S::Live, A | E | Y},
+     8.0f, 88.0f, 64.0f, kInt, S::Live, A | E | Y | M},
 
     // ---- Instrument selection (hidden; set by presets) ---------------------------------------
     {"instrument", "Instrument", "Output", "",
      "Active instrument engine.",
-     0.0f, 4.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
-     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles"},
+     0.0f, 5.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
+     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles|Mallets"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
     {"piano_size", "Piano Size", "Scale", "m",
@@ -283,11 +284,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
     {"temperament", "Temperament", "Tuning", "",
      "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
-     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P,
+     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M,
      "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
     {"temperament_key", "Key", "Tuning", "",
      "The key the temperament is centred on: its sweetest key.",
-     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P,
+     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M,
      "C|D♭|D|E♭|E|F|F♯|G|A♭|A|B♭|B"},
 
     // ---- Acoustic: advanced model values -------------------------------------------------------
@@ -380,7 +381,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Particles ---------------------------------------------------------------------------------
     {"particle_source", "Source", "Particles", "", "What each grain is made of.",
-     0.0f, 4.0f, 1.0f, kChoice, S::Live, P, "Sine|Bell|Glass|Reed|Air"},
+     0.0f, 5.0f, 1.0f, kChoice, S::Live, P, "Sine|Bell|Glass|Reed|Air|Live"},
     {"particle_density", "Density", "Particles", "/s", "Grains per second, per note: from separate glints to a solid texture.",
      1.0f, 200.0f, 30.0f, kLog, S::Live, P},
     {"particle_size", "Size", "Particles", "ms", "Length of each grain.",
@@ -480,6 +481,77 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 3.0f, 0.0f, 0, S::Live, Y},
     {"synth_lfo_pulse", "Pulse Width", "Modulation", "", "LFO to the pulse width: a slow, moving, chorus-like shimmer.",
      0.0f, 1.0f, 0.0f, 0, S::Live, Y},
+
+    // ---- Tempo and the playing tools -----------------------------------------------------------------
+    {"tempo", "Tempo", "Tempo", "bpm", "One tempo for the whole patch: arpeggios, loops, and echoes and LFOs that follow it.",
+     40.0f, 240.0f, 120.0f, kInt, S::Live, ALL},
+    {"arp_on", "Arpeggiator", "Arpeggiator", "", "Plays held notes one at a time, in time.",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, ALL},
+    {"arp_mode", "Order", "Arpeggiator", "", "The order the held notes play in.",
+     0.0f, 4.0f, 0.0f, kChoice, S::Live, ALL, "Up|Down|Up-Down|Random|Played"},
+    {"arp_rate", "Rate", "Arpeggiator", "", "Length of each step.",
+     0.0f, 5.0f, 1.0f, kChoice, S::Live, ALL, "1/4|1/8|1/8T|1/16|1/16T|1/32"},
+    {"arp_octaves", "Octaves", "Arpeggiator", "", "How many octaves the pattern climbs.",
+     1.0f, 4.0f, 1.0f, kInt, S::Live, ALL},
+    {"arp_gate", "Gate", "Arpeggiator", "", "How much of each step a note sounds: short and clipped, or joined up.",
+     0.1f, 1.0f, 0.5f, 0, S::Live, ALL},
+    {"arp_hold", "Hold", "Arpeggiator", "", "The pattern keeps playing after you let go, until the next chord.",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, ALL},
+    {"strum_time", "Strum", "Arpeggiator", "ms", "Spreads a chord out, lowest note played first, like a hand across strings.",
+     0.0f, 200.0f, 0.0f, 0, S::Live, ALL},
+    {"chord_follow", "Chord Follow", "Arpeggiator", "", "This part plays the root of the chord you hold, down in the bass. Works with the arpeggiator too.",
+     0.0f, 3.0f, 0.0f, kChoice, S::Live, ALL, "Off|Root|Root+5|Root+5+8"},
+    {"fx_delay_sync", "Echo Sync", "Effects", "", "Sets the echo to the tempo, in place of Echo Time.",
+     0.0f, 5.0f, 0.0f, kChoice, S::Live, ALL, "Off|1/4|1/8.|1/8|1/8T|1/16"},
+    {"synth_lfo_sync", "Sync", "Modulation", "", "Sets the LFO to the tempo, in place of Rate.",
+     0.0f, 5.0f, 0.0f, kChoice, S::Live, Y, "Off|1 Bar|1/2|1/4|1/8|1/16"},
+
+    // ---- Mallets and plucked strings --------------------------------------------------------------
+    {"modal_type", "Type", "Mallet", "", "What is being struck. Each has its own tuning of overtones.",
+     0.0f, 10.0f, 0.0f, kChoice, S::Live, M,
+     "Vibes|Marimba|Xylo|Glock|Celesta|Kalimba|Tubular|Harp|Clav|Dulcimer|Cimbalom"},
+    {"modal_hardness", "Hardness", "Mallet", "", "From soft yarn to hard plastic. Harder playing brightens it too.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, M},
+    {"modal_position", "Position", "Mallet", "", "Where it is struck: the middle of a bar is pure, near the end is rich. On strings, a pluck near the bridge is thin and bright.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, M},
+    {"modal_decay", "Ring", "Mallet", "x", "How long it rings.",
+     0.2f, 4.0f, 1.0f, kLog, S::Live, M},
+    {"modal_damping", "Damper", "Mallet", "", "How firmly the damper stops a note, on the instruments that have one.",
+     0.0f, 1.0f, 1.0f, 0, S::Live, M},
+    {"modal_body", "Resonator", "Mallet", "", "How much the tube or box under it strengthens the fundamental.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, M},
+    {"modal_noise", "Knock", "Mallet", "", "The sound of the mallet itself.",
+     0.0f, 1.0f, 0.15f, 0, S::Live, M},
+    {"modal_tremolo", "Motor", "Mallet", "", "The turning discs of a vibraphone: a slow rise and fall.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, M},
+    {"modal_tremolo_rate", "Motor Speed", "Mallet", "Hz", "How fast the discs turn.",
+     1.0f, 12.0f, 5.0f, kLog, S::Live, M},
+
+    // ---- Particles from live sound -------------------------------------------------------------------
+    {"particle_freeze", "Freeze", "Particles", "", "With Source on Live: holds the moment, so the cloud stays made of what you just played.",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, P},
+    {"particle_region", "Memory", "Particles", "s", "With Source on Live: how far back the grains reach.",
+     0.1f, 5.0f, 1.5f, kLog, S::Live, P},
+
+    // ---- Room, master and microphones ----------------------------------------------------------------
+    {"reverb_type", "Type", "Room", "", "Room is natural. Plate is dense and smooth, Chamber is small and warm, Spring is boingy and vintage.",
+     0.0f, 3.0f, 0.0f, kChoice, S::Live, ALL, "Room|Plate|Chamber|Spring"},
+    {"part_reverb_send", "Room Send", "Effects", "x", "How much of this part goes to the room: 0 keeps it dry, as a bass often should be.",
+     0.0f, 2.0f, 1.0f, 0, S::Live, ALL},
+    {"part_eq_low", "EQ Low", "Effects", "dB", "This part's bass.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"part_eq_mid", "EQ Mid", "Effects", "dB", "This part's middle: pull it down to make room for another.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"part_eq_high", "EQ High", "Effects", "dB", "This part's treble.",
+     -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
+    {"master_comp", "Compressor", "Output", "", "Evens out loud and soft, so a band mix or a small speaker holds together.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"master_tape", "Tape", "Output", "", "Soft saturation and a gentle roll-off of the top, like a warm tape machine.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+    {"mic_distance", "Distance", "Microphones", "", "From close and bright to out in the hall.",
+     -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
+    {"mic_angle", "Angle", "Microphones", "", "Towards the bass side or the treble side.",
+     -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
 }};
 // clang-format on
 

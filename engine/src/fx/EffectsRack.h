@@ -28,6 +28,16 @@
 
 namespace hk {
 
+/**
+ * Echo time in ms, from the Echo Sync control. Choice 0 keeps `freeMs`; the others are 1/4, dotted
+ * 1/8, 1/8, triplet 1/8 and 1/16 of the shared tempo.
+ */
+inline float echoMilliseconds(float sync, float freeMs, float bpm) noexcept {
+    static constexpr float kBeats[6] = {0.0f, 1.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.25f};
+    const auto choice = static_cast<int>(sync);
+    return choice <= 0 || choice > 5 ? freeMs : 60000.0f * kBeats[choice] / bpm;
+}
+
 struct EffectSettings {
     float phaser = 0.0f;        ///< 0..1 depth/mix.
     float phaserRateHz = 0.5f;

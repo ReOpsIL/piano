@@ -14,6 +14,11 @@ namespace {
 constexpr double kEqLowHz = 200.0, kEqMidHz = 1000.0, kEqMidQ = 0.8, kEqHighHz = 4000.0;
 constexpr double kTiltPivotHz = 650.0;
 constexpr float kLimiterCeiling = 0.97f;  ///< ~ -0.26 dBFS
+constexpr float kCompressorThresholdDb = -30.0f;
+constexpr float kCompressorRatio = 3.0f;
+constexpr float kCompressorMakeupShare = 0.5f;  ///< Of the reduction at a typical level.
+constexpr float kTapeDrive = 3.0f;
+constexpr double kTapeRollOffHz = 12000.0;
 }  // namespace
 
 void OutputStage::prepare(double sampleRate) {
@@ -25,6 +30,9 @@ void OutputStage::prepare(double sampleRate) {
     volume_.snap(1.0f);
     width_.snap(1.0f);
     limiterRelease_ = onePoleCoefficient(0.15, sampleRate);
+    compressorAttack_ = onePoleCoefficient(0.008, sampleRate);
+    compressorRelease_ = onePoleCoefficient(0.18, sampleRate);
+    tapeCoefficient_ = static_cast<float>(std::exp(-kTwoPi * kTapeRollOffHz / sampleRate));
     currentToneDb_ = 1e9f;
     first_ = true;
     reset();
@@ -61,6 +69,8 @@ void OutputStage::setSettings(const OutputSettings& s) noexcept {
         eqHighR_.setHighShelf(kEqHighHz, s.eqHighDb, fs_);
         eqActive_ = s.eqLowDb != 0.0f || s.eqMidDb != 0.0f || s.eqHighDb != 0.0f;
     }
+    compressor_ = s.compressor;
+    tape_ = s.tape;
     volume_.setTarget(dbToGain(s.volumeDb));
     width_.setTarget(s.width);
     if (first_) {
@@ -77,6 +87,30 @@ void OutputStage::process(float* left, float* right, int32_t frames) noexcept {
         if (eqActive_) {
             l = eqHighL_.process(eqMidL_.process(eqLowL_.process(l)));
             r = eqHighR_.process(eqMidR_.process(eqLowR_.process(r)));
+        }
+
+        if (tape_ > 0.0f) {
+            // Saturation on the way in, normalised so a quiet note keeps its level.
+            const float drive = 1.0f + kTapeDrive * tape_;
+            const float sl = (l * drive) / (1.0f + std::abs(l * drive)) / drive * (1.0f + kTapeDrive * tape_ * 0.25f);
+            const float sr = (r * drive) / (1.0f + std::abs(r * drive)) / drive * (1.0f + kTapeDrive * tape_ * 0.25f);
+            tapeLowL_ = (1.0f - tapeCoefficient_) * sl + tapeCoefficient_ * tapeLowL_;
+            tapeLowR_ = (1.0f - tapeCoefficient_) * sr + tapeCoefficient_ * tapeLowR_;
+            l = l + tape_ * (tapeLowL_ - l);
+            r = r + tape_ * (tapeLowR_ - r);
+        }
+        if (compressor_ > 0.0f) {
+            // Stereo-linked, so the image does not lean as the level moves.
+            const float level = std::max(std::abs(l), std::abs(r));
+            const float coefficient = level > compressorEnvelope_ ? compressorAttack_ : compressorRelease_;
+            compressorEnvelope_ = level + coefficient * (compressorEnvelope_ - level);
+            const float db = 20.0f * std::log10(compressorEnvelope_ + 1e-6f);
+            const float over = std::max(0.0f, db - kCompressorThresholdDb);
+            const float reduction = over * (1.0f - 1.0f / kCompressorRatio) * compressor_;
+            const float makeup = -kCompressorThresholdDb * (1.0f - 1.0f / kCompressorRatio) * compressor_ * kCompressorMakeupShare * 0.5f;
+            const float gain = dbToGain(makeup - reduction);
+            l *= gain;
+            r *= gain;
         }
 
         // Mid/side width.

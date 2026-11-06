@@ -9,13 +9,17 @@
 
 #include "instruments/electric/ElectricPiano.h"
 #include "instruments/organ/TonewheelOrgan.h"
+#include "instruments/modal/ModalInstrument.h"
 #include "instruments/particles/Particles.h"
 #include "instruments/piano/PianoInstrument.h"
 #include "instruments/synth/Synthesizer.h"
 
 namespace hk {
+namespace {
+constexpr double kPartEqLowHz = 200.0, kPartEqMidHz = 1000.0, kPartEqMidQ = 0.8, kPartEqHighHz = 4000.0;
+}  // namespace
 
-Part::Part(double sampleRate) {
+Part::Part(double sampleRate) : fs_(sampleRate) {
     const ParameterStore& acoustic = instrumentParams_[HK_INSTRUMENT_ACOUSTIC];
     builder_ = std::make_unique<ModelBuilder>(acoustic, sampleRate, static_cast<size_t>(kBlockSize));
     auto piano = std::make_unique<PianoInstrument>(acoustic, *builder_, builder_->buildModelsNow(),
@@ -30,6 +34,9 @@ Part::Part(double sampleRate) {
         std::make_unique<Synthesizer>(instrumentParams_[HK_INSTRUMENT_SYNTH], sampleRate);
     instruments_[HK_INSTRUMENT_PARTICLES] =
         std::make_unique<Particles>(instrumentParams_[HK_INSTRUMENT_PARTICLES], sampleRate);
+
+    instruments_[HK_INSTRUMENT_MODAL] =
+        std::make_unique<ModalInstrument>(instrumentParams_[HK_INSTRUMENT_MODAL], sampleRate);
 
     rack_.prepare(sampleRate);
     for (AlignedBuffer* b : {&scratchL_, &scratchR_, &rackL_, &rackR_}) b->resize(kBlockSize);
@@ -73,6 +80,15 @@ void Part::setPedal(Pedal pedal, float value) noexcept {
     active().setPedal(pedal, value);
 }
 
+void Part::setLiveBuffer(const LiveBuffer* buffer) noexcept {
+    static_cast<Particles&>(*instruments_[HK_INSTRUMENT_PARTICLES]).setLiveBuffer(buffer);
+}
+
+void Part::setTempo(float bpm) noexcept {
+    tempo_ = bpm;
+    active().setTempo(bpm);
+}
+
 void Part::setExpression(float value) noexcept {
     expression_ = value;
     active().setExpression(value);
@@ -114,7 +130,7 @@ void Part::render(float* left, float* right) noexcept {
     fx.chorus = sending ? p.get(ParamId::FxChorus) : 0.0f;
     fx.chorusRateHz = p.get(ParamId::FxChorusRate);
     fx.delay = sending ? p.get(ParamId::FxDelay) : 0.0f;
-    fx.delayMs = p.get(ParamId::FxDelayTime);
+    fx.delayMs = echoMilliseconds(p.get(ParamId::FxDelaySync), p.get(ParamId::FxDelayTime), tempo_);
     fx.delayFeedback = p.get(ParamId::FxDelayFeedback);
     rack_.setSettings(fx);
     if (!rack_.idle()) {
@@ -125,6 +141,29 @@ void Part::render(float* left, float* right) noexcept {
     for (size_t n = 0; n < B; ++n) {
         left[n] += rackL_[n];
         right[n] += rackR_[n];
+    }
+
+    // Set from the part's own store, so it stays put while a patch rings out on the old sound.
+    const float low = params_.get(ParamId::PartEqLow);
+    const float mid = params_.get(ParamId::PartEqMid);
+    const float high = params_.get(ParamId::PartEqHigh);
+    if (low != eqLow_ || mid != eqMid_ || high != eqHigh_) {
+        eqLow_ = low;
+        eqMid_ = mid;
+        eqHigh_ = high;
+        eqLowL_.setLowShelf(kPartEqLowHz, low, fs_);
+        eqLowR_.setLowShelf(kPartEqLowHz, low, fs_);
+        eqMidL_.setPeak(kPartEqMidHz, kPartEqMidQ, mid, fs_);
+        eqMidR_.setPeak(kPartEqMidHz, kPartEqMidQ, mid, fs_);
+        eqHighL_.setHighShelf(kPartEqHighHz, high, fs_);
+        eqHighR_.setHighShelf(kPartEqHighHz, high, fs_);
+        eqActive_ = low != 0.0f || mid != 0.0f || high != 0.0f;
+    }
+    if (eqActive_) {
+        for (size_t n = 0; n < B; ++n) {
+            left[n] = eqHighL_.process(eqMidL_.process(eqLowL_.process(left[n])));
+            right[n] = eqHighR_.process(eqMidR_.process(eqLowR_.process(right[n])));
+        }
     }
 }
 

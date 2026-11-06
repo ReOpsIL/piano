@@ -13,6 +13,7 @@ struct TransportBar: View {
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(1)
             }
+            LoopControls()
             HStack(spacing: 8) {
                 FormatToggle(title: "WAV", isOn: $take.formats.wav)
                 FormatToggle(title: "AAC", isOn: $take.formats.aac)

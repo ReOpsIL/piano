@@ -16,6 +16,26 @@ constexpr std::array<float, 4> kDiffuserMs = {4.77f, 3.59f, 2.73f, 1.87f};
 constexpr float kMaxSizeScale = 1.6f;
 constexpr float kModDepthSamplesAt48k = 6.0f;
 
+/**
+ * What each type changes in the same network. A plate is dense and bright at once, so it has very
+ * short lines and heavy diffusion. A chamber is a small hard room. A spring is a few short echoes
+ * smeared in time, which is the job of the allpass chain on its output: low notes go through it
+ * more slowly than high ones, and that delay across pitch is the chirp of a real spring.
+ */
+struct ReverbType {
+    float lengthScale;
+    float diffusion;
+    float hfScale;  ///< Multiplies the ratio of high to low decay.
+};
+constexpr std::array<ReverbType, 4> kTypes = {{
+    {1.0f, 0.62f, 1.0f},
+    {0.38f, 0.74f, 1.6f},
+    {0.62f, 0.68f, 0.85f},
+    {0.3f, 0.5f, 0.7f},
+}};
+constexpr int32_t kSpringType = 3;
+constexpr float kSpringCoefficient = 0.58f;
+
 float sizeToScale(float size) noexcept { return 0.25f + (kMaxSizeScale - 0.25f) * size * size; }
 }  // namespace
 
@@ -46,11 +66,17 @@ void Reverb::reset() noexcept {
     for (auto& d : diffusers_) d.delay.clear();
     for (auto& l : lines_) l.clear();
     lpState_.fill(0.0f);
+    springL_.fill(0.0f);
+    springR_.fill(0.0f);
 }
 
 void Reverb::setSettings(const ReverbSettings& s) noexcept {
     settings_ = s;
-    const float scale = sizeToScale(std::clamp(s.size, 0.0f, 1.0f));
+    const ReverbType& type = kTypes[static_cast<size_t>(std::clamp(s.type, 0, 3))];
+    const float scale = sizeToScale(std::clamp(s.size, 0.0f, 1.0f)) * type.lengthScale;
+    diffusion_ = type.diffusion;
+    hfScale_ = type.hfScale;
+    springCoefficient_ = s.type == kSpringType ? kSpringCoefficient : 0.0f;
     for (int i = 0; i < kLines; ++i) {
         targetLength_[i] = static_cast<float>(baseLengthMs_[i] * scale * fs_ / 1000.0);
     }
@@ -63,7 +89,7 @@ void Reverb::updateLineGains() noexcept {
     // The absorbent low-pass makes high frequencies decay faster: its pole is chosen so the
     // HF RT60 is shortened by a damping-dependent ratio (Jot's method, first-order approx).
     const float t60 = std::max(0.1f, settings_.decaySec);
-    const float hfRatio = 1.0f - 0.85f * std::clamp(settings_.damping, 0.0f, 1.0f);  // T60(HF)/T60(LF)
+    const float hfRatio = std::min(1.0f, hfScale_ * (1.0f - 0.85f * std::clamp(settings_.damping, 0.0f, 1.0f)));  // T60(HF)/T60(LF)
     for (int i = 0; i < kLines; ++i) {
         const float d = targetLength_[i];
         const float g = std::pow(10.0f, -3.0f * d / (t60 * static_cast<float>(fs_)));
@@ -83,7 +109,10 @@ void Reverb::process(const float* inL, const float* inR, float* outL, float* out
         // Pre-delay and input diffusion on the mono sum (stereo image comes from the taps).
         predelay_.push(0.5f * (inL[n] + inR[n]));
         float x = predelaySamples_ >= 1.0f ? predelay_.readFractional(predelaySamples_) : predelay_.read(1);
-        for (auto& ap : diffusers_) x = ap.process(x);
+        for (auto& ap : diffusers_) {
+            ap.gain = diffusion_;
+            x = ap.process(x);
+        }
 
         // Read the delay lines (modulated, smoothed lengths) and apply absorbent filters.
         std::array<float, kLines> y{};
@@ -106,8 +135,21 @@ void Reverb::process(const float* inL, const float* inR, float* outL, float* out
             lines_[i].push(y[i] - h + sign * x);
         }
 
-        outL[n] = 0.35f * (y[0] - y[2] + y[4] - y[6]);
-        outR[n] = 0.35f * (y[1] - y[3] + y[5] - y[7]);
+        float wetL = 0.35f * (y[0] - y[2] + y[4] - y[6]);
+        float wetR = 0.35f * (y[1] - y[3] + y[5] - y[7]);
+        if (springCoefficient_ != 0.0f) {
+            const float a = springCoefficient_;
+            for (size_t stage = 0; stage < kSpringStages; ++stage) {
+                const float outLeft = springL_[stage] - a * wetL;
+                springL_[stage] = wetL + a * outLeft;
+                wetL = outLeft;
+                const float outRight = springR_[stage] - a * wetR;
+                springR_[stage] = wetR + a * outRight;
+                wetR = outRight;
+            }
+        }
+        outL[n] = wetL;
+        outR[n] = wetR;
     }
 }
 

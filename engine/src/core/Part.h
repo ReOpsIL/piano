@@ -20,6 +20,8 @@
  */
 #pragma once
 
+#include "dsp/Filters.h"
+
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -37,6 +39,8 @@ class PianoInstrument;
 
 /** Number of hk_instrument engines hosted by each part. */
 inline constexpr int32_t kNumInstruments = HK_INSTRUMENT_COUNT;
+
+struct LiveBuffer;
 
 class Part {
 public:
@@ -62,8 +66,14 @@ public:
     void allNotesOff() noexcept;
     /** Renders one block of kBlockSize stereo samples, overwriting the buffers. */
     void render(float* left, float* right) noexcept;
+    /** Gives the part's Particles the sound of the other parts. Before audio runs. */
+    void setLiveBuffer(const LiveBuffer* buffer) noexcept;
+    /** Sets the shared tempo for what follows it. Audio thread. */
+    void setTempo(float bpm) noexcept;
     /** True when nothing is sounding, so a disabled part need not be rendered. */
     bool isSilent() const noexcept;
+    /** Fades out the quietest of the active instrument's voices. See Instrument::shedVoices. */
+    int32_t shedVoices(int32_t count) noexcept { return active().shedVoices(count); }
 
     int32_t activeVoices() const noexcept;
     float keyLevel(int32_t key) const noexcept;
@@ -93,6 +103,11 @@ private:
     int32_t active_ = 0;
     std::array<bool, kNumInstruments> ringing_{};  ///< Switched away from and still sounding.
     uint32_t syncedGeneration_ = 0;
+    double fs_;
+    float tempo_ = 120.0f;
+    Biquad eqLowL_, eqLowR_, eqMidL_, eqMidR_, eqHighL_, eqHighR_;
+    float eqLow_ = 0.0f, eqMid_ = 0.0f, eqHigh_ = 0.0f;
+    bool eqActive_ = false;
     std::array<float, 3> pedals_{};
     float expression_ = 1.0f;
     AlignedBuffer scratchL_, scratchR_, rackL_, rackR_;

@@ -105,6 +105,20 @@ final class EngineController {
     let take = TakeModel()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
+    let setLists: SetListModel
+    let loop = LoopModel()
+    /// True while a Live cloud is holding what was played.
+    private(set) var isFrozen = false
+    /// The tempo control, shared by the whole patch.
+    let tempo: ParameterState?
+    @ObservationIgnored var tapTimes: [Date] = []
+    /// The large, simple screen for playing live.
+    var isStageViewOpen = false
+    /// True while waiting for a MIDI message to use as the set's step control.
+    private(set) var isLearningStep = false
+    /// Macro positions, 0...1. The centre is the patch as saved.
+    var macroPositions = [Float](repeating: 0.5, count: MacroLibrary.count)
+    @ObservationIgnored var macroDrag: MacroDrag?
     /// Notes currently held with the mouse (drawn pressed immediately, before
     /// the engine reports them).
     private(set) var mouseNote: Int?
@@ -143,12 +157,14 @@ final class EngineController {
         volume = parameters.first { $0.descriptor.id == "volume" }
         instrumentParameter = parameters.first { $0.descriptor.id == "instrument" }
         rotarySpeed = parameters.first { $0.descriptor.id == "rotary_speed" }
+        tempo = parameters.first { $0.descriptor.id == "tempo" }
         let factory = FactoryPreset.loadAll()
         let user = store.loadUserPresets()
         factoryPresets = factory
         userPresets = user
         library = PresetLibrary(store: store)
         library.rebuild(factory: factory, user: user)
+        setLists = SetListModel(store: store)
 
         presetName = session?.presetName ?? factoryPresets.first?.name ?? "Init"
         isModified = session?.isModified ?? false
@@ -164,8 +180,23 @@ final class EngineController {
         restoredPatches = session?.parts ?? []
         morph = session?.morph ?? morph
         morphGlideTime = session?.morphGlideTime ?? morphGlideTime
+        if let macros = session?.macros, macros.count == MacroLibrary.count { macroPositions = macros }
+        if let formats = session?.takeFormats { take.formats = formats }
         browser.attach(self)
+        setLists.loadPatch = { [weak self] reference in self?.loadSetPatch(reference) }
+        setLists.onStepControlChange = { [router] control in router.setStepControl(control) }
+        router.setStepControl(setLists.step)
+        router.onStep = { [weak self] in Task { @MainActor in self?.stepSet(by: 1) } }
     }
+
+    /// The audio buffer in frames: shorter answers faster, longer is safer.
+    var audioBufferFrames: UInt32 {
+        get { audioHost?.bufferFrames ?? AudioHost.defaultBufferFrames }
+        set { audioHost?.bufferFrames = newValue }
+    }
+
+    /// Zeroes the counts behind the CPU meter.
+    func resetAudioHealth() { currentEngine?.resetHealth() }
 
     /// Starts audio, MIDI, keyboard input and monitoring. Idempotent.
     func start() {
@@ -178,6 +209,7 @@ final class EngineController {
         }
         audioHost = host
         host.onErrorChange = { [weak self] error in self?.problem = error }
+        host.onOutputInfoChange = { [weak self] info in self?.status.output = info }
         host.start()
 
         if !background {
@@ -192,6 +224,12 @@ final class EngineController {
             computerKeyboard.onNoteOff = { [weak self] note in self?.currentEngine?.noteOff(note) }
             computerKeyboard.onSustain = { [weak self] down in self?.setPedal(.sustain, down ? 1 : 0) }
             computerKeyboard.onMorphGlide = { [weak self] in self?.glideMorph() }
+            computerKeyboard.onNavigate = { [weak self] move in self?.navigate(move) ?? false }
+            computerKeyboard.onLoop = { [weak self] stops in
+                if stops { self?.loopStop() } else { self?.loopNext() }
+            }
+            computerKeyboard.onTapTempo = { [weak self] in self?.tapTempo() }
+            computerKeyboard.onFreeze = { [weak self] in self?.toggleFreeze() }
             computerKeyboard.onMorphNudge = { [weak self] amount in
                 guard let self else { return }
                 self.cancelMorphGlide()
@@ -223,10 +261,17 @@ final class EngineController {
         if let page = DebugLaunchOptions.page { parameterPage = page }
         if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
+        if DebugLaunchOptions.opensStageView { isStageViewOpen = true }
         if let reportPath = DebugLaunchOptions.auditReportPath {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))  // audio needs a moment to start
                 await self?.runControlAudit(reportPath: reportPath)
+            }
+        }
+        if let seconds = DebugLaunchOptions.stressSeconds {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                await self?.runStress(seconds: seconds)
             }
         }
         let notes = DebugLaunchOptions.notes
@@ -255,6 +300,87 @@ final class EngineController {
                 }
             }
         }
+    }
+
+    /// Arrow keys step the set wherever you are; Esc leaves the stage view.
+    private func navigate(_ move: ComputerKeyboard.Move) -> Bool {
+        switch move {
+        case .next: stepSet(by: 1)
+        case .previous: stepSet(by: -1)
+        case .nextSong: stepSong(by: 1)
+        case .previousSong: stepSong(by: -1)
+        case .leave:
+            guard isStageViewOpen else { return false }
+            isStageViewOpen = false
+        }
+        return true
+    }
+
+    /// Freezes or releases every part that is playing a Live cloud.
+    func toggleFreeze() {
+        guard let engine = currentEngine,
+              let source = parameters.first(where: { $0.descriptor.id == "particle_source" }),
+              let freeze = parameters.first(where: { $0.descriptor.id == "particle_freeze" }) else { return }
+        let liveSource: Float = 5
+        let parts = KeyboardPart.allCases.filter { engine.parameter(source.descriptor.index, part: $0) == liveSource }
+        guard !parts.isEmpty else { return }
+        isFrozen.toggle()
+        for part in parts { engine.setParameter(freeze.descriptor.index, isFrozen ? 1 : 0, part: part) }
+        if parts.contains(selectedPart) { freeze.value = isFrozen ? 1 : 0 }
+    }
+
+    /// Waits for the next MIDI note or controller, and makes it the set's step control.
+    func learnStepControl() {
+        isLearningStep = true
+        router.learnStepControl { [weak self] control in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isLearningStep = false
+                var step = self.setLists.step
+                step.note = control.note
+                step.controller = control.controller
+                self.setLists.setStep(step)
+            }
+        }
+    }
+
+    func cancelStepLearn() {
+        isLearningStep = false
+        router.cancelStepLearn()
+    }
+
+    /// The short line at the top of the stage view.
+    var selectedPartHint: String { audioHost == nil ? "No audio" : (isModified ? "Edited patch" : "Saved patch") }
+
+    /// Debug: plays dense chords on the real audio thread, then reports what happened and quits.
+    private func runStress(seconds: Double) async {
+        guard let engine = currentEngine else { return }
+        engine.resetHealth()
+        setPedal(.sustain, 1)
+        var note = 21
+        var highestPeak: Float = 0
+        var sumLoad: Float = 0
+        var samples: Float = 0
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            for index in 0..<4 {
+                engine.noteOn(21 + (note + index * 7) % 88, velocity: 0.7)
+            }
+            note = (note + 5) % 88
+            try? await Task.sleep(for: .milliseconds(50))
+            let status = engine.status()
+            highestPeak = max(highestPeak, status.peak_load)
+            sumLoad += status.cpu_load
+            samples += 1
+        }
+        let status = engine.status()
+        let output = self.status.output
+        let report = String(format: "stress: %.0f s, average %.0f%%, slowest %.0f%%, missed %u, device overloads %u, shed %u, voices %d, threads %d, buffer %u frames, device latency %u frames, key to sound %.1f ms\n",
+                            seconds, 100 * sumLoad / max(samples, 1), 100 * highestPeak, status.missed_deadlines,
+                            status.device_overloads, status.shed_voices, status.active_voices, status.render_threads,
+                            output.bufferFrames, output.deviceLatencyFrames, output.keyToSoundSeconds * 1000)
+        FileHandle.standardError.write(Data(report.utf8))
+        NSApp.terminate(nil)
     }
 
     // MARK: - Engine lifecycle
@@ -385,6 +511,7 @@ final class EngineController {
         let dt = min(now.timeIntervalSince(lastPoll), 0.1)
         lastPoll = now
         guard NSApp.occlusionState.contains(.visible), let engine = currentEngine else { return }
+        loop.update(from: engine.loopStatus())
 
         let snapshot = engine.status()
         status.update(from: snapshot, now: now)
@@ -434,7 +561,8 @@ final class EngineController {
                                        presetKind: main.loadedPreset?.kind,
                                        baseline: baselineValues,
                                        parts: currentPatches(), morph: morph,
-                                       morphGlideTime: morphGlideTime))
+                                       morphGlideTime: morphGlideTime, macros: macroPositions,
+                                       takeFormats: take.formats))
     }
 
     /// Current values keyed by stable parameter id.

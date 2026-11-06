@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import PianoEngine
 
@@ -170,6 +171,41 @@ final class EngineHandle: @unchecked Sendable {
         var status = hk_player_status()
         hk_engine_player_get_status(pointer, &status)
         return status
+    }
+
+    // MARK: Looper
+
+    func loopCommand(_ command: hk_loop_command) { hk_engine_loop_command(pointer, command) }
+
+    func loopStatus() -> hk_loop_status {
+        var status = hk_loop_status()
+        hk_engine_loop_get_status(pointer, &status)
+        return status
+    }
+
+    // MARK: Real-time health
+
+    func reportDeviceOverload() { hk_engine_report_device_overload(pointer) }
+    func resetHealth() { hk_engine_reset_health(pointer) }
+    func setLoadGuard(_ enabled: Bool) { hk_engine_set_load_guard(pointer, enabled) }
+
+    /// Starts the helper threads that render parts on other cores. Does nothing the second time.
+    func startRenderWorkers(_ count: Int32, callbackSeconds: Double) {
+        hk_engine_start_render_workers(pointer, count, callbackSeconds)
+    }
+
+    /// Puts the helper threads in the audio device's workgroup, so they share the audio thread's
+    /// deadline and its choice of cores.
+    func joinAudioWorkgroup(of device: AudioDeviceID) {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyIOThreadOSWorkgroup,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var workgroup: UnsafeMutableRawPointer?
+        var size = UInt32(MemoryLayout<UnsafeMutableRawPointer?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &workgroup) == noErr,
+              let workgroup else { return }
+        hk_engine_set_render_workgroup(pointer, workgroup)
+        Unmanaged<AnyObject>.fromOpaque(workgroup).release()  // Core Audio returned it retained
     }
 
     // MARK: Monitoring (any thread)

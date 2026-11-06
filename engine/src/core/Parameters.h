@@ -202,6 +202,41 @@ enum class ParamId : int32_t {
     SynthLfoShape,
     SynthLfoDelay,
     SynthLfoPulse,
+    // Tempo and the playing tools
+    Tempo,
+    ArpOn,
+    ArpMode,
+    ArpRate,
+    ArpOctaves,
+    ArpGate,
+    ArpHold,
+    StrumTime,
+    ChordFollow,
+    FxDelaySync,
+    SynthLfoSync,
+    // Mallets and plucked strings
+    ModalType,
+    ModalHardness,
+    ModalPosition,
+    ModalDecay,
+    ModalDamping,
+    ModalBody,
+    ModalNoise,
+    ModalTremolo,
+    ModalTremoloRate,
+    // Particles from live sound
+    ParticleFreeze,
+    ParticleRegion,
+    // Room, master and microphones
+    ReverbType,
+    PartReverbSend,
+    PartEqLow,
+    PartEqMid,
+    PartEqHigh,
+    MasterCompressor,
+    MasterTape,
+    MicDistance,
+    MicAngle,
 
     Count
 };
@@ -222,7 +257,8 @@ inline constexpr uint32_t kMaskElectric = 1u << 1;
 inline constexpr uint32_t kMaskOrgan = 1u << 2;
 inline constexpr uint32_t kMaskSynth = 1u << 3;
 inline constexpr uint32_t kMaskParticles = 1u << 4;
-inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles;
+inline constexpr uint32_t kMaskModal = 1u << 5;
+inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles | kMaskModal;
 
 /** Display group (mirrors hk_group_info). */
 struct GroupSpec {
@@ -247,7 +283,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 28;
+inline constexpr size_t kNumGroups = 32;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

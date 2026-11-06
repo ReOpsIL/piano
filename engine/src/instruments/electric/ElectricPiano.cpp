@@ -67,7 +67,12 @@ void ElectricPiano::enforcePolyphony() noexcept {
     const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
     int32_t count = 0;
     for (const EpVoice& v : voices_) count += (v.active() && !v.killing()) ? 1 : 0;
-    while (count > limit) {
+    if (count > limit) shedVoices(count - limit);
+}
+
+int32_t ElectricPiano::shedVoices(int32_t count) noexcept {
+    int32_t shed = 0;
+    while (shed < count) {
         EpVoice* victim = nullptr;
         float best = 0.0f;
         for (size_t k = 0; k < voices_.size(); ++k) {
@@ -81,8 +86,9 @@ void ElectricPiano::enforcePolyphony() noexcept {
         }
         if (victim == nullptr) break;
         victim->kill();
-        --count;
+        ++shed;
     }
+    return shed;
 }
 
 void ElectricPiano::render(float* left, float* right) noexcept {
@@ -124,7 +130,7 @@ void ElectricPiano::render(float* left, float* right) noexcept {
     fx.chorus = params_.get(ParamId::FxChorus);
     fx.chorusRateHz = params_.get(ParamId::FxChorusRate);
     fx.delay = params_.get(ParamId::FxDelay);
-    fx.delayMs = params_.get(ParamId::FxDelayTime);
+    fx.delayMs = echoMilliseconds(params_.get(ParamId::FxDelaySync), params_.get(ParamId::FxDelayTime), tempo_);
     fx.delayFeedback = params_.get(ParamId::FxDelayFeedback);
     effects_.setSettings(fx);
     effects_.processPhaser(mono_.data(), kBlockSize);

@@ -27,8 +27,15 @@ final class AudioHost {
     /// while no audio is running.
     typealias EngineProvider = (_ sampleRate: Double) -> EngineHandle?
 
-    /// Desired hardware I/O buffer, in frames (~5 ms at 48 kHz).
-    static let preferredIOBufferFrames: UInt32 = 256
+    /// The buffer sizes offered to the player, shortest first.
+    static let bufferChoices: [UInt32] = [128, 256, 512]
+    /// Default hardware I/O buffer, in frames (2.7 ms at 48 kHz). `hk_bench` shows the heaviest
+    /// patch keeps its margin here, and the buffer is the largest delay we control.
+    static let defaultBufferFrames: UInt32 = 128
+    private static let bufferDefaultsKey = "audioBufferFrames"
+    private static let retryDelay: Duration = .seconds(2)
+    /// Helpers beyond this leave nothing for them to do: four parts, and two of them heavy.
+    private static let maxRenderHelpers: Int32 = 2
     /// Largest block we promise the engine; larger host requests are chunked.
     static let maxBlockFrames: Int32 = 4096
 
@@ -38,6 +45,20 @@ final class AudioHost {
     /// The engine currently being rendered; kept so it outlives the render block's use.
     private var renderingEngine: EngineHandle?
     private var configurationObserver: NSObjectProtocol?
+    /// The device's overload listener, kept so it can be removed.
+    private var overloadListener: (device: AudioDeviceID, block: AudioObjectPropertyListenerBlock)?
+
+    /// The buffer size the player chose. Takes effect when set.
+    var bufferFrames: UInt32 {
+        didSet {
+            UserDefaults.standard.set(Int(bufferFrames), forKey: Self.bufferDefaultsKey)
+            if audioEngine != nil { start() }
+        }
+    }
+    /// What the output is really doing, after the device has had its say.
+    private(set) var outputInfo = AudioOutputInfo()
+    /// Called on the main actor when `outputInfo` changes.
+    var onOutputInfoChange: ((AudioOutputInfo) -> Void)?
 
     /// Human-readable description of the last start failure, if any.
     private(set) var lastError: String? {
@@ -49,6 +70,8 @@ final class AudioHost {
 
     init(engineProvider: @escaping EngineProvider) {
         self.engineProvider = engineProvider
+        let saved = UInt32(UserDefaults.standard.integer(forKey: Self.bufferDefaultsKey))
+        bufferFrames = Self.bufferChoices.contains(saved) ? saved : Self.defaultBufferFrames
     }
 
     /// Builds the graph and starts audio. Safe to call again to rebuild.
@@ -70,7 +93,11 @@ final class AudioHost {
             return
         }
 
-        Self.setIOBufferSize(Self.preferredIOBufferFrames, on: output)
+        Self.setIOBufferSize(bufferFrames, on: output)
+        let device = Self.device(of: output)
+        let grantedFrames = device.flatMap { Self.bufferSize(of: $0) } ?? bufferFrames
+        pianoEngine.startRenderWorkers(Self.renderHelperCount(), callbackSeconds: Double(grantedFrames) / sampleRate)
+        pianoEngine.setLoadGuard(true)
 
         let node = AVAudioSourceNode(format: format, renderBlock: Self.makeRenderBlock(for: pianoEngine))
         engine.attach(node)
@@ -84,12 +111,22 @@ final class AudioHost {
             lastError = nil
         } catch {
             lastError = "Audio output failed to start: \(error.localizedDescription)"
+            retryStart()
         }
 
         audioEngine = engine
         sourceNode = node
         renderingEngine = pianoEngine
         observeConfigurationChanges(of: engine)
+
+        if let device {
+            pianoEngine.joinAudioWorkgroup(of: device)
+            listenForOverloads(on: device, reportingTo: pianoEngine)
+            outputInfo = Self.outputInfo(of: device, sampleRate: sampleRate)
+        } else {
+            outputInfo = AudioOutputInfo(bufferFrames: bufferFrames, sampleRate: sampleRate)
+        }
+        onOutputInfoChange?(outputInfo)
     }
 
     /// Stops audio and releases the graph. After this returns the audio thread
@@ -99,6 +136,11 @@ final class AudioHost {
             NotificationCenter.default.removeObserver(configurationObserver)
         }
         configurationObserver = nil
+        if let overloadListener {
+            var address = Self.overloadAddress
+            AudioObjectRemovePropertyListenerBlock(overloadListener.device, &address, Self.listenerQueue, overloadListener.block)
+        }
+        overloadListener = nil
         if let audioEngine {
             audioEngine.stop()
             if let sourceNode { audioEngine.detach(sourceNode) }
@@ -106,6 +148,16 @@ final class AudioHost {
         sourceNode = nil
         audioEngine = nil
         renderingEngine = nil
+    }
+
+    /// A device can vanish on stage: a cable pulled, an interface powered off. Keep trying rather
+    /// than leave the instrument silent until someone restarts it.
+    private func retryStart() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.retryDelay)
+            guard let self, self.audioEngine?.isRunning != true else { return }
+            self.start()
+        }
     }
 
     // MARK: - Configuration changes
@@ -167,6 +219,82 @@ final class AudioHost {
             }
             return noErr
         }
+    }
+
+    // MARK: - Device health
+
+    private static let overloadAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDeviceProcessorOverload,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    private static let listenerQueue = DispatchQueue(label: "Hammerklavier.AudioHealth", qos: .utility)
+
+    /// The device's own overload report catches what the engine cannot see: a late wake-up of the
+    /// audio thread never shows as a slow render, but it is heard as a click just the same.
+    private func listenForOverloads(on device: AudioDeviceID, reportingTo engine: EngineHandle) {
+        let block = Self.makeOverloadBlock(for: engine)
+        var address = Self.overloadAddress
+        if AudioObjectAddPropertyListenerBlock(device, &address, Self.listenerQueue, block) == noErr {
+            overloadListener = (device, block)
+        }
+    }
+
+    /// `nonisolated` for the same reason as the render block: Core Audio calls this on its own
+    /// queue, and a closure formed on the main actor would trap there.
+    nonisolated private static func makeOverloadBlock(for engine: EngineHandle) -> AudioObjectPropertyListenerBlock {
+        { _, _ in engine.reportDeviceOverload() }
+    }
+
+    /// Helpers to run: enough for the heavy parts, leaving performance cores for the system.
+    private static func renderHelperCount() -> Int32 {
+        var cores: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores >= 4 else { return 1 }
+        return min(maxRenderHelpers, cores - 2)
+    }
+
+    private static func device(of output: AVAudioOutputNode) -> AudioDeviceID? {
+        guard let unit = output.audioUnit else { return nil }
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
+                                   kAudioUnitScope_Global, 0, &device, &size) == noErr,
+              device != kAudioObjectUnknown
+        else { return nil }
+        return device
+    }
+
+    private static func bufferSize(of device: AudioDeviceID) -> UInt32? {
+        deviceValue(kAudioDevicePropertyBufferFrameSize, of: device, scope: kAudioObjectPropertyScopeGlobal)
+    }
+
+    private static func deviceValue(_ selector: AudioObjectPropertySelector, of device: AudioDeviceID,
+                                    scope: AudioObjectPropertyScope) -> UInt32? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
+    /// Adds up the delay the device reports after our output, beyond the buffer itself.
+    private static func outputInfo(of device: AudioDeviceID, sampleRate: Double) -> AudioOutputInfo {
+        let scope = kAudioObjectPropertyScopeOutput
+        let frames = bufferSize(of: device) ?? 0
+        let deviceLatency = deviceValue(kAudioDevicePropertyLatency, of: device, scope: scope) ?? 0
+        let safetyOffset = deviceValue(kAudioDevicePropertySafetyOffset, of: device, scope: scope) ?? 0
+
+        var streamLatency: UInt32 = 0
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: scope,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var stream = AudioStreamID(0)
+        var size = UInt32(MemoryLayout<AudioStreamID>.size)
+        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &stream) == noErr {
+            streamLatency = deviceValue(kAudioStreamPropertyLatency, of: stream, scope: kAudioObjectPropertyScopeGlobal) ?? 0
+        }
+        return AudioOutputInfo(bufferFrames: frames, sampleRate: sampleRate,
+                               deviceLatencyFrames: deviceLatency + safetyOffset + streamLatency)
     }
 
     // MARK: - Device buffer size

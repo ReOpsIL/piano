@@ -12,10 +12,11 @@ and a SwiftUI front end lets you play it, browse its library and voice it.
 | **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
 | **Organs**: tonewheel, transistor combo and pipe | 91 gear-ratio-tuned generators, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
 | **Synthesizer** | Two band-limited oscillators with pulse width and sync, sub and noise, up to five panned unison voices, a drive stage, 2-pole, 4-pole, band, high and notch filters, Poly Mod, two envelopes, an LFO with five shapes and a delay, Mono and Legato with glide, Vintage and Pan Spread |
-| **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing |
+| **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them |
+| **Mallets and plucked strings** | Banks of decaying modes for vibes, marimba, xylophone, glockenspiel, celesta, kalimba, tubular bell, harp, clavinet, dulcimer and cimbalom |
 
-The library has **171 presets in 13 categories**, and the instruments expose about
-160 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
+The library has **512 presets in 17 categories**, and the instruments expose about
+190 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -94,14 +95,20 @@ pianos. Each control is a physical change, not an EQ, and every value is saved w
 
 ## Shared output and performance
 
-- **Room and output**: shared by all instruments. An FDN room reverb, tilt
-  EQ, stereo width and a safety limiter.
+- **Room and output**: shared by all instruments. An FDN reverb with Room, Plate, Chamber and
+  Spring types and a send on every part, tilt EQ, a three-band master EQ, a compressor, tape
+  saturation, stereo width and a safety limiter. Each part has its own three-band EQ.
+- **Microphones**: Distance and Angle on the Body page, cheap enough for every piano part.
 - **Real-time safe**: the audio thread never allocates or locks. Model
   rebuilds run on a worker thread and are swapped in atomically. Switching
   instruments lets the previous one ring out.
 - **Cheap to run**: about 18–25 % of one Apple M2 Pro core with 70 strings
   ringing under the sustain pedal, full two-way coupling included. The
   worst audio callback is about 25–40 % of its deadline.
+- **Quick to answer**: about 9 ms from the engine to the speakers on the default 128-frame
+  buffer. Your MIDI keyboard adds its own delay.
+- **Safe near the limit**: if a callback gets close to its deadline, the load guard fades the
+  quietest voices instead of clicking. The CPU meter counts any click that does happen.
 
 ## Layers and splits
 
@@ -129,8 +136,33 @@ They sit in the row of cards under the header.
 - **Changing sounds:** the old sound and its echoes ring out while the new one takes over.
 - **Saving:** a user preset saves the whole patch, with every part.
 
-Each part you enable uses more CPU: four parts playing heavily take about 45% of one core on an
+Each part you enable uses more CPU, and two or more parts share the work across cores: four parts
+playing heavily take about 45% of one core's time in total, and under 25% on the busiest core, on an
 M2 Pro.
+
+## Playing live
+
+- **Stage view** (⇧⌘S): the patch, the next patch and the chord in large type, with little to mis-click.
+- **Set lists:** songs in order, each with its patches. Arrow keys step them. Without a set, they
+  step your favourites. A set can also step from a learned MIDI note or controller, or from two
+  quick taps of the sustain pedal if you turn that on.
+- **Macros:** four faders on every patch, each moving several controls at once. The centre is the
+  patch as saved, and a double-click returns to it.
+- **CPU meter:** in the header, with the count of any clicks. Click it for the details and the
+  audio buffer.
+- **All Notes Off:** ⌘.
+
+## A one-player band
+
+Everything here is saved in the patch, so choosing a sound brings it with it.
+
+- **Tempo:** one clock for the whole patch. Tap it with `\`.
+- **Arpeggiator and strum:** on any part, on that shared clock.
+- **Chord Follow:** a held chord plays its root on another part, such as Pedal. It runs on the audio
+  thread, so it cannot lag, and it can feed the arpeggiator to turn a left hand into a walking bass.
+- **Looper:** records notes rather than sound, per part, so a loop follows any patch change. Tab
+  arms, closes and overdubs. Shift-Tab stops.
+- **Freeze:** the backquote key holds what Particles last heard.
 
 ## Ambient sounds
 
@@ -169,7 +201,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 ![The preset library with categories, search and tags](docs/images/library.png)
 
 - **Browsing:** categories, favourites and recent presets in the sidebar;
-  search by name, style or tag; filter by Acoustic, Electric or Organ.
+  search by name, style or tag; filter by instrument.
 - **Keyboard:** ↑/↓ auditions presets instantly while you browse, Return
   keeps the selection, Esc closes, ←/→ switches category, and ⌘[ / ⌘] step
   through presets.
@@ -178,11 +210,15 @@ Click the preset name in the header, or press ⌘L, to open the library.
   switches the rotary speaker between slow and fast; CC11 acts as the swell
   (expression) pedal.
 
-Categories: Grand Pianos (13), Uprights & Vintage (6), Felt & Creative (7),
-Early Keyboards (5), Electric Pianos (24), Tonewheel Organs (13), Combo & Pipe
-Organs (6), Synthesizers (8), Poly Synths (18), Bass & Leads (12), Particles (20), Layers & Splits (37) and Studio
-Tools (2). Every preset is level-matched to within ±3 dB of the library
-median.
+Categories: Grand Pianos (33), Uprights & Vintage (16), Felt & Creative (17), Early Keyboards (10),
+Electric Pianos (49), Tonewheel Organs (38), Combo & Pipe Organs (18), Synthesizers (8), Poly Synths
+(47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Accordions (37), Particles (36),
+Layers & Splits (67), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
+±3 dB of the library median.
+
+Accordions has folk sounds (musette, Irish, Cajun, klezmer, tango bandoneon) and jazz sounds
+(cassotto, bebop, oboe and bassoon registers), with Stradella and oom-pah left hands and two-handed
+splits. Style Sets are complete layered setups for ballad, gospel, 80s pop, film and jazz.
 
 The electric pianos include the classic tine-piano sounds of records:
 
@@ -220,6 +256,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ./build/engine/hk_tests      # test suite, including the every-parameter-affects-the-sound sweep
 ./build/engine/hk_bench      # real-time performance
+scripts/stress_realtime.sh   # worst playing on a true audio thread, and at twice the load
 ```
 
 ### Desktop app (SwiftPM)
@@ -247,7 +284,8 @@ The parameter area shows only the controls of the active instrument:
 - **Drawbars** for the organ, with the registration shown (e.g. `888000000`).
 
 For the organ, the pedal row becomes a rotary Slow/Fast switch. The header
-also has a live spectrum analyser, level meters, and CPU and voice readouts.
+also has a live spectrum analyser, level meters, a voice count and a CPU meter. The meter shows the
+average load, the slowest recent callback and any clicks. Click it for details and the buffer setting.
 User presets, favourites and the last session are stored in
 `~/Library/Application Support/Hammerklavier/`.
 
@@ -296,6 +334,7 @@ three references, using the same analysis on all of them:
 | `key_scan.py` | All 88 keys for metallic "boing" tails, outlier partials and brightness jumps between neighbouring keys |
 | `voice_keys.py` | Per-key loudness voicing (regenerates `VoicingTable.h`) |
 | `preset_levels.py` | Loudness of every preset in the library |
+| `library_check.py` | Silence, clipping, offset, stuck tails, slow speaking and near-identical patches, across the library |
 | `key_report.py` | Per-key and per-octave deviations against a reference instrument, with flags |
 | `note_compare.py` | In-depth comparison of one note: spectral balance, each partial's tuning, level, prompt and aftersound decay and beating, brightness over time, attack, body, stereo |
 | `fit_admittance.py` | Refits the prompt-sound decay (bridge admittance curve) to all references |
@@ -413,8 +452,8 @@ flowchart TB
 
     subgraph engine["C++20 engine (engine/src)"]
         direction TB
-        core["core/<br/>Engine, Part, Parameters, Presets,<br/>ModelBuilder, Capture, MidiFile"]
-        instruments["instruments/<br/>piano, electric, organ, synth, particles"]
+        core["core/<br/>Engine, Part, Parameters, Presets, Performer,<br/>Looper, RenderWorkers, ModelBuilder, Capture"]
+        instruments["instruments/<br/>piano, electric, organ, synth,<br/>particles, modal"]
         model["model/<br/>KeyDesign, Hammer, UnisonSolver,<br/>KeyModel, Soundboard"]
         voice["voice/<br/>ModalKernel, StringVoice, SympatheticBank"]
         fx["fx/<br/>reverb, effects rack, ambience,<br/>case, noises, output stage"]
@@ -434,12 +473,14 @@ flowchart TB
 ### How a block of audio is made
 
 Audio runs in blocks of 64 samples. Events are read at the start of a block. Each part then renders
-on its own, and they share one room and one output stage.
+on its own, across up to three cores when two or more parts sound, and they share one room and one
+output stage. Parts are summed in a fixed order, so the sound is bit-identical to one thread.
 
 ```mermaid
 flowchart LR
     input["MIDI, on-screen keys,<br/>take playback"] --> queue["Lock-free<br/>event queue"]
-    queue --> route["Key routing<br/>split, velocity, transpose"]
+    queue --> perform["Performer, Looper<br/>Chord Follow, arp, strum"]
+    perform --> route["Key routing<br/>split, velocity, transpose"]
 
     route --> main & coupled & lower & pedal
 
@@ -456,7 +497,7 @@ flowchart LR
 
     mix --> ambience["Ambience<br/>two generated scenes"]
     ambience --> room["FDN room<br/>reverb send"]
-    room --> output["Output stage<br/>EQ, tone, width,<br/>volume, limiter"]
+    room --> output["Output stage<br/>EQ, tone, compressor, tape,<br/>width, volume, limiter"]
     output --> host["Audio out"]
     output -.-> capture["Capture rings<br/>to TakeRecorder"]
 ```
@@ -537,8 +578,9 @@ flowchart LR
 engine/                 Portable C++20 engine (no dependencies)
   include/hk_engine.h   Public C API (the only interface hosts use)
   src/api/              C API shim
-  src/core/             Engine, parts, parameters, preset library, capture, MIDI files, model builder
-  src/instruments/      Instrument interface; piano/, electric/, organ/, synth/, particles/
+  src/core/             Engine, parts, parameters, preset library, performer, looper, render workers,
+                        capture, MIDI files, model builder
+  src/instruments/      Instrument interface; piano/, electric/, organ/, synth/, particles/, modal/
   src/model/            Acoustic physics: scale design, hammer, coupled-unison solver, key models, soundboard
   src/voice/            SIMD modal kernel, per-key string voice, sympathetic bank
   src/dsp/              FFT, partitioned convolution, filters, delay lines, SIMD helpers

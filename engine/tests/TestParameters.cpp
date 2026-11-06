@@ -159,6 +159,11 @@ struct Context {
 
 Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     using P = hk::ParamId;
+    if (id == P::Tempo || id == P::ArpMode || id == P::ArpRate || id == P::ArpOctaves || id == P::ArpGate || id == P::ArpHold) {
+        return {"Concert Grand", {{P::ArpOn, 1.0f}}};
+    }
+    if (id == P::SynthLfoSync) return {"Unison Lead", {{P::SynthVibrato, 0.6f}}};
+    if (id == P::FxDelaySync) return {"Tine Space Echo", {}};
     if (id == P::FxPhaserRate) return {"Tine Phase", {}};
     if (id == P::FxChorusRate) return {"Tine Chorus Ballad", {}};
     if (id == P::FxDelayTime || id == P::FxDelayFeedback) return {"Tine Space Echo", {}};
@@ -167,6 +172,12 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     if (id == P::AmbienceLevel || id == P::AmbienceTone || id == P::AmbienceMotion || id == P::AmbienceDistance ||
         id == P::AmbienceWidth || id == P::AmbienceDuck || id == P::AmbienceEvolve) {
         return {"Concert Grand", {{P::AmbienceScene, 1.0f}}};
+    }
+    if (id == P::PartReverbSend || id == P::ReverbType) return {"Concert Hall", {}};
+    if (spec.instruments == hk::kMaskModal) {
+        if (id == P::ModalDamping) return {"Vibraphone", {{P::ModalDecay, 3.0f}}};
+        if (id == P::ModalTremoloRate) return {"Vibraphone", {{P::ModalTremolo, 0.8f}}};
+        return {"Vibraphone", {}};
     }
     if (spec.instruments == hk::kMaskParticles) return {"Frozen Bells", {{P::ParticleDensity, 40.0f}}};
     if (spec.instruments == hk::kMaskSynth) {
@@ -229,6 +240,8 @@ TEST_CASE("parameters: every visible parameter audibly changes the sound") {
         const hk::ParamSpec& spec = table[static_cast<size_t>(i)];
         if (spec.flags & HK_PARAM_FLAG_HIDDEN) continue;
         const auto id = static_cast<hk::ParamId>(i);
+        // These act on what another part plays. "particles: a Live cloud..." covers them.
+        if (id == hk::ParamId::ParticleFreeze || id == hk::ParamId::ParticleRegion) continue;
         const Context ctx = contextFor(id, spec);
         const Audio base = renderPhrase(ctx.preset, ctx.overrides);
         auto changed = ctx.overrides;

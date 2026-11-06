@@ -55,6 +55,7 @@ PianoInstrument::PianoInstrument(const ParameterStore& params, ModelBuilder& bui
     sympathetic_.setModel(*models_);
     noise_.prepare(sampleRate);
     case_.prepare(sampleRate);
+    mic_.prepare(sampleRate);
 
     const size_t maxPartitions = (maxSoundboardLength(sampleRate) + kBlockSize - 1) / kBlockSize;
     boardL_.prepare(kBlockSize, maxPartitions);
@@ -253,8 +254,12 @@ void PianoInstrument::enforcePolyphony() noexcept {
     const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
     int32_t count = 0;
     for (const StringVoice& v : voices_) count += (v.active() && !v.killing()) ? 1 : 0;
+    if (count > limit) shedVoices(count - limit);
+}
 
-    while (count > limit) {
+int32_t PianoInstrument::shedVoices(int32_t count) noexcept {
+    int32_t shed = 0;
+    while (shed < count) {
         // Steal the quietest voice, strongly preferring keys that are no longer held.
         StringVoice* victim = nullptr;
         float best = 0.0f;
@@ -269,8 +274,9 @@ void PianoInstrument::enforcePolyphony() noexcept {
         }
         if (victim == nullptr) break;
         victim->kill();
-        --count;
+        ++shed;
     }
+    return shed;
 }
 
 void PianoInstrument::renderStrings() noexcept {
@@ -376,6 +382,9 @@ void PianoInstrument::render(float* left, float* right) noexcept {
         left[n] = boardGain * boardOutL_[n] + directGain * busL_[n] + caseGain * caseL_[n];
         right[n] = boardGain * boardOutR_[n] + directGain * busR_[n] + caseGain * caseR_[n];
     }
+
+    mic_.setPosition(params_.get(ParamId::MicDistance), params_.get(ParamId::MicAngle));
+    mic_.process(left, right, kBlockSize);
 
     quietBlocks_ = (activeVoices_ == 0 && !sustainDown_) ? quietBlocks_ + 1 : 0;
 }

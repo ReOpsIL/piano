@@ -31,6 +31,7 @@ struct RootView: View {
                     .padding(.top, 58)
             }
         }
+        .overlay { if controller.isStageViewOpen { StageView() } }
         .overlay { LibraryOverlay() }
         .ignoresSafeArea()
     }

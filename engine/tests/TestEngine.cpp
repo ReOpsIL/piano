@@ -9,6 +9,7 @@
 
 #include "TestFramework.h"
 #include "core/Engine.h"
+#include "core/RenderWorkers.h"
 #include "core/Presets.h"
 #include "fx/AmbienceScene.h"
 #include "hk_engine.h"
@@ -1236,4 +1237,119 @@ TEST_CASE("stereo: the low mids arrive in step, never in antiphase") {
         if (correlation < 0.2) std::printf("    midi %d: correlation %.2f\n", midi, correlation);
         CHECK(correlation > 0.2);
     }
+}
+
+// ---- Real-time health ---------------------------------------------------------------------------
+
+namespace {
+
+/** Renders a dense layered passage, with or without helper threads. */
+std::vector<float> layeredPassage(int32_t helpers) {
+    hk::Engine engine(48000.0, 256);
+    const auto index = [](const char* name) {
+        const auto presets = hk::factoryPresets();
+        for (size_t i = 0; i < presets.size(); ++i) {
+            if (std::string(presets[i].name) == name) return static_cast<int32_t>(i);
+        }
+        return -1;
+    };
+    const auto addPart = [&](int32_t part, const char* preset) {
+        engine.applyPartPreset(part, index(preset));
+        hk::PartSettings s = engine.partSettings(part);
+        s.enabled = true;
+        s.keyLow = HK_FIRST_KEY;
+        s.keyHigh = HK_LAST_KEY;
+        engine.setPart(part, s);
+    };
+    addPart(HK_PART_COUPLED, "Concert Grand");
+    addPart(HK_PART_LOWER, "Warm Pad");
+    addPart(HK_PART_PEDAL, "Shimmer Haze");
+    if (helpers > 0) engine.startRenderWorkers(helpers, 256.0 / 48000.0);
+
+    std::vector<float> out;
+    std::vector<float> l(256), r(256);
+    for (int32_t cb = 0; cb < 400; ++cb) {
+        if (cb % 20 == 0) {
+            for (int32_t i = 0; i < 4; ++i) engine.noteOn(36 + (cb / 20 + i * 7) % 48, 0.7f);
+        }
+        if (cb % 100 == 50) engine.setPedal(hk::Pedal::Sustain, cb % 200 == 50 ? 1.0f : 0.0f);
+        engine.render(l.data(), r.data(), 256);
+        out.insert(out.end(), l.begin(), l.end());
+        out.insert(out.end(), r.begin(), r.end());
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("realtime: helper threads change nothing in the sound") {
+    const std::vector<float> alone = layeredPassage(0);
+    for (const int32_t helpers : {1, 3}) {
+        const std::vector<float> shared = layeredPassage(helpers);
+        CHECK(shared.size() == alone.size());
+        size_t different = 0;
+        for (size_t i = 0; i < alone.size(); ++i) different += shared[i] != alone[i] ? 1 : 0;
+        CHECK(different == 0);
+    }
+}
+
+TEST_CASE("realtime: a part renders even if no helper ever wakes") {
+    // Helpers that exist but are never woken: the audio thread must get through alone.
+    hk::RenderWorkers workers;
+    std::array<std::atomic<int32_t>, 8> runs{};
+    workers.start(2, 0.005, [](void* context, int32_t index) noexcept {
+        (*static_cast<std::array<std::atomic<int32_t>, 8>*>(context))[static_cast<size_t>(index)].fetch_add(1);
+    }, &runs);
+    for (int32_t i = 0; i < 1000; ++i) workers.run(8);
+    for (const auto& count : runs) CHECK(count.load() == 1000);
+}
+
+TEST_CASE("realtime: each job runs exactly once with helpers awake") {
+    hk::RenderWorkers workers;
+    std::array<std::atomic<int32_t>, 8> runs{};
+    workers.start(3, 0.005, [](void* context, int32_t index) noexcept {
+        (*static_cast<std::array<std::atomic<int32_t>, 8>*>(context))[static_cast<size_t>(index)].fetch_add(1);
+    }, &runs);
+    workers.beginCallback();
+    for (int32_t i = 0; i < 200000; ++i) workers.run(4 + i % 5);
+    workers.endCallback();
+    int64_t total = 0;
+    for (const auto& count : runs) total += count.load();
+    int64_t expected = 0;
+    for (int32_t i = 0; i < 200000; ++i) expected += 4 + i % 5;
+    CHECK(total == expected);
+}
+
+TEST_CASE("realtime: the guard fades the quietest voices, without a click") {
+    hk::Engine engine(48000.0, 256);
+    engine.setPedal(hk::Pedal::Sustain, 1.0f);
+    for (int32_t note = 36; note < 84; note += 2) engine.noteOn(note, 0.6f);
+    std::vector<float> l(256), r(256);
+    for (int32_t cb = 0; cb < 60; ++cb) engine.render(l.data(), r.data(), 256);
+    const int32_t before = engine.status().activeVoices;
+    float last = l[255];
+    float biggestStep = 0.0f, biggestBefore = 0.0f;
+    for (int32_t i = 1; i < 256; ++i) biggestBefore = std::max(biggestBefore, std::abs(l[static_cast<size_t>(i)] - l[static_cast<size_t>(i) - 1]));
+
+    engine.requestShed();
+    for (int32_t cb = 0; cb < 20; ++cb) {
+        engine.render(l.data(), r.data(), 256);
+        for (const float x : l) {
+            biggestStep = std::max(biggestStep, std::abs(x - last));
+            last = x;
+        }
+    }
+    CHECK(engine.status().activeVoices < before);
+    CHECK(engine.status().shedVoices > 0);
+    CHECK(biggestStep < 3.0f * biggestBefore);  // fades, rather than cutting a waveform off
+}
+
+TEST_CASE("realtime: counters report and reset") {
+    hk::Engine engine(48000.0, 256);
+    engine.reportDeviceOverload();
+    engine.reportDeviceOverload();
+    CHECK(engine.status().deviceOverloads == 2);
+    engine.resetHealthCounters();
+    CHECK(engine.status().deviceOverloads == 0);
+    CHECK(engine.status().renderThreads == 1);
 }

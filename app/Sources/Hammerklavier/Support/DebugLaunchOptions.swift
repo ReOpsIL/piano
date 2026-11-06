@@ -20,6 +20,8 @@ import Foundation
 ///     HK_ADVANCED=1            switch every card to its advanced view
 ///     HK_RECORD=2              record a take of this many seconds in every format
 ///     HK_AUDIT=/path           check every control reaches the engine, write a report and quit
+///     HK_STAGE=1               open the stage view
+///     HK_STRESS=20             play dense chords on the real audio thread, report on stderr, quit
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
         value("HK_SUPPORT_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -46,6 +48,10 @@ enum DebugLaunchOptions {
     static var recordSeconds: Double? { value("HK_RECORD").flatMap(Double.init) }
 
     static var auditReportPath: String? { value("HK_AUDIT") }
+
+    static var opensStageView: Bool { value("HK_STAGE") == "1" }
+
+    static var stressSeconds: Double? { value("HK_STRESS").flatMap(Double.init) }
 
     static var showsAdvanced: Bool { value("HK_ADVANCED") == "1" }
 
