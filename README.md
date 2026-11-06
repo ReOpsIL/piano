@@ -3,6 +3,8 @@
 A physical-modelling keyboard instrument for macOS. Its real-time C++ engine
 *computes* every sound from the physics of the instrument, with no samples,
 and a SwiftUI front end lets you play it, browse its library and voice it.
+It is made for playing live: pick a patch and play. You can change a patch and
+save it, but you should never have to.
 
 ![Hammerklavier playing a concert grand, with the keyboard, parts, knobs and chord display](docs/images/main.png)
 
@@ -92,6 +94,8 @@ pianos. Each control is a physical change, not an EQ, and every value is saved w
 | Case | **Resonance** | How strongly the rim and case vibrate with the strings |
 | Case | **Ring** | How long the case rings on |
 | Case | **Wood** | Soft wood absorbs and sounds dark. Hard maple is stiffer and holds its upper modes longer |
+| Microphones | **Distance** | From close and bright to out in the hall |
+| Microphones | **Angle** | Towards the bass side or the treble side |
 
 ## Shared output and performance
 
@@ -126,8 +130,8 @@ They sit in the row of cards under the header.
 
 - **Choosing a part:** click its card. The parameter cards and the library then work on that
   part. The light on the card switches it on or off.
-- **Each part has:** level, pan, transpose, key range, velocity range, and options for pedals and
-  low-note playing.
+- **Each part has:** level, pan, transpose, key range, velocity range, Room Send, a three-band EQ,
+  its own arpeggiator or strum, and options for pedals and low-note playing.
 - **Shared settings:** Room, Output and Ambience apply to the whole patch.
 - **Morph:** the strip beside the pedals balances Main and Coupled. Drag or scroll it, press `M` to
   glide from end to end, or `,` and `.` to nudge it. MIDI CC 16 drives it too.
@@ -257,6 +261,7 @@ cmake --build build -j
 ./build/engine/hk_tests      # test suite, including the every-parameter-affects-the-sound sweep
 ./build/engine/hk_bench      # real-time performance
 scripts/stress_realtime.sh   # worst playing on a true audio thread, and at twice the load
+swift test                   # Swift tests: chord naming, set lists, macros, MIDI stepping
 ```
 
 ### Desktop app (SwiftPM)
@@ -273,7 +278,9 @@ automatically, including hot-plugged ones. You can also play it:
   note. Drag across keys for a glissando.
 - **Computer keyboard**: `A W S E D F T G Y H U J K O L P ;` play the notes,
   `Z`/`X` change octave, `C`/`V` change velocity, and `Space` holds the
-  sustain pedal.
+  sustain pedal. On stage, ←/→ step patches and ↑/↓ step songs, `Esc` leaves
+  the stage view, `Tab` works the looper, `\` taps the tempo, and the backquote
+  key freezes Particles.
 
 The parameter area shows only the controls of the active instrument:
 
@@ -347,6 +354,7 @@ python3 -P tools/analysis/band_balance.py --max-midi 59
 python3 -P tools/analysis/key_scan.py
 python3 -P tools/analysis/voice_keys.py
 python3 -P tools/analysis/preset_levels.py
+python3 -P tools/analysis/library_check.py
 python3 -P tools/analysis/compare.py --source pianoteq_ny_d --dyn mf --seconds 4.4 --json /tmp/pt.json
 python3 -P tools/analysis/key_report.py /tmp/pt.json --keys
 ```
@@ -387,6 +395,8 @@ Recent fixes, all found by these tools after listening feedback, are listed
 below. [docs/CALIBRATION.md](docs/CALIBRATION.md) has the details, the
 physical reasoning and the known limitations.
 
+- **Bass notes that faded too fast in the middle of their tone**: the 500–1500 Hz band of A1–C3
+  lost up to 6.6 dB more than the Model D in the first 1.5 s. It now sits within about 3 dB.
 - **A low end that sounded like a ship's horn**: the left and right channels
   were out of phase at 100–400 Hz (−0.4 to −0.8, against +0.5 to +0.8 on the
   references) and cancelled each other. Soundboard stereo now depends on
@@ -590,7 +600,7 @@ engine/                 Portable C++20 engine (no dependencies)
   tools/bench/          hk_bench: real-time performance benchmark
   tools/audit/          hk_param_audit: proves every control changes the sound
 app/                    SwiftUI macOS front end and chord naming (SwiftPM)
-scripts/                Build, launch and control-audit scripts
+scripts/                Build, launch, control-audit and real-time stress scripts
 tools/analysis/         Python calibration and sound-quality tools
 reference/              Manifest + licences of the reference recordings (audio not versioned)
 docs/                   Roadmap, calibration method and latest reports, README images
