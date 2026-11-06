@@ -60,6 +60,11 @@ constexpr std::array<PresetValue, 9 + N> organ(const char (&registration)[10], c
 // clang-format off
 // ---- Grand Pianos -----------------------------------------------------------------------------
 constexpr std::array<V, 0> kConcert{};
+// Fitted against a sampled studio grand (docs/CALIBRATION.md): a wider dynamic range than the
+// concert grand, and a fuller bass.
+constexpr auto kMidnightGrand = std::to_array<V>({{"hammer_hardness", 0.45f}, {"hammer_hardening", 0.7f}, {"velocity_curve", 1.15f}, {"eq_low", 3}, {"tone", 0.75f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
+// The same fit for felt: Felt Piano's treble is far quieter and darker than a sampled felt grand.
+constexpr auto kMidnightFelt = std::to_array<V>({{"case_wood", -0.4f}, {"board_fullness", 0.65f}, {"hammer_hardness", 0.4f}, {"hammer_hardening", 0.1f}, {"hammer_mass", 1.5f}, {"velocity_curve", 1.15f}, {"mechanical_noise", 0.65f}, {"hammer_knock", 0.55f}, {"damper_strength", 0.6f}, {"tone", -2}, {"eq_low", 3}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
 constexpr std::array kConcertBright = std::to_array<V>({{"hammer_hardness", 0.68f}, {"hammer_hardening", 0.65f}, {"soundboard_brightness", 0.3f}, {"tone", 2.0f}, {"volume", 1.5f}});
 constexpr std::array kConcertWarm = std::to_array<V>({{"hammer_hardness", 0.35f}, {"hammer_hardening", 0.4f}, {"soundboard_brightness", -0.35f}, {"tone", -2.0f}, {"reverb_mix", 0.24f}, {"volume", -2.0f}});
 constexpr std::array kHall = std::to_array<V>({{"reverb_mix", 0.36f}, {"reverb_size", 0.9f}, {"reverb_decay", 3.6f}, {"reverb_predelay", 28.0f}, {"reverb_damping", 0.55f}, {"stereo_width", 0.9f}});
@@ -642,6 +647,7 @@ constexpr std::array kDryStrings = std::to_array<V>({{"reverb_mix", 0.0f}, {"sou
 constexpr std::array kPresets = std::to_array<Preset>({
     P("Concert Grand", "Grand Pianos", "Nine-foot concert grand on stage, balanced and articulate.", "classical,balanced,stage", kAcoustic, kConcert),
     P("Concert Grand Bright", "Grand Pianos", "The concert grand with harder, freshly voiced hammers.", "bright,pop,present", kAcoustic, kConcertBright),
+    P("Midnight Grand", "Grand Pianos", "Close and full, with a wide range from a whisper to a shout.", "studio,close,dynamic,full", kAcoustic, kMidnightGrand),
     P("Concert Grand Warm", "Grand Pianos", "Softer, mellow voicing with a rounder bass.", "warm,dark,mellow,classical", kAcoustic, kConcertWarm),
     P("Concert Hall", "Grand Pianos", "The concert grand in a large, reverberant hall.", "hall,classical,reverb,big", kAcoustic, kHall),
     P("Studio Grand", "Grand Pianos", "Close stereo miking in a tight recording room.", "close,studio,wide,pop", kAcoustic, kStudio),
@@ -691,6 +697,7 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Pub Singalong", "Uprights & Vintage", "Loud, loose and a bit sharp on top.", "upright,pub,detuned,bright", kAcoustic, kGPubSingalong),
     P("Old Spinet", "Uprights & Vintage", "A small low piano with a thin, sweet voice.", "small,spinet,home", kAcoustic, kGOldSpinet),
 
+    P("Midnight Felt", "Felt & Creative", "Felt that keeps its treble: soft and close, and clear at the top.", "felt,muted,intimate,close,clear", kAcoustic, kMidnightFelt),
     P("Felt Piano", "Felt & Creative", "Muted felt piano: soft, breathy and close.", "felt,muted,intimate,lofi", kAcoustic, kFelt),
     P("Ambient Felt", "Felt & Creative", "Felt piano floating in a long, dark reverb.", "felt,ambient,reverb,soft", kAcoustic, kAmbientFelt),
     P("Lullaby", "Felt & Creative", "Gentle, round and resonant.", "soft,warm,sympathetic", kAcoustic, kLullaby),

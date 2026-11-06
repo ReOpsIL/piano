@@ -328,6 +328,61 @@ only on those keys.
 
 Values are dB lost in 1.5 s. The voicing moved by 0.09 dB, and the key scan did not change.
 
+## Comparison with a sampled grand (Noire)
+
+The user's own licensed Native Instruments Noire is a fourth reference, for its Pure and Felt
+pianos. It has no command line, so `tools/aurender` plays it through Kontakt as a host would. It
+reads nothing from the sample files. The recordings stay in `reference/noire_*/` (gitignored).
+
+```sh
+swiftc -O -swift-version 5 tools/aurender/main.swift -o aurender \
+    -framework AVFoundation -framework AudioToolbox -framework CoreAudioKit -framework AppKit
+./aurender setup --name "Kontakt 8" --state pure.plist    # load the instrument, turn its effects off, save
+./aurender render --state pure.plist --out pure_mf.wav --notes 21,...,108 --velocity 76 --hold 8 --gap 3
+python3 -P tools/analysis/split_notes.py pure_mf.wav --notes 21,...,108 --dynamic mf --source noire_pure \
+    --model "NI Noire Pure (dry effects)" --attribution "Native Instruments Noire" --hold 8 --gap 3
+python3 -P tools/analysis/compare.py --source noire_pure --dyn mf --seconds 7 --preset "Midnight Grand"
+```
+
+Match the velocities to `VELOCITY` in `compare.py`: pp is MIDI 38, mf 76 and ff 115. An offline
+take and a real-time take gave the same levels and onsets on three test notes, so offline is safe.
+
+Noire is recorded with microphones in a room, so it has 15-30 dB more energy between the partials
+than the dry engine. Tuning, brightness and attack compare well, and late decay less so.
+
+Findings, model against Noire, at medium velocity unless stated:
+
+| Measure | Result |
+|---|---|
+| Inharmonicity | Within 15 % from A0 to G#6 |
+| Stretch | Within 1.5 cents up to G#5, up to +6 cents around A5-G#6 |
+| Prompt decay | About ×1.5 too fast at A2-G#3, ×0.6 too slow at A5-G#6 |
+| Felt Piano, A3 and up | 10-15 dB/oct too dark, and 11-20 dB too quiet from A4 |
+| A6-C8, pp to ff | The model's level changes about 25 dB more than Noire's |
+
+`Midnight Grand` and `Midnight Felt` are the patches fitted to this. Medians over 16 keys, as
+level relative to the patch's own median, and centroid as a ratio to Noire:
+
+| Patch | Dynamic | A0-G#2 | A2-G#4 | A4-G#6 |
+|---|---|---|---|---|
+| Midnight Grand | pp | -2.1 dB, ×1.33 | -0.4 dB, ×1.05 | -5.3 dB, ×0.87 |
+| | mf | -1.8 dB, ×1.10 | -0.7 dB, ×0.98 | -0.8 dB, ×0.97 |
+| | ff | -3.4 dB, ×0.77 | -1.5 dB, ×0.80 | +0.4 dB, ×0.86 |
+| Midnight Felt | pp | +3.0 dB, ×0.73 | +1.1 dB, ×0.75 | -3.2 dB, ×0.79 |
+| | mf | +1.3 dB, ×1.24 | +1.5 dB, ×1.01 | -1.3 dB, ×0.91 |
+| | ff | +0.7 dB, ×0.87 | +0.8 dB, ×0.94 | +0.0 dB, ×1.09 |
+
+Not reachable from a patch, and left open:
+
+- **The top octaves.** A6-C8 is still about 15-19 dB too quiet at pp and 11 dB too loud at ff. No
+  control acts on that register's velocity response alone. Noire's room may raise its quiet top
+  notes, so check by ear before changing the engine.
+- **The felt treble's attack.** It is still 8-14 dB/oct steeper than Noire's at pp and mf, though
+  its overall brightness is close.
+- **Velocity and tone in the bass.** The grand's bass is too bright at pp and too dark at ff, and
+  Hardening barely changes that.
+- **Register-specific decay.** Sustain acts on every key, so the fast A2-G#3 stays.
+
 ## Known limitations
 
 - Single-note analysis of the extreme treble (B7, C8) is unreliable: there are only 1–2

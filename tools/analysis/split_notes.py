@@ -30,6 +30,7 @@ def main() -> None:
     ap.add_argument("--dynamic", required=True)
     ap.add_argument("--source", required=True)
     ap.add_argument("--model", required=True)
+    ap.add_argument("--attribution", default="Modartt Pianoteq")
     ap.add_argument("--hold", type=float, default=4.0)
     ap.add_argument("--gap", type=float, default=2.0)
     a = ap.parse_args()
@@ -50,7 +51,7 @@ def main() -> None:
         wavfile.write(os.path.join(ROOT, "reference", rel), fs, seg)
         manifest.append({
             "source": a.source, "piano_model": a.model, "license": "Rendered locally with the user's licensed copy; not redistributed",
-            "attribution": "Modartt Pianoteq", "url": "", "note": name.replace("s", "#"), "midi": midi,
+            "attribution": a.attribution, "url": "", "note": name.replace("s", "#"), "midi": midi,
             "dynamic": a.dynamic, "velocity_layer": None, "wav_path": rel, "duration_s": round(len(seg) / fs, 3),
             "channels": int(seg.shape[1]) if seg.ndim == 2 else 1,
         })

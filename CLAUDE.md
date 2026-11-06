@@ -35,6 +35,7 @@ python3 -P tools/analysis/key_report.py pt.json --keys    # per-key deviations f
 python3 -P tools/analysis/note_compare.py A.wav B.wav --midi 36   # in-depth comparison of one note
 python3 -P tools/analysis/fit_admittance.py [--apply]     # refit prompt decay (bridge admittance) to references
 # Pianoteq reference (local install): make_note_midi.py -> Pianoteq --headless ... -> split_notes.py
+# Plug-in reference (Kontakt library): tools/aurender -> split_notes.py (see docs/CALIBRATION.md)
 # (see docs/CALIBRATION.md; reference/pianoteq_ny_d/ is local only)
 python3 -P tools/analysis/preset_levels.py  # whole-library loudness check (+-3 dB around the median)
 python3 -P tools/analysis/library_check.py  # whole-library review: broken patches and near-twins

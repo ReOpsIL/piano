@@ -36,9 +36,11 @@ def ref_dynamic(entry: dict) -> str:
     return f"v{layer}" if layer else entry["dynamic"]
 
 
-def render(midi: int, velocity: float, seconds: float, out: str, params: list[str]) -> None:
+def render(midi: int, velocity: float, seconds: float, out: str, params: list[str], preset: str | None = None) -> None:
     cmd = [RENDER, "--out", out, "--notes", f"{midi}:{velocity}", "--hold", f"{seconds:.2f}", "--tail", "0",
            "--param", "reverb_mix=0", "--param", "mechanical_noise=0", "--param", "hammer_knock=0"]
+    if preset:
+        cmd += ["--preset", preset]
     for p in params:
         cmd += ["--param", p]
     subprocess.run(cmd, check=True, capture_output=True)
@@ -56,6 +58,7 @@ def main() -> int:
     ap.add_argument("--out", default=os.path.join(ROOT, "docs", "calibration_report.md"))
     ap.add_argument("--json", default=None, help="optional JSON dump of all features")
     ap.add_argument("--param", action="append", default=[], help="engine parameter override id=value")
+    ap.add_argument("--preset", default=None, help="compare this factory preset instead of the default piano")
     ap.add_argument("--seconds", type=float, default=8.0)
     args = ap.parse_args()
 
@@ -79,7 +82,7 @@ def main() -> int:
             vel = VELOCITY.get(dyn, 0.6)
             ref = analyze_note(os.path.join(ROOT, "reference", e["wav_path"]), e["midi"], args.seconds)
             out = os.path.join(tmp, f"m{e['midi']}_{dyn}.wav")
-            render(e["midi"], vel, args.seconds, out, args.param)
+            render(e["midi"], vel, args.seconds, out, args.param, args.preset)
             mod = analyze_note(out, e["midi"], args.seconds)
             rows.append((e, dyn, ref, mod))
             dump.append({"source": e["source"], "note": e["note"], "dyn": dyn,

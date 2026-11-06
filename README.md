@@ -17,7 +17,7 @@ save it, but you should never have to.
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them |
 | **Mallets and plucked strings** | Banks of decaying modes for vibes, marimba, xylophone, glockenspiel, celesta, kalimba, tubular bell, harp, clavinet, dulcimer and cimbalom |
 
-The library has **526 presets in 17 categories**, and the instruments expose about
+The library has **528 presets in 17 categories**, and the instruments expose about
 200 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
@@ -238,7 +238,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
   switches the rotary speaker between slow and fast; CC11 acts as the swell
   (expression) pedal.
 
-Categories: Grand Pianos (33), Uprights & Vintage (16), Felt & Creative (17), Early Keyboards (10),
+Categories: Grand Pianos (34), Uprights & Vintage (16), Felt & Creative (18), Early Keyboards (10),
 Electric Pianos (49), Tonewheel Organs (38), Combo & Pipe Organs (18), Synthesizers (8), Poly Synths
 (47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Accordions (37), Particles (36),
 Layers & Splits (81), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
@@ -358,6 +358,9 @@ three references, using the same analysis on all of them:
 - **all 88 keys of Pianoteq 9's NY Steinway D**, rendered dry from a local
   Pianoteq installation.
 
+A locally licensed sampled grand, played through `tools/aurender`, is a further reference for the
+Midnight Grand and Midnight Felt patches. The default piano is not fitted to it.
+
 | Tool | What it checks |
 |---|---|
 | `compare.py` | Inharmonicity, stretch, per-partial decay (prompt sound and aftersound), attack tilt and centroid, note by note |
@@ -369,6 +372,7 @@ three references, using the same analysis on all of them:
 | `key_report.py` | Per-key and per-octave deviations against a reference instrument, with flags |
 | `note_compare.py` | In-depth comparison of one note: spectral balance, each partial's tuning, level, prompt and aftersound decay and beating, brightness over time, attack, body, stereo |
 | `fit_admittance.py` | Refits the prompt-sound decay (bridge admittance curve) to all references |
+| `tools/aurender` | Plays test notes through an installed Audio Unit instrument and records them |
 | `make_note_midi.py`, `split_notes.py` | Render single test notes from any instrument (e.g. Pianoteq, headless) and register them as a reference |
 
 ```sh
