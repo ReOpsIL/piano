@@ -122,6 +122,7 @@ TEST_CASE("hammer set: felt varies smoothly from key to key (no runaway fits)") 
     hk::HammerSimulator sim(48000.0);
     const auto felts = hk::fitHammerSet({}, sim);
     double previous = 0.0;
+    int32_t previousStrings = 0;
     for (int i = 0; i < 88; ++i) {
         hk::KeyDesign key = hk::designKey(i, {});
         key.hammer.stiffness = felts[static_cast<size_t>(i)];
@@ -131,8 +132,12 @@ TEST_CASE("hammer set: felt varies smoothly from key to key (no runaway fits)") 
         hk::ForcePulse pulse;
         sim.simulate(key, mf, pulse);
         CHECK(pulse.peakForceN > 5.0 && pulse.peakForceN < 80.0);
-        if (i > 0) CHECK(std::abs(std::log2(pulse.peakForceN / previous)) < 0.5);  // < 1.4x between neighbours
+        // Under 1.4x between neighbours. Where the string count changes the hammer meets more
+        // strings at once, and impedance predicts a real step of about sqrt(2).
+        const double limit = key.stringCount == previousStrings ? 0.5 : 0.65;
+        if (i > 0) CHECK(std::abs(std::log2(pulse.peakForceN / previous)) < limit);
         previous = pulse.peakForceN;
+        previousStrings = key.stringCount;
     }
 }
 
@@ -175,4 +180,21 @@ TEST_CASE("key design: string layout follows the design parameters") {
     hk::DesignParams oneRegister;
     oneRegister.singleStringsTop = 108;
     for (int k : {0, 30, 87}) CHECK(hk::designKey(k, oneRegister).stringCount == 1);
+}
+
+// ---- Bass hammers -----------------------------------------------------------------------------
+
+TEST_CASE("hammers: bass felt follows a gentle trend, with no cliff between neighbours") {
+    // The per-key fit once made the felt 28x softer over one octave, which left the bass with no
+    // clang: it sounded like a wound guitar string.
+    hk::HammerSimulator simulator(48000.0);
+    const hk::DesignParams design;
+    const std::array<double, 88> felts = hk::fitHammerSet(design, simulator);
+    constexpr double kCompression = 4e-4;  // m
+    const auto force = [&](int midi) {
+        const hk::KeyDesign key = hk::designKey(midi - 21, design);
+        return felts[static_cast<size_t>(midi - 21)] * std::pow(kCompression, key.hammer.exponent);
+    };
+    for (int midi = 21; midi < 45; ++midi) CHECK(force(midi + 1) / force(midi) < 1.2);
+    CHECK(force(45) / force(21) < 2.5);
 }

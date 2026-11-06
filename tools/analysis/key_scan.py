@@ -23,7 +23,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-from pianoanalysis.audio import load_mono  # noqa: E402
+from pianoanalysis.audio import load_channels, load_mono  # noqa: E402
 from pianoanalysis.partials import partial_envelope  # noqa: E402
 
 RENDER = os.path.join(ROOT, "build", "engine", "hk_render")
@@ -41,7 +41,9 @@ def key_design(midi: int, params: list[str]) -> tuple[float, float]:
 
 
 def centroid(x: np.ndarray, fs: int) -> float:
-    spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    """Spectral centroid of a stereo segment, from the spectra of both channels."""
+    window = np.hanning(len(x)).reshape(-1, 1)
+    spec = np.abs(np.fft.rfft(x * window, axis=0)).mean(axis=1)
     f = np.fft.rfftfreq(len(x), 1 / fs)
     return float(np.sum(f * spec) / (np.sum(spec) + 1e-30))
 
@@ -62,8 +64,9 @@ def main() -> int:
             subprocess.run(cmd, check=True, capture_output=True)
             x, fs = load_mono(out)
             f0, b = key_design(midi, base)
-            early = centroid(x[int(0.05 * fs): int(0.35 * fs)], fs)
-            late = centroid(x[int(1.5 * fs): int(2.5 * fs)], fs)
+            channels, _ = load_channels(out)
+            early = centroid(channels[int(0.05 * fs): int(0.35 * fs)], fs)
+            late = centroid(channels[int(1.5 * fs): int(2.5 * fs)], fs)
             # Per-partial level drop from attack to 2 s; find partials that outlive the fundamental.
             drops = []
             for k in range(1, 16):

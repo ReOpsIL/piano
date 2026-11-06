@@ -29,16 +29,21 @@ public:
 
     /** Hammer and key-bed knock for a strike (velocity 0..1). */
     void triggerKnock(float pan, float velocity, float level) noexcept;
+    /** Strength of a knock: also how hard a strike shakes the case (see CaseBody). */
+    static float knockStrength(float velocity, float level) noexcept;
     /** Damper felt landing on the strings at key release. */
     void triggerDamper(float pan, float level) noexcept;
     /** Sustain pedal pressed (lifting all dampers) or released. */
     void triggerPedal(bool down, float level) noexcept;
 
     /**
+     * The low thump goes to `caseL` and `caseR`: the rim and key-bed radiate it directly, so it must
+     * not pass through the soundboard's high-pass.
+     *
      * Renders active events, accumulating into the stereo bridge bus and the mono
      * sympathetic drive (pedal noise really does excite the open strings).
      */
-    void process(float* outL, float* outR, float* mono, int32_t frames) noexcept;
+    void process(float* outL, float* outR, float* mono, float* caseL, float* caseR, int32_t frames) noexcept;
 
 private:
     struct Event {

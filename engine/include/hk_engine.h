@@ -131,7 +131,7 @@ typedef struct hk_part_settings {
     int32_t velocity_low;   /**< Velocities 1..127 that reach this part. */
     int32_t velocity_high;
     bool receive_pedals;    /**< False: the sustain, sostenuto and soft pedals do not affect this part. */
-    bool low_note_priority; /**< Plays only the lowest held note in its range (a bass line). */
+    bool low_note_priority; /**< Plays only the lowest held note in its range (a bass line). Ignored for Main. */
 } hk_part_settings;
 
 /** Monitoring snapshot of one part. */

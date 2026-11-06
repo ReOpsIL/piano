@@ -65,6 +65,8 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
     using P = ParamId;
     switch (id) {
         case P::TemperamentKey: return {{P::Temperament, 2.0f}};
+        case P::MechanicalNoise: return {{P::PedalNoise, 1.0f}};
+        case P::HammerKnock: return {{P::HammerNoise, 1.0f}};
         case P::FxPhaserRate: return {{P::FxPhaser, 0.8f}};
         case P::FxChorusRate: return {{P::FxChorus, 0.8f}};
         case P::FxDelayTime:

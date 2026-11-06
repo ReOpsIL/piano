@@ -25,6 +25,7 @@
 #include "core/Presets.h"
 #include "hk_engine.h"
 #include "instruments/organ/RotarySpeaker.h"
+#include "model/KeyDesign.h"
 
 namespace {
 
@@ -190,6 +191,8 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     }
     if (id == P::OctaveChoir) return {"Harpsichord 8'", {}};
     if (id == P::TemperamentKey) return {"Concert Grand", {{P::Temperament, 2.0f}}};
+    if (id == P::MechanicalNoise) return {"Concert Grand", {{P::PedalNoise, 1.0f}}};
+    if (id == P::HammerKnock) return {"Concert Grand", {{P::HammerNoise, 1.0f}}};
     return {"Concert Grand", {}};
 }
 
@@ -271,6 +274,52 @@ TEST_CASE("parameters: physical direction checks (acoustic)") {
         mid += std::pow(mono.l[i] + mono.r[i], 2.0);
     }
     CHECK(side < 1e-4 * mid);
+}
+
+TEST_CASE("parameters: the body controls move the sound the right way") {
+    using P = hk::ParamId;
+    const char* g = "Anechoic";
+    auto centroid = [&](std::vector<std::pair<P, float>> o) { return spectralCentroid(renderPhrase(g, o), 0.05, 0.6); };
+    CHECK(centroid({{P::BoardFullness, 1.0f}}) < centroid({{P::BoardFullness, 0.0f}}));
+    CHECK(centroid({{P::BoardSize, 1.5f}}) < centroid({{P::BoardSize, 0.6f}}));
+    CHECK(centroid({{P::CaseLevel, 1.0f}}) < centroid({{P::CaseLevel, 0.0f}}));
+
+    // Power: a livelier board is louder at first and spends the strings sooner.
+    const Audio strong = renderPhrase(g, {{P::BoardPower, 2.0f}});
+    const Audio weak = renderPhrase(g, {{P::BoardPower, 0.5f}});
+    CHECK(energy(strong, 0.0, 0.2) > 2.0 * energy(weak, 0.0, 0.2));
+    CHECK(energy(strong, 0.8, 1.2) / energy(strong, 0.0, 0.2) < energy(weak, 0.8, 1.2) / energy(weak, 0.0, 0.2));
+
+    // Fullness moves the balance, not the level.
+    const double thin = energy(renderPhrase(g, {{P::BoardFullness, 0.0f}}), 0.0, 1.0);
+    const double thick = energy(renderPhrase(g, {{P::BoardFullness, 1.0f}}), 0.0, 1.0);
+    CHECK_NEAR(10.0 * std::log10(thick / thin), 0.0, 3.0);
+
+    // String length: longer bass strings are less stiff, and the top of the keyboard is untouched.
+    hk::DesignParams shortStrings, longStrings;
+    shortStrings.stringLength = 0.6;
+    longStrings.stringLength = 1.3;
+    CHECK(hk::designKey(10, longStrings).inharmonicity < hk::designKey(10, shortStrings).inharmonicity);
+    CHECK(hk::designKey(10, longStrings).lengthM > hk::designKey(10, shortStrings).lengthM);
+    CHECK_NEAR(hk::designKey(87, longStrings).lengthM, hk::designKey(87, shortStrings).lengthM, 1e-9);
+}
+
+TEST_CASE("parameters: the body stays stable at the ends of its ranges") {
+    using P = hk::ParamId;
+    const std::vector<std::vector<std::pair<P, float>>> extremes = {
+        {{P::BoardPower, 2.0f}, {P::StringLength, 1.3f}, {P::BoardSize, 1.5f}, {P::CaseSize, 2.0f},
+         {P::CaseRing, 3.0f}, {P::CaseWood, 1.0f}, {P::CaseLevel, 1.0f}, {P::BoardFullness, 1.0f}},
+        {{P::BoardPower, 0.5f}, {P::StringLength, 0.6f}, {P::BoardSize, 0.6f}, {P::CaseSize, 0.5f},
+         {P::CaseRing, 0.1f}, {P::CaseWood, -1.0f}, {P::CaseLevel, 0.0f}, {P::BoardFullness, 0.0f}},
+    };
+    for (const auto& settings : extremes) {
+        const Audio a = renderPhrase("Concert Grand", settings);
+        float peak = 0.0f;
+        for (size_t i = 0; i < a.l.size(); ++i) peak = std::max({peak, std::abs(a.l[i]), std::abs(a.r[i])});
+        CHECK(std::isfinite(peak));
+        CHECK(peak > 1e-3f);
+        CHECK(peak <= 1.01f);
+    }
 }
 
 TEST_CASE("parameters: physical direction checks (electric piano and organ)") {

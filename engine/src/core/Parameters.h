@@ -178,6 +178,15 @@ enum class ParamId : int32_t {
     AmbienceWidth,
     AmbienceDuck,
     AmbienceEvolve,
+    // Scale, soundboard and case (1.6)
+    StringLength,
+    BoardSize,
+    CaseSize,
+    BoardPower,
+    BoardFullness,
+    CaseLevel,
+    CaseRing,
+    CaseWood,
 
     Count
 };
@@ -223,7 +232,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 24;
+inline constexpr size_t kNumGroups = 26;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

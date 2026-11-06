@@ -14,6 +14,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Unattended debug screenshots must not steal focus from whatever
         // the person at the Mac is doing (see DebugLaunchOptions).
         if !DebugLaunchOptions.staysInBackground { NSApp.activate() }
+        if DebugLaunchOptions.floatsWindow {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                for window in NSApp.windows {
+                    window.level = .floating
+                    window.orderFrontRegardless()
+                }
+            }
+        }
         // Give the window a dark appearance and transparent title bar so the
         // background gradient runs edge to edge behind the traffic lights.
         for window in NSApp.windows {

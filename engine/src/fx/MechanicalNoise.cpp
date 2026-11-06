@@ -13,6 +13,7 @@ namespace hk {
 namespace {
 /** Converts a decay time constant (s) to a per-sample multiplier. */
 float decayPerSample(double tau, double fs) { return static_cast<float>(std::exp(-1.0 / (tau * fs))); }
+
 }  // namespace
 
 void MechanicalNoise::prepare(double sampleRate) {
@@ -39,6 +40,10 @@ void MechanicalNoise::setPan(Event& e, float pan) noexcept {
     e.gainR = std::sqrt(0.5f * (1.0f + p));
 }
 
+float MechanicalNoise::knockStrength(float velocity, float level) noexcept {
+    return level * std::pow(std::clamp(velocity, 0.0f, 1.0f), 1.6f) * 0.3f;  // fitted to the Model D (body below f0)
+}
+
 void MechanicalNoise::triggerKnock(float pan, float velocity, float level) noexcept {
     if (level <= 0.0f) return;
     Event& e = allocate();
@@ -46,7 +51,7 @@ void MechanicalNoise::triggerKnock(float pan, float velocity, float level) noexc
     e.active = true;
     e.length = static_cast<int32_t>(0.06 * fs_);
     setPan(e, pan * 0.6f);
-    const float amp = level * std::pow(std::clamp(velocity, 0.0f, 1.0f), 1.6f) * 0.3f;  // fitted to the Model D (body below f0)
+    const float amp = knockStrength(velocity, level);
     // Key-bed thump: low damped sine, slightly higher for treble keys.
     e.sineAmp = amp;
     e.sineInc = static_cast<float>(kTwoPi * (95.0 + 45.0 * (pan + 1.0)) / fs_);
@@ -93,7 +98,8 @@ void MechanicalNoise::triggerPedal(bool down, float level) noexcept {
     e.filter.setBandpass(down ? 900.0 : 500.0, 0.5, fs_);
 }
 
-void MechanicalNoise::process(float* outL, float* outR, float* mono, int32_t frames) noexcept {
+void MechanicalNoise::process(float* outL, float* outR, float* mono, float* caseL, float* caseR,
+                              int32_t frames) noexcept {
     for (Event& e : events_) {
         if (!e.active) continue;
         for (int32_t n = 0; n < frames; ++n) {
@@ -110,10 +116,11 @@ void MechanicalNoise::process(float* outL, float* outR, float* mono, int32_t fra
             }
             const float noise = e.noiseAmp * e.noiseEnv * e.filter.process(rng_.bipolar());
 
-            const float s = thump + noise;
-            outL[n] += e.gainL * s;
-            outR[n] += e.gainR * s;
-            mono[n] += s;
+            outL[n] += e.gainL * noise;
+            outR[n] += e.gainR * noise;
+            caseL[n] += e.gainL * thump;
+            caseR[n] += e.gainR * thump;
+            mono[n] += thump + noise;
         }
         e.age += frames;
         if (e.age >= e.length) e.active = false;

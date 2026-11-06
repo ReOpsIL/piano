@@ -11,7 +11,7 @@
  *    frequencies jittered around a regular grid;
  *  - damping: loss factor rising with frequency, so low modes ring for
  *    ~0.5 s and high modes for a few tens of ms (`resonance` scales it);
- *  - radiation: inefficient below ~45 Hz (2nd order), rolled off at high frequencies,
+ *  - radiation: inefficient below ~100 Hz (4th order), rolled off at high frequencies,
  *    with a tilt controlled by `brightness`;
  *  - a direct (non-modal) radiation path that keeps the response from being
  *    dominated by random modal peaks and dips;
@@ -37,6 +37,12 @@ struct SoundboardParams {
     double resonance = 0.5;   ///< 0..1, scales the modal decay times.
     double brightness = 0.0;  ///< -1..1, spectral tilt of the radiation.
     double sizeM = 2.74;      ///< Instrument length: smaller boards have sparser, higher modes.
+    /**
+     * 0..1, 0.5 neutral. Weight of the board's low-mid range. Higher packs in more modes and lifts
+     * them, and lowers the radiation corner. The response stays energy-normalised, so this moves
+     * the balance and not the level.
+     */
+    double fullness = 0.5;
     /**
      * Build-up of the board's radiation (raised-cosine onset of the impulse response). A real
      * board does not radiate at full strength the instant the bridge is pushed: its modes take a

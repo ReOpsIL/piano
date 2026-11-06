@@ -21,7 +21,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-from pianoanalysis.audio import load_mono  # noqa: E402
+from pianoanalysis.audio import load_channels  # noqa: E402
 
 RENDER = os.path.join(ROOT, "build", "engine", "hk_render")
 PRESETS = os.path.join(ROOT, "engine", "src", "core", "Presets.cpp")
@@ -47,7 +47,7 @@ def main() -> int:
             out = os.path.join(tmp, f"p{i}.wav")
             subprocess.run([RENDER, "--out", out, "--preset", str(i), "--notes", "48:0.6,60:0.6,64:0.6,67:0.6",
                             "--hold", "2", "--tail", "0.5"], check=True, capture_output=True)
-            x, fs = load_mono(out)
+            x, fs = load_channels(out)
             seg = x[: int(2.0 * fs)]
             rms = 10 * np.log10(np.mean(seg ** 2) + 1e-20)
             peak = 20 * np.log10(np.max(np.abs(x)) + 1e-12)

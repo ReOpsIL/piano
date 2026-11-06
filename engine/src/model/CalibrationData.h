@@ -72,6 +72,14 @@ inline constexpr double kContactReferenceSpeed = 2.0;  ///< m/s (mezzo-forte).
 inline constexpr double kStrikeMidi[] = {21, 64, 84, 96, 108};
 inline constexpr double kStrikeRatio[] = {0.125, 0.12, 0.095, 0.075, 0.06};
 
+/**
+ * Bass hammers: below this key the felt follows a trend rather than the per-key fit. The slope is
+ * in log10 of the force at a reference compression, per key going down: bass hammers are softer
+ * than mid-range ones, but only a few times over, not by orders of magnitude.
+ */
+inline constexpr int kBassFeltAnchorMidi = 45;
+inline constexpr double kBassFeltSlope = 0.005;
+
 /** Quill release force (N) at hardness 0.5 for a mid-range string (harpsichord excitation). */
 inline constexpr double kPluckForce = 30.0;
 
@@ -88,11 +96,12 @@ inline constexpr double kHammerSpeedMax = 6.0;
  * Frequency-independent string loss b1 (1/s) and frequency-squared loss b3 (s) per key.
  * b1 is fitted to the late (aftersound) decay of partials 1-6; b3 in the bass to the
  * 1-8 kHz sustain balance (tools/analysis/band_balance.py): bass upper partials must keep
- * ringing for seconds — that metallic shimmer is what separates a piano bass from a bass guitar.
+ * ringing for seconds. Below F#1 it is higher again: with too little, the top of those notes rang
+ * on with the steady metallic zing of a wound guitar string, 7 dB down in 1.5 s against 12-19 dB.
  */
-inline constexpr double kLossMidi[] = {21, 45, 48, 60, 72, 84, 96, 108};
-inline constexpr double kLossB1[] = {0.06, 0.12, 0.15, 0.20, 0.28, 0.65, 1.0, 0.8};
-inline constexpr double kLossB3[] = {0.6e-7, 0.8e-7, 1.0e-7, 1.4e-7, 1.4e-7, 1.2e-7, 1.0e-7, 0.8e-7};
+inline constexpr double kLossMidi[] = {21, 27, 31, 45, 48, 60, 72, 84, 96, 108};
+inline constexpr double kLossB1[] = {0.06, 0.075, 0.09, 0.12, 0.15, 0.20, 0.28, 0.65, 1.0, 0.8};
+inline constexpr double kLossB3[] = {2.4e-7, 2.4e-7, 0.65e-7, 0.8e-7, 1.0e-7, 1.4e-7, 1.4e-7, 1.2e-7, 1.0e-7, 0.8e-7};
 
 /**
  * Real part of the bridge/soundboard driving-point admittance (s/kg) at mid frequencies.

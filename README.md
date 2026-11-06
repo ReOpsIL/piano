@@ -4,16 +4,18 @@ A physical-modelling keyboard instrument for macOS. Its real-time C++ engine
 *computes* every sound from the physics of the instrument, with no samples,
 and a SwiftUI front end lets you play it, browse its library and voice it.
 
+![Hammerklavier playing a concert grand, with the keyboard, parts, knobs and chord display](docs/images/main.png)
+
 | Instrument | What is modelled |
 |---|---|
-| **Acoustic pianos**: concert, chamber and baby grands, uprights, honky-tonk, felt, fortepiano, harpsichord, electric grand | Felt hammers or quills, stiff coupled strings, longitudinal vibration, bridge, soundboard, dampers, pedals, sympathetic resonance, action noises |
+| **Acoustic pianos**: concert, chamber and baby grands, uprights, honky-tonk, felt, fortepiano, harpsichord, electric grand | Felt hammers or quills, stiff coupled strings, longitudinal vibration, bridge, soundboard, wooden case, dampers, pedals, sympathetic resonance, optional action noises |
 | **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
 | **Organs**: tonewheel, transistor combo and pipe | 91 gear-ratio-tuned generators, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
 | **Synthesizer** | Two band-limited oscillators, sub and noise, up to five panned unison voices, a zero-delay resonant filter, two envelopes and an LFO |
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing |
 
-The library has **135 presets in 10 categories**, and the instruments expose about
-132 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
+The library has **135 presets in 11 categories**, and the instruments expose about
+146 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -52,17 +54,43 @@ radiated through a simulated soundboard.
 - **Plectrum mode** (harpsichord). The quill pushes the string and slips off
   in under 0.1 ms. An optional 4' octave choir is available.
 - **Instrument size**, from a 1.1 m upright to a 3.1 m grand. Smaller sizes
-  have shorter, stiffer bass strings and a smaller soundboard with sparser
-  modes.
+  have shorter, stiffer bass strings, a smaller soundboard with sparser modes
+  and a smaller box. String length, board size and box size can also be set
+  apart from each other (see [The Body page](#the-body-page)).
 - **Procedural soundboard.** About a thousand plate-like modes plus a direct
   radiation path form a stereo impulse response, applied with zero-latency
-  partitioned FFT convolution.
+  partitioned FFT convolution. Low modes reach both ears in step, which gives
+  the sound weight; high modes are diffuse, which gives it width.
+- **Wooden case.** Twenty low resonances of the rim, key-bed and air, ringing
+  live with everything on the bridge. They carry the low frequencies that a
+  soundboard cancels on its own.
 - **Dampers** support half-pedalling; there are also **sostenuto** and
   **una corda** (the hammer strikes fewer strings).
-- **Action noises**: the hammer and key-bed knock (the wooden "body" under
-  every note, calibrated against the Model D), damper felt and pedal thump.
-  Each has a level knob (Knock, Mechanics) and an on/off switch (Hammer
-  Noise, Pedal Noise) in the Action card.
+- **Action noises** are off by default. *Hammer Noise* adds the audible knock
+  and *Pedal Noise* adds the pedal thump, damper swish and dampers landing, in
+  the Action card, with their levels on Knock and Mechanics. The case rings at
+  each strike either way, because that is the instrument and not a noise.
+
+## The Body page
+
+![The Body page, with the Scale, Soundboard and Case cards](docs/images/body.png)
+
+The **Body** page holds everything about the wooden instrument. It appears for the acoustic
+pianos. Each control is a physical change, not an EQ, and every value is saved with a preset.
+
+| Card | Control | What it does |
+|---|---|---|
+| Scale | **Piano Size** | Moves the strings, board and box together, from upright to concert grand |
+| Scale | **String Length** | Bass and tenor speaking length. Longer strings are less stiff, so their overtones stay in tune. The top octaves do not change |
+| Scale | **Board Size** | A larger board has more, lower modes and moves more air in the bass |
+| Scale | **Box Size** | A larger case resonates lower |
+| Soundboard | **Resonance** | How long the board rings |
+| Soundboard | **Power** | How freely the board moves. More is louder and spends the strings faster: bigger but shorter notes |
+| Soundboard | **Fullness** | How thick the sound is: more low-mid modes and more bass radiation, at about the same level |
+| Soundboard | **Brightness**, **Body**, **Sympathetic** | Radiation balance, board versus bare strings, and string-to-string coupling |
+| Case | **Resonance** | How strongly the rim and case vibrate with the strings |
+| Case | **Ring** | How long the case rings on |
+| Case | **Wood** | Soft wood absorbs and sounds dark. Hard maple is stiffer and holds its upper modes longer |
 
 ## Shared output and performance
 
@@ -79,6 +107,8 @@ radiated through a simulated soundboard.
 
 Four keyboard parts can play at once, each a complete sound with its own preset and controls.
 They sit in the row of cards under the header.
+
+![A layered patch: a tonewheel organ on Main with its drawbars, brass on Coupled, and Morph between them](docs/images/layers.png)
 
 | Part | Role |
 |---|---|
@@ -99,7 +129,7 @@ They sit in the row of cards under the header.
 - **Changing sounds:** the old sound and its echoes ring out while the new one takes over.
 - **Saving:** a user preset saves the whole patch, with every part.
 
-Each part you enable uses more CPU: four parts playing heavily take about 40% of one core on an
+Each part you enable uses more CPU: four parts playing heavily take about 45% of one core on an
 M2 Pro.
 
 ## Ambient sounds
@@ -135,6 +165,8 @@ while a take plays captures it on the new sound.
 ## Preset library
 
 Click the preset name in the header, or press ⌘L, to open the library.
+
+![The preset library with categories, search and tags](docs/images/library.png)
 
 - **Browsing:** categories, favourites and recent presets in the sidebar;
   search by name, style or tag; filter by Acoustic, Electric or Organ.
@@ -308,14 +340,23 @@ Current agreement:
 |---|---|---|
 | Inharmonicity | ×0.96–1.01 from A0 to G#7 | ×1.35–1.46 (shorter pianos with stiffer bass strings) |
 | Stretch tuning | within 3 cents up to G#5, +6 to +8 in the top treble | 2 cents |
-| Attack spectral tilt | within ±3.7 dB/oct | 3.3 dB/oct |
-| Loudness across the keyboard | within 2.7 dB | — |
+| Attack spectral tilt | within ±3.4 dB/oct up to G#5, −5 to −6 above | 3.3 dB/oct |
+| Loudness across the keyboard | within 3.0 dB | — |
 | Prompt decay rate (partial 1, early) | ×0.9–1.4 from A0 to G#5 | ×1.6–1.9 |
 
 Recent fixes, all found by these tools after listening feedback, are listed
 below. [docs/CALIBRATION.md](docs/CALIBRATION.md) has the details, the
 physical reasoning and the known limitations.
 
+- **A low end that sounded like a ship's horn**: the left and right channels
+  were out of phase at 100–400 Hz (−0.4 to −0.8, against +0.5 to +0.8 on the
+  references) and cancelled each other. Soundboard stereo now depends on
+  frequency: low modes stay in step, and high modes spread apart.
+- **A case that only heard the hammer**: the wooden box rang at each strike but
+  never with the strings. It now follows the bridge, which brought 125–250 Hz
+  in the attack to within 2 dB of the Model D (it was up to 7 dB short).
+- **A boom under the top notes**: a full case strike on keys whose notes die
+  in a fraction of a second. The strike now fades above C6.
 - **Over-stiff bass strings**: up to 2.9× more inharmonic than the Model D,
   which gave a twangy, spring-like bass. The bass inharmonicity is now
   fitted key by key to the 9-ft Model D.
@@ -350,39 +391,167 @@ files are in place, `reference/manifest.json` describes each one.
 
 ## Architecture
 
+The engine is portable C++20 with no dependencies, and hosts see only one plain-C header. The
+SwiftUI app is one such host; the command-line tools are others.
+
+```mermaid
+flowchart TB
+    subgraph app["SwiftUI app (app/Sources/Hammerklavier)"]
+        direction LR
+        views["Views<br/>cards, library, parts, keyboard, visualiser"]
+        controller["EngineController<br/>main-actor hub"]
+        handle["EngineHandle<br/>wraps every C call"]
+        io["AudioHost, MIDI, TakeRecorder"]
+        views --> controller --> handle
+        io --> handle
+    end
+
+    api["hk_engine.h<br/>the only host-facing API, plain C"]
+    tools["hk_render, hk_bench,<br/>hk_param_audit, hk_tests"]
+    handle --> api
+    tools --> api
+
+    subgraph engine["C++20 engine (engine/src)"]
+        direction TB
+        core["core/<br/>Engine, Part, Parameters, Presets,<br/>ModelBuilder, Capture, MidiFile"]
+        instruments["instruments/<br/>piano, electric, organ, synth, particles"]
+        model["model/<br/>KeyDesign, Hammer, UnisonSolver,<br/>KeyModel, Soundboard"]
+        voice["voice/<br/>ModalKernel, StringVoice, SympatheticBank"]
+        fx["fx/<br/>reverb, effects rack, ambience,<br/>case, noises, output stage"]
+        dsp["dsp/<br/>FFT, convolver, filters, SIMD"]
+        core --> instruments
+        core --> fx
+        core --> model
+        instruments --> voice
+        instruments --> fx
+        voice --> dsp
+        fx --> dsp
+        model --> dsp
+    end
+    api --> core
 ```
- MIDI / UI ──► lock-free event queue ──► active instrument (previous one rings out on a switch)
-                                             │
-     ┌───────────────────────────────────────┼─────────────────────────────────────────┐
-     │ Acoustic piano                        │ Electric piano          │ Tonewheel organ │
-     │ hammer / quill pulse                  │ hammer pulse            │ key contacts    │
-     │  ► StringVoice per key: coupled-unison│  ► tine/reed modes      │  ► 91 wheels    │
-     │    modal bank (SIMD) + phantom partials│  ► non-linear pickup    │  ► perc / click │
-     │  ◄► two-way coupling via the bridge   │  ► preamp, phaser       │  ► scanner vib. │
-     │  ► sympathetic bank, action noises    │  ► tremolo | rotary     │  ► preamp       │
-     │  ► soundboard convolution (stereo IR) │  ► chorus, tape echo    │  ► rotary spkr  │
-     └───────────────────────────────────────┴─────────────────────────┴─────────────────┘
-                                             ▼
-                          FDN room reverb ─► tone / width / volume / limiter ─► host
+
+### How a block of audio is made
+
+Audio runs in blocks of 64 samples. Events are read at the start of a block. Each part then renders
+on its own, and they share one room and one output stage.
+
+```mermaid
+flowchart LR
+    input["MIDI, on-screen keys,<br/>take playback"] --> queue["Lock-free<br/>event queue"]
+    queue --> route["Key routing<br/>split, velocity, transpose"]
+
+    route --> main & coupled & lower & pedal
+
+    subgraph parts["Four parts, each with its own instrument, parameters and effects"]
+        main["Main"]
+        coupled["Coupled"]
+        lower["Lower"]
+        pedal["Pedal"]
+    end
+
+    main & coupled --> morph["Morph"]
+    morph --> mix(("Part mix<br/>level, pan"))
+    lower & pedal --> mix
+
+    mix --> ambience["Ambience<br/>two generated scenes"]
+    ambience --> room["FDN room<br/>reverb send"]
+    room --> output["Output stage<br/>EQ, tone, width,<br/>volume, limiter"]
+    output --> host["Audio out"]
+    output -.-> capture["Capture rings<br/>to TakeRecorder"]
 ```
+
+### Inside the acoustic piano
+
+A strike becomes a force pulse from the non-linear hammer. That pulse rings the modal strings of one
+key, and everything else follows from the force those strings put on the bridge.
+
+```mermaid
+flowchart TB
+    key["Key down"] --> hammer["HammerSimulator<br/>felt on a travelling-wave string,<br/>about 384 kHz"]
+    hammer -- "force pulse" --> voice["StringVoice, one per key<br/>coupled-unison modal bank (SIMD)<br/>up to 480 modes"]
+    voice --> phantom["Phantom partials<br/>longitudinal modes"]
+    phantom --> bridge(("Bridge"))
+    bridge -- "two-way coupling<br/>between sounding keys" --> voice
+    bridge --> sympathetic["SympatheticBank<br/>open strings"]
+    sympathetic --> bridge
+    noises["MechanicalNoise<br/>off by default"] -.-> bridge
+
+    bridge --> board["Soundboard<br/>stereo convolution"]
+    bridge --> box["CaseBody<br/>20 live modes,<br/>30 to 330 Hz"]
+    hammer -- "strike" --> box
+    bridge --> strings["Bare strings"]
+
+    board -- "Body, Power" --> sum(("Stereo<br/>out"))
+    box -- "Case Resonance" --> sum
+    strings -- "1 - Body" --> sum
+```
+
+### Who runs what
+
+The audio thread never allocates, locks or logs. Anything slow happens elsewhere and arrives by an
+atomic hand-off at a block boundary, so a knob can trigger a full rebuild while you play.
+
+```mermaid
+sequenceDiagram
+    participant UI as Main thread (UI, MIDI)
+    participant W as ModelBuilder worker
+    participant A as Audio thread
+
+    UI->>A: Notes and pedals, through the lock-free queue
+    UI->>A: Live parameters, through relaxed atomics
+    UI->>W: Rebuild parameter changed (scope generation bumped)
+    W->>W: Design 88 keys, fit and smooth hammers,<br/>solve unisons, build modal banks
+    W->>W: Synthesise the soundboard response and FFT kernels
+    W-->>A: Publish through ObjectExchange
+    A->>A: Swap in at the next block, while strings ring on
+    A-->>W: Retire the old objects, which the worker frees
+    A-->>UI: Meters, scope and take audio, through atomics and rings
+```
+
+### From parameters to a playable model
+
+All the physics is built off the audio thread, from smooth per-key curves and a generated loudness
+table. Only the hammer simulation runs at note-on.
+
+```mermaid
+flowchart LR
+    params["Parameters<br/>size, length, stiffness, tuning"] --> design
+    curves["CalibrationData.h<br/>fitted per-key curves"] --> design["KeyDesign<br/>length, tension, wire,<br/>hammer of each key"]
+    design --> fit["fitHammerSet<br/>fit felt, smooth across keys"]
+    design --> unison["UnisonSolver<br/>Weinreich coupled strings"]
+    fit --> keymodel["KeyModel<br/>modal coefficients"]
+    unison --> keymodel
+    trims["VoicingTable.h<br/>generated loudness trims"] --> keymodel
+    keymodel --> set["ModelSet<br/>published to the audio thread"]
+
+    refs["Reference notes<br/>Steinway B, Yamaha C5,<br/>Model D"] --> tools["tools/analysis<br/>compare, band_balance,<br/>key_scan, voice_keys"]
+    set -. "offline renders" .-> tools
+    tools -. "refit" .-> curves
+    tools -. "regenerate" .-> trims
+```
+
+### Source layout
 
 ```
 engine/                 Portable C++20 engine (no dependencies)
   include/hk_engine.h   Public C API (the only interface hosts use)
   src/api/              C API shim
-  src/core/             Engine host, parameters, preset library, lock-free queues, model builder, MIDI
-  src/instruments/      Instrument interface; piano/, electric/, organ/
+  src/core/             Engine, parts, parameters, preset library, capture, MIDI files, model builder
+  src/instruments/      Instrument interface; piano/, electric/, organ/, synth/, particles/
   src/model/            Acoustic physics: scale design, hammer, coupled-unison solver, key models, soundboard
   src/voice/            SIMD modal kernel, per-key string voice, sympathetic bank
   src/dsp/              FFT, partitioned convolution, filters, delay lines, SIMD helpers
-  src/fx/               Reverb, mechanical noise, output stage
+  src/fx/               Reverb, effects rack, ambience, wooden case, mechanical noise, output stage
   tests/                Unit, end-to-end and parameter-effect tests (no framework needed)
   tools/render/         hk_render: offline renderer to WAV
   tools/bench/          hk_bench: real-time performance benchmark
-app/                    SwiftUI macOS front end (SwiftPM target "Hammerklavier")
+  tools/audit/          hk_param_audit: proves every control changes the sound
+app/                    SwiftUI macOS front end and chord naming (SwiftPM)
+scripts/                Build, launch and control-audit scripts
 tools/analysis/         Python calibration and sound-quality tools
 reference/              Manifest + licences of the reference recordings (audio not versioned)
-docs/                   Calibration method (CALIBRATION.md) and latest reports
+docs/                   Roadmap, calibration method and latest reports, README images
 CLAUDE.md               Contributor guide: build commands, architecture, real-time rules
 ```
 

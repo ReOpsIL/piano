@@ -52,7 +52,7 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
     // At equal pitch and tension a shorter string of the same wire is stiffer: B ~ 1/L^2.
     const double sizeRatio = std::clamp(params.sizeM / kReferenceSizeM, 0.3, 1.2);
     const double sizeWeight = std::clamp((96.0 - m) / (96.0 - 48.0), 0.0, 1.0);
-    const double lengthScale = lerp(1.0, std::pow(sizeRatio, 0.9), sizeWeight);
+    const double lengthScale = lerp(1.0, std::pow(sizeRatio, 0.9) * params.stringLength, sizeWeight);
     k.lengthM *= lengthScale;
     k.lengthScale = lengthScale;
     const double stiffening = std::min(6.0, 1.0 / (lengthScale * lengthScale));

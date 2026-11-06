@@ -121,6 +121,14 @@ std::array<double, 88> fitHammerSet(const DesignParams& designParams, HammerSimu
         for (int32_t j = -2; j <= 2; ++j) sum += median[static_cast<size_t>(std::clamp(i + j, 0, 87))];
         smooth[static_cast<size_t>(i)] = sum / 5.0;
     }
+    // The fit cannot be trusted on the heavy bass strings: waves returning from the agraffe disturb
+    // the contact it measures, and it drove the felt about 28x softer over one octave. Those hammers
+    // were pads, which is why the bass had no clang. Below the anchor, continue from the keys above
+    // on a gentle trend instead, as a voicer would.
+    const int32_t anchor = calib::kBassFeltAnchorMidi - 21;
+    for (int32_t i = anchor - 1; i >= 0; --i) {
+        smooth[static_cast<size_t>(i)] = smooth[static_cast<size_t>(anchor)] - calib::kBassFeltSlope * (anchor - i);
+    }
     std::array<double, 88> stiffness{};
     for (size_t i = 0; i < 88; ++i) {
         stiffness[i] = std::pow(10.0, smooth[i] - exponent[i] * std::log10(kRefCompression));

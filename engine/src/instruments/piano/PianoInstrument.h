@@ -10,6 +10,7 @@
  *   SympatheticBank (open strings) ◄┤──► back into the bridge bus
  *                                   ▼
  *                     soundboard convolution (stereo IR) ──► body/direct mix
+ *                     CaseBody (rim, key-bed, air) ────────────► added around the board
  *
  * Heavy model objects (key models, soundboard IRs) are built by the shared
  * ModelBuilder on its worker thread and swapped in at block boundaries.
@@ -24,6 +25,7 @@
 #include "core/Parameters.h"
 #include "dsp/PartitionedConvolver.h"
 #include "dsp/Simd.h"
+#include "fx/CaseBody.h"
 #include "fx/MechanicalNoise.h"
 #include "instruments/Instrument.h"
 #include "model/Hammer.h"
@@ -71,6 +73,7 @@ private:
     std::array<StringVoice, kNumKeys> voices_{};
     SympatheticBank sympathetic_;
     MechanicalNoise noise_;
+    CaseBody case_;
     PartitionedConvolver boardL_, boardR_;
 
     std::array<bool, kNumKeys> keyHeld_{};
@@ -85,6 +88,7 @@ private:
     int32_t quietBlocks_ = 0;
 
     AlignedBuffer voiceBuf_, busL_, busR_, bridge_, drive_, boardOutL_, boardOutR_;
+    AlignedBuffer caseL_, caseR_, caseDrive_;  ///< Rim and key-bed radiation, around the soundboard.
     /// Two-way coupling state: last block's bridge signal and each key's own share of it.
     AlignedBuffer bridgePrev_, voicePrev_, voiceDrive_;
     AlignedBuffer physicalPrev_, physicalNow_;  ///< Bridge force in physical units (trims removed).

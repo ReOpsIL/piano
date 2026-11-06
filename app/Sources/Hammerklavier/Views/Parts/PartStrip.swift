@@ -125,9 +125,11 @@ private struct PartSettingsBar: View {
                        help: "Sustain and the other pedals affect this part") {
                 controller.updateLayout(part) { $0.receivePedals.toggle() }
             }
-            PartOption(title: "Low Note", isOn: layout.lowNotePriority,
-                       help: "Play only the lowest note held in this part's range") {
-                controller.updateLayout(part) { $0.lowNotePriority.toggle() }
+            if part != .main {  // Main must always be able to play chords
+                PartOption(title: "Low Note", isOn: layout.lowNotePriority,
+                           help: "Play only the lowest note held in this part's range") {
+                    controller.updateLayout(part) { $0.lowNotePriority.toggle() }
+                }
             }
         }
     }

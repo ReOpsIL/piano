@@ -13,8 +13,10 @@ import Foundation
 ///     HK_PRESET="Full Organ"   load this factory preset once audio is running
 ///     HK_OPEN_LIBRARY=1        open the preset library at launch
 ///     HK_PART=coupled          select this part (main, lower, coupled, pedal)
-///     HK_PAGE=effects          show this parameter page (sound, effects, keyboard)
+///     HK_PAGE=effects          show this parameter page (sound, body, effects, ambience, keyboard)
 ///     HK_NOTES=57,60,64,67     hold these MIDI notes
+///     HK_FLOAT=1               float the window in front without taking focus, so it keeps drawing
+///     HK_MUTE=1                run the engine and meters, but send nothing to the speakers
 ///     HK_ADVANCED=1            switch every card to its advanced view
 ///     HK_RECORD=2              record a take of this many seconds in every format
 ///     HK_AUDIT=/path           check every control reaches the engine, write a report and quit
@@ -26,6 +28,10 @@ enum DebugLaunchOptions {
     static var staysInBackground: Bool { value("HK_BACKGROUND") == "1" }
 
     static var presetName: String? { value("HK_PRESET") }
+
+    static var isMuted: Bool { value("HK_MUTE") == "1" }
+
+    static var floatsWindow: Bool { value("HK_FLOAT") == "1" }
 
     static var opensLibrary: Bool { value("HK_OPEN_LIBRARY") == "1" }
 

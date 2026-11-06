@@ -68,8 +68,13 @@ work, M a few days, L a week or more.
 
 ## Polish first
 
-- [ ] **C2 fundamental.** Still -10 dB against the strongest partial, against -22 to -26 dB on the
-      real pianos. The likeliest remaining cause of the original "bass guitar" complaint. (M)
+- [x] **C2 fundamental.** Fixed with the radiation filter and a new case resonance. See "Bass
+      fundamentals and the case" in `CALIBRATION.md`, which lists what is still open.
+- [x] **Deep bass brightness.** The fit had made the bass hammers 28x too soft over an octave. See
+      "The bass hammers" in `CALIBRATION.md`.
+- [ ] **Bass mid band.** 500-1500 Hz dies too fast from A1 to C3. (M)
+- [ ] **Bass prompt decay.** C2's upper partials fall 25-35 dB in 2.5 s on the real pianos against
+      11 dB here. Possibly the larger part of what still separates the bass from theirs. (M)
 - [ ] **Small gaps.** Morph glide time has no control. The modified dot ignores parts. Parts that
       are off and the take formats are forgotten at quit. (S)
 - [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
@@ -95,6 +100,9 @@ The string model already does this physics, so these are mostly new mode tables 
 
 ## P2: deeper sound
 
+- [x] **Body page.** Scale, Soundboard and Case cards. String length, board size and box size are
+  independent of Piano Size. New Power and Fullness controls. The case rings with the strings
+  (`CaseBody`). Action noises are off by default.
 - [ ] **Microphones.** Listening position and mic distance on the acoustic pianos: close and bright,
       or from the hall. The most useful control Pianoteq has that we do not. (L)
 - [ ] **Particles from real sound.** Grains taken from a live part instead of tables: freeze the

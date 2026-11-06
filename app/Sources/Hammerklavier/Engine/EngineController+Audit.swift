@@ -71,7 +71,7 @@ extension EngineController {
                 $0.velocityLow = 11
                 $0.velocityHigh = 111
                 $0.receivePedals.toggle()
-                $0.lowNotePriority.toggle()
+                if part != .main { $0.lowNotePriority.toggle() }
             }
             await partQueueDrained()
             let sent = model(of: part).layout

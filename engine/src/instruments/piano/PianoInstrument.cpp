@@ -23,6 +23,11 @@ constexpr float kSympatheticScale = 0.25f;     ///< Drive gain at sympathetic = 
 constexpr float kTwoWayScale = 0.06f;
 constexpr float kBoardGain = 1.0f;             ///< Soundboard IRs are energy-normalised.
 constexpr float kDirectGain = 1.0f;
+constexpr float kCaseGain = 1.0f;              ///< Rim and key-bed thump, which bypasses the board.
+constexpr float kCaseStrike = 0.55f;           ///< How hard a strike shakes the case, as a Knock setting.
+constexpr float kCaseStrikeFadeMidi = 84.0f;   ///< Above C6 a strike shakes the case less...
+constexpr float kCaseStrikeFadeDb = 1.5f;      ///< ...by this much per semitone.
+constexpr float kCaseLevelUnity = 0.5f;        ///< Case Level at which the case sits at its fitted level.
 constexpr float kKeyLevelFloorDb = -110.0f;    ///< Energy (dB) shown as level 0 on the UI.
 constexpr float kKeyLevelRangeDb = 90.0f;
 constexpr int32_t kSilentBlocksForIdle = 1500; ///< ~2 s of no voices: the board/noise tails are gone.
@@ -46,6 +51,7 @@ PianoInstrument::PianoInstrument(const ParameterStore& params, ModelBuilder& bui
     sympathetic_.prepare();
     sympathetic_.setModel(*models_);
     noise_.prepare(sampleRate);
+    case_.prepare(sampleRate);
 
     const size_t maxPartitions = (maxSoundboardLength(sampleRate) + kBlockSize - 1) / kBlockSize;
     boardL_.prepare(kBlockSize, maxPartitions);
@@ -53,7 +59,7 @@ PianoInstrument::PianoInstrument(const ParameterStore& params, ModelBuilder& bui
     boardL_.setKernel(soundboard_->left.get());
     boardR_.setKernel(soundboard_->right.get());
 
-    for (AlignedBuffer* b : {&voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_,
+    for (AlignedBuffer* b : {&caseL_, &caseR_, &caseDrive_, &voiceBuf_, &busL_, &busR_, &bridge_, &drive_, &boardOutL_, &boardOutR_,
                              &bridgePrev_, &voiceDrive_, &physicalPrev_, &physicalNow_}) {
         b->resize(kBlockSize);
     }
@@ -131,6 +137,11 @@ void PianoInstrument::noteOn(int32_t key, float velocity) noexcept {
     if (params_.get(ParamId::HammerNoise) >= 0.5f) {
         noise_.triggerKnock(static_cast<float>(model.design.pan), velocity, params_.get(ParamId::HammerKnock));
     }
+    // The case rings at each strike even with the noises off: that is the box, not a noise. Treble
+    // hammers are light and strike far from the rim's low modes, and those notes die within a
+    // fraction of a second, so a full strike left a boom only 4 dB below the note at A#7.
+    const float aboveFade = std::max(0.0f, static_cast<float>(model.design.midi) - kCaseStrikeFadeMidi);
+    case_.strike(MechanicalNoise::knockStrength(velocity, kCaseStrike) * dbToGain(-kCaseStrikeFadeDb * aboveFade));
 }
 
 void PianoInstrument::noteOff(int32_t key) noexcept {
@@ -181,6 +192,7 @@ void PianoInstrument::allNotesOff() noexcept {
     }
     sympathetic_.reset();
     noise_.reset();
+    case_.reset();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -197,7 +209,8 @@ void PianoInstrument::updateDampers() noexcept {
     const float liftStep = block / static_cast<float>(kDamperLiftSec * fs_);
     const float fallStep =
         block / (std::max(1.0f, params_.get(ParamId::DamperTime)) * 1e-3f * static_cast<float>(fs_));
-    const float mechanics = params_.get(ParamId::MechanicalNoise);
+    const float mechanics =
+        params_.get(ParamId::PedalNoise) >= 0.5f ? params_.get(ParamId::MechanicalNoise) : 0.0f;
 
     for (int32_t i = 0; i < kNumKeys; ++i) {
         const auto k = static_cast<size_t>(i);
@@ -312,7 +325,9 @@ void PianoInstrument::render(float* left, float* right) noexcept {
 
     const auto B = static_cast<size_t>(kBlockSize);
     const float width = params_.get(ParamId::StereoWidth);
-    noise_.process(busL_.data(), busR_.data(), bridge_.data(), kBlockSize);
+    std::fill_n(caseL_.data(), B, 0.0f);
+    std::fill_n(caseR_.data(), B, 0.0f);
+    noise_.process(busL_.data(), busR_.data(), bridge_.data(), caseL_.data(), caseR_.data(), kBlockSize);
 
     // Sympathetic resonance: open strings driven by the bridge, fed back into the bridge bus.
     const float sym = params_.get(ParamId::Sympathetic);
@@ -327,11 +342,21 @@ void PianoInstrument::render(float* left, float* right) noexcept {
     boardL_.process(busL_.data(), boardOutL_.data());
     boardR_.process(busR_.data(), boardOutR_.data());
     const float body = params_.get(ParamId::SoundboardBody);
-    const float boardGain = body * kBoardGain;
+    const float power = params_.get(ParamId::BoardPower);
+    const float boardGain = body * kBoardGain * power;  // the same force moves a livelier board further
     const float directGain = (1.0f - body) * kDirectGain;
+    const float caseGain = body * kCaseGain;  // bare strings have no case
+
+    // The case, shaken by everything on the bridge, including the open strings.
+    const float sizeM = params_.get(ParamId::PianoSize) * params_.get(ParamId::CaseSize);
+    case_.setShape(std::sqrt(sizeM / static_cast<float>(calib::kReferenceSizeM)), params_.get(ParamId::CaseRing),
+                   params_.get(ParamId::CaseWood));
+    for (size_t n = 0; n < B; ++n) caseDrive_[n] = power * (busL_[n] + busR_[n]);
+    case_.process(caseDrive_.data(), params_.get(ParamId::CaseLevel) / kCaseLevelUnity, caseL_.data(), caseR_.data(),
+                  kBlockSize);
     for (size_t n = 0; n < B; ++n) {
-        left[n] = boardGain * boardOutL_[n] + directGain * busL_[n];
-        right[n] = boardGain * boardOutR_[n] + directGain * busR_[n];
+        left[n] = boardGain * boardOutL_[n] + directGain * busL_[n] + caseGain * caseL_[n];
+        right[n] = boardGain * boardOutR_[n] + directGain * busR_[n] + caseGain * caseR_[n];
     }
 
     quietBlocks_ = (activeVoices_ == 0 && !sustainDown_) ? quietBlocks_ + 1 : 0;

@@ -76,6 +76,7 @@ final class AudioHost {
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
         engine.connect(engine.mainMixerNode, to: output, format: nil)
+        if DebugLaunchOptions.isMuted { engine.mainMixerNode.outputVolume = 1e-5 }  // exactly 0 stops the pull
         engine.prepare()
 
         do {

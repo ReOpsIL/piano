@@ -4,6 +4,7 @@ import SwiftUI
 /// the parts stay in view however many controls an instrument has.
 enum ParameterPage: String, CaseIterable, Identifiable {
     case sound = "Sound"
+    case body = "Body"
     case effects = "Effects & Room"
     case ambience = "Ambience"
     case keyboard = "Keyboard & Tuning"
@@ -14,11 +15,17 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     /// the instrument itself, so a new instrument's groups land on Sound.
     static func of(group: String) -> ParameterPage {
         switch group {
+        case "Scale", "Soundboard", "Case": .body
         case "Effects", "Room", "Output": .effects
         case "Ambience", "Surroundings": .ambience
         case "Keyboard", "Tuning": .keyboard
         default: .sound
         }
+    }
+
+    /// The pages an instrument has. Only acoustic pianos have a wooden body.
+    static func available(for instrument: Instrument) -> [ParameterPage] {
+        allCases.filter { $0 != .body || instrument == .acoustic }
     }
 }
 
@@ -38,7 +45,9 @@ struct ParameterArea: View {
 
     var body: some View {
         let instrument = controller.instrument
-        let page = controller.parameterPage
+        // Leaving the acoustic piano while on Body shows Sound; the choice returns with the piano.
+        let page = ParameterPage.available(for: instrument).contains(controller.parameterPage)
+            ? controller.parameterPage : .sound
         let cards = controller.groups.compactMap { group -> (String, [ParameterState], Bool)? in
             guard ParameterPage.of(group: group.name) == page, instrument.isIncluded(in: group.instruments) else {
                 return nil
@@ -67,10 +76,15 @@ struct ParameterArea: View {
 private struct ParameterPagePicker: View {
     @Environment(EngineController.self) private var controller
 
+    private var shownPage: ParameterPage {
+        ParameterPage.available(for: controller.instrument).contains(controller.parameterPage)
+            ? controller.parameterPage : .sound
+    }
+
     var body: some View {
         HStack(spacing: 18) {
-            ForEach(ParameterPage.allCases) { page in
-                let isSelected = controller.parameterPage == page
+            ForEach(ParameterPage.available(for: controller.instrument)) { page in
+                let isSelected = shownPage == page
                 Button {
                     controller.parameterPage = page
                 } label: {

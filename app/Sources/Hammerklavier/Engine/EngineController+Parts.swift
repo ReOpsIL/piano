@@ -207,7 +207,8 @@ extension EngineController {
                 engine.setPart(patch.part, patch.layout)
             }
             if synchronously || patch.part == .main { work() } else { partQueue.async(execute: work) }
-            model(of: patch.part).layout = patch.layout
+            // Older files can hold Low Note on Main, which the engine refuses.
+            model(of: patch.part).layout = engineLayout(of: patch)
             guard patch.part != .main else { continue }
             var state = presetStates[patch.part] ?? PartPresetState()
             state.presetName = patch.presetName
@@ -216,6 +217,13 @@ extension EngineController {
             }
             presetStates[patch.part] = state
         }
+    }
+
+    /// A patch's layout as the engine will hold it.
+    private func engineLayout(of patch: PartPatch) -> PartLayout {
+        var layout = patch.layout
+        if patch.part == .main { layout.lowNotePriority = false }
+        return layout
     }
 
     /// Patch values by C API index; ids from another version are skipped.

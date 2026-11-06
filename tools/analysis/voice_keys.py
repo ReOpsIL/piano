@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 
-from pianoanalysis.audio import load_mono  # noqa: E402
+from pianoanalysis.audio import load_channels  # noqa: E402
 
 RENDER = os.path.join(ROOT, "build", "engine", "hk_render")
 TABLE = os.path.join(ROOT, "engine", "src", "model", "VoicingTable.h")
@@ -82,7 +82,7 @@ def measure(midi: int, velocity: float, tmp: str) -> float:
     subprocess.run([RENDER, "--out", out, "--notes", f"{midi}:{velocity}", "--hold", "1.0", "--tail", "0",
                     "--param", "reverb_mix=0", "--param", "mechanical_noise=0", "--param", "hammer_knock=0",
                     "--param", "sympathetic=0"], check=True, capture_output=True)
-    x, fs = load_mono(out)
+    x, fs = load_channels(out)
     seg = x[: int(0.6 * fs)]
     return 10 * np.log10(np.mean(seg ** 2) + 1e-20)
 

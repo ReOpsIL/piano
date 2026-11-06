@@ -49,7 +49,7 @@ Python dependencies: numpy and scipy only. Run with `-P` so the working director
 | String losses b1, b3 | The aftersound decayed too fast. | Refitted b1 to the late p1 decay and b3 to the late p2–p6 decay. |
 | Hammer contact times | The treble was much too bright. | Lengthened the treble contacts slightly, and low-passed the reflected waves in the hammer simulation (dispersion), which removed jagged forte pulses. |
 | Treble voicing low-pass | Above C6 both pianos radiate an almost pure fundamental (partial 2 is 26–39 dB down). | Added a per-key 8th-order low-pass on the partial weights. It stands in for needled felt and the weak radiation of the treble bridge area. |
-| Soundboard radiation | Bass fundamentals were 10–15 dB too strong. | 6th-order high-pass at 120 Hz (acoustic short-circuit of the unbaffled board). |
+| Soundboard radiation | Bass fundamentals were 10–15 dB too strong. | 6th-order high-pass at 120 Hz (acoustic short-circuit of the unbaffled board). Later relaxed, then replaced: see "Bass fundamentals and the case". |
 | Soundboard direct path | Random modal peaks and dips (±10 dB) dominated sparse treble notes. | Added a smooth direct-radiation component (60 % of the modal energy). |
 | Loudness balance | The treble was 12–16 dB too quiet and individual keys swung by ±7 dB. | Generated `VoicingTable.h` from the Iowa level curve. Residual error is 0 dB at velocity 0.6. |
 
@@ -78,7 +78,7 @@ deep foundation, and a top end that died at once.
 | Finding | Fix |
 |---|---|
 | A bug cut the bass above 2.7–6.5 kHz: the treble voicing low-pass is defined relative to f1, and its "no effect" value (100 × f1) became a real 8th-order low-pass for bass keys | The voicing filter is now inactive outside the treble table range |
-| The 40–100 Hz foundation was 15–45 dB short | Soundboard radiation high-pass relaxed from 6th order at 120 Hz to 2nd order at 45 Hz |
+| The 40–100 Hz foundation was 15–45 dB short | Soundboard radiation high-pass relaxed from 6th order at 120 Hz to 2nd order at 45 Hz. This treated the wrong cause: see "Bass fundamentals and the case" |
 | Bass upper partials died too fast (b3 had only been constrained by partials 1–6) | Bass b3 lowered about 6×, fitted to the 1–8 kHz sustain balance |
 | No longitudinal vibration or phantom partials (the 1–2 kHz clang of a piano bass) | Tension-modulation term (square of the normalised motion) driving the longitudinal modes c_L/2L, plus a broadband phantom share; the new "Phantom" control (default ≈ −17 dB at ff, −29 dB at mf for C2) |
 
@@ -165,6 +165,123 @@ C2 at mf, dry, after the refit (Pianoteq | model): first-1.5 s decay 5.7 | 7.9 d
 prompt decay 6.4/6.0 | 5.8/6.1 dB/s; fundamental −13.7 | −10.2 dB; attack centroid 585 | 578–610 Hz;
 attack time 15 | 27 ms (recordings 36–54 ms). Over all 88 keys, the early decay of the fundamental
 per octave is now within ×0.9–1.4 of the Model D from A0 to G#5 (it was ×0.45–1.7).
+
+## Bass fundamentals and the case
+
+The radiation filter had swung between two failures: at 120 Hz the bass had no foundation, and at
+45 Hz its fundamentals were too strong. `tools/analysis/partial_balance.py` (each partial as a share
+of the note) and a look below the fundamental showed why: two different sounds shared one filter.
+
+- **Partials 2 and up were already right**, within 2 dB on average. The excess was only below about
+  75 Hz, and it followed frequency rather than key: fundamentals of A0-C2 were 9-26 dB too strong
+  against the references, as was p2 of A0 and C1.
+- **The foundation is not partials.** Real pianos keep a bed of 25-125 Hz energy under every note, at
+  about -45 dB re. the note, still there 0.5 s after the strike, even on keys with no partials down
+  there. The model fell to -95 to -110 dB within 60 ms: a 50 dB gap. That is the rim, case and
+  key-bed ringing. The old thump was a 12 ms sine at 95-185 Hz, above the band it was meant to fill.
+
+| Change | Why |
+|---|---|
+| Radiation high-pass: 4th order at 100 Hz | Fitted to the partial balance. Fundamentals of A0 fell from +26 to +16 dB, C1 from +25 to +14 |
+| Soundboard modes fade below 140 Hz, leaving the smooth path | The lowest modes are sparse and narrow, so a partial landing on one was lifted at random. C2 had been right by luck, in a gap between modes |
+| Case modes with a T60 of about 1 s, struck by every note | The missing bed. Now part of `CaseBody`, below |
+| Thump and case radiate around the soundboard | Rim and key-bed radiate directly, so the board's high-pass must not touch them |
+
+C2's fundamental is now -8.5 dB re. the strongest partial (Model D -10.9, real pianos -25). Attack
+balance against the Model D, 39-125 Hz, is +8 to -7 dB, from +10 to -17 dB. The bed under C3 at
+0.2-0.5 s is within about 11 dB of the Model D across 25-125 Hz, from over 40 dB.
+
+Tried and rejected: a low-frequency roll-off in the bridge admittance, on the theory that low
+partials decayed too fast. `band_balance.py` showed sustain at 39-79 Hz some 30 dB low, but direct
+measurement showed the model's low partials decay as slowly as the Model D's or slower. The figure
+is relative to the note's total, and the upper partials of the real pianos die much faster.
+
+### The wooden box
+
+Listening feedback asked for the resonance and power of the board and the behaviour of the case, and
+the model had a gap there: the case rang only when struck. The strings never drove it, although a
+real board is glued to the rim. `band_balance.py` against the Model D showed the cost: in the attack
+125-250 Hz sat up to 7 dB short, and in the sustain 99-125 Hz was 15-22 dB short.
+
+`fx/CaseBody` is now a bank of 20 modes, 32-330 Hz, running live on the bridge signal (open strings
+included) as well as the strike.
+
+| Design choice | Why |
+|---|---|
+| Alternating residues | Same-sign residues put an anti-resonance between every pair of modes: the notched sound of a small box |
+| Flat T60 below 125 Hz, 1/f above | Wood loses a fixed share per cycle (about 2 %), so upper modes cannot ring long |
+| Mode strength follows the square root of the decay rate | Ring changes the width of the peaks, not the average level |
+| String drive rolls off below 125 Hz; a strike does not | At full strength a mode near 65 Hz put C2's fundamental within 5 dB of its strongest partial, which is the bass-guitar sound again |
+| Strike fades 1.5 dB per semitone above C6 | Top notes die in a fraction of a second, so a full strike boomed under them. The old build did too: `key_scan.py` turns Knock off, which hid it. A#7 fell from -4 to -29 dB re. the note |
+| Strike independent of the Knock and Hammer Noise controls | Action noises are off by default, and the ring of the case is not a noise |
+
+Result against the Model D: attack 125-400 Hz within 2 dB (from up to -7), sustain at 99 and 125 Hz
+-16 and -7 dB (from -22 and -15). Against the recordings 198 Hz in the attack went from -6 to about
+-2 dB, while 125 Hz in the sustain went from +2.6 to +5 dB, slightly past them. The highs moved 1-2 dB
+relative to the total. A#2 is the key that gains most, about 3 dB more than the median, because a
+mode sits near its fundamental; `voice_keys.py` evens out its level but not its colour.
+
+Below 80 Hz the sustain figures stay some 25 dB low. As noted above that figure is relative to the
+note's total, and the upper partials of real pianos die faster, so more case is not the fix.
+
+Two controls had to be built differently from their first version:
+
+- **Power** scales the bridge admittance and the radiated level together. `Coupling` changes only the
+  decay, because the modal output does not depend on it, so a livelier board there was never louder.
+- **Fullness** lifted notes up to 7 dB at first: the lift falls where most notes sit, while the
+  impulse response is normalised over its whole band. It now uses 6 dB of lift and a level offset.
+  C2 and a C major chord stay within 1 dB across the range; C5 gains up to 4 dB at the top end.
+
+### The bass hammers ("sounds like a wound guitar string")
+
+Listening feedback: below middle C the piano sounded like the metal bass string of a classical
+guitar. Note envelopes matched, so the cause was in the character of the sound. Against the Model D
+in the first 100 ms, A0-F#1 lacked up to 23 dB at 1.6-3.2 kHz and 7-9 dB of energy between the
+partials, with a 15 dB cliff between F#1 and A1. A smooth, purely harmonic bass with no clang is a
+fair description of a wound guitar string.
+
+The per-key hammer fit caused it. It targets a contact time, but on the heavy bass strings returning
+waves disturb what it measures: fitted stiffness fell about 28x over one octave and contact time
+jumped between 2.9 and 6.4 ms from key to key. Those hammers were pads. Tuning contact times cannot
+fix this, because the fit is bistable: 2.9 ms left C1 at -14 dB and 2.6 ms sent it to +23 dB.
+
+| Change | Result |
+|---|---|
+| Below A2 the felt follows a gentle trend (`kBassFeltSlope`) instead of the fit | Bands A0-C2 within about 7 dB of the Model D, from -23 dB. The cliff is gone, and a test guards it |
+| More high-frequency loss below F#1 (`kLossB3`) | The 1.5-5 kHz band of A0-D#1 falls 12-13 dB in 1.5 s, from 7 dB. References 12-19 dB |
+
+Tried and rejected: the Phantom control has no effect in this band even at maximum, and lowering
+the admittance corner to 1 kHz moved the 500-1500 Hz decay by less than 1 dB.
+
+### Stereo image ("a ship's horn, with the mids notched out")
+
+Listening feedback: the low octaves sounded hollow and notched next to Pianoteq's big sound. Note
+movement matched (partial wobble 0.17 against 0.15 dB at C1), and the average spectrum over C1-C4
+is within about 5 dB of the Model D. The fault was between the channels: at 100-400 Hz the left/right
+correlation was -0.4 to -0.8, against +0.5 to +0.8 on the Model D, and above 1.6 kHz it was +0.6
+against about 0. The stereo model was upside down, narrow on top and cancelling at the bottom.
+
+Each mode had one correlation at all frequencies and random signs, and the direct path was identical
+in both channels. Now modes share a sign below about 700 Hz and differ only in level, because even a
+few flipped modes cancel when a low note is one partial beside one mode. Above that they become
+independent, and the right channel's direct highs pass through all-pass stages. Correlation is
++0.3 to +0.9 at 100-400 Hz.
+
+`voice_keys.py`, `key_scan.py` and `preset_levels.py` now measure both channels. They used a mono
+sum, which cancels whatever differs between the channels, so a properly diffuse treble read about
+3 dB quiet and dark, and the voicing moved to compensate.
+
+Tried and rejected: more of the direct path (no effect on the notches), and lower radiation and
+modal-fade corners. A low chord looked 9 dB short at 60-200 Hz against Pianoteq's Classical preset,
+but the all-key average did not show it, so that was where the chord's few partials landed.
+
+**Still open:**
+- 500-1500 Hz dies too fast from A1 to C3: 14-21 dB in 1.5 s against about 10-14 dB.
+- Fundamentals of A0-F#1 remain 10-15 dB above the references, which a steeper filter would fix only
+  by hurting A1-D#2.
+- Upper partials of C2 fall 25-35 dB in the first 2.5 s on the real pianos, against 11 dB here and
+  8-13 dB on the Model D. This may be the larger part of what still separates the bass from theirs.
+- Single partials have holes on some keys, such as p3 of F#2 and A3 (-20 to -27 dB).
 
 ## Two-way string coupling
 

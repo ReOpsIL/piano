@@ -13,7 +13,7 @@
 namespace hk {
 namespace {
 
-constexpr float kOutputGain = 0.2f;  ///< Sets the library level (preset_levels.py).
+constexpr float kOutputGain = 0.14f;  ///< Sets the library level (preset_levels.py).
 constexpr float kSustainThreshold = 0.5f;
 constexpr float kSilent = 1e-4f;
 constexpr double kMaxIncrement = 0.45;  ///< Grains above this would alias; they go silent instead.

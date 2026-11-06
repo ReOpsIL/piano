@@ -87,7 +87,12 @@ struct PresetStore: Sendable {
     private var libraryURL: URL { directory.appendingPathComponent("Library.json") }
 
     func loadUserPresets() -> [UserPreset] {
-        read([UserPreset].self, from: presetsURL) ?? []
+        (read([UserPreset].self, from: presetsURL) ?? []).map { preset in
+            var preset = preset
+            preset.parameters = Self.withoutOldNoiseDefaults(preset.parameters)
+            preset.parts = preset.parts.map(Self.withoutOldNoiseDefaults)
+            return preset
+        }
     }
 
     func saveUserPresets(_ presets: [UserPreset]) {
@@ -95,7 +100,11 @@ struct PresetStore: Sendable {
     }
 
     func loadSession() -> SessionState? {
-        read(SessionState.self, from: sessionURL)
+        guard var session = read(SessionState.self, from: sessionURL) else { return nil }
+        session.parameters = Self.withoutOldNoiseDefaults(session.parameters)
+        session.baseline = session.baseline.map(Self.withoutOldNoiseDefaults)
+        session.parts = session.parts.map(Self.withoutOldNoiseDefaults)
+        return session
     }
 
     func saveSession(_ session: SessionState) {
@@ -108,6 +117,21 @@ struct PresetStore: Sendable {
 
     func saveLibrary(_ library: LibraryState) {
         write(library, to: libraryURL)
+    }
+
+    /// Action noises became opt-in with the case controls. Files older than those hold the old
+    /// "on" default rather than a choice, so that value is dropped and the new default applies.
+    private static func withoutOldNoiseDefaults(_ parameters: [String: Float]) -> [String: Float] {
+        guard parameters["case_level"] == nil else { return parameters }
+        return parameters.filter { $0.key != "pedal_noise" && $0.key != "hammer_noise" }
+    }
+
+    private static func withoutOldNoiseDefaults(_ patches: [PartPatch]) -> [PartPatch] {
+        patches.map { patch in
+            var patch = patch
+            patch.parameters = withoutOldNoiseDefaults(patch.parameters)
+            return patch
+        }
     }
 
     private func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {

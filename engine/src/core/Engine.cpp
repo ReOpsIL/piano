@@ -169,7 +169,8 @@ bool Engine::setPart(int32_t part, const PartSettings& s) {
     c.velocityLow.store(std::clamp(s.velocityLow, 1, 127), std::memory_order_relaxed);
     c.velocityHigh.store(std::clamp(s.velocityHigh, 1, 127), std::memory_order_relaxed);
     c.receivePedals.store(s.receivePedals, std::memory_order_relaxed);
-    c.lowNotePriority.store(s.lowNotePriority, std::memory_order_relaxed);
+    // Main is the instrument itself: one setting must never be able to stop it playing chords.
+    c.lowNotePriority.store(s.lowNotePriority && part != HK_PART_MAIN, std::memory_order_relaxed);
     c.enabled.store(enabled, std::memory_order_release);  // last, so a new part starts complete
     return true;
 }

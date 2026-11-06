@@ -35,7 +35,7 @@ constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream
 constexpr uint32_t ALL = kMaskAll;
 
 constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
-    {"Hammer", A}, {"Strings", A}, {"Soundboard", A}, {"Action", A},
+    {"Hammer", A}, {"Strings", A}, {"Scale", A}, {"Soundboard", A}, {"Case", A}, {"Action", A},
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Modulation", Y}, {"Particles", P},
@@ -104,10 +104,10 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      "How long the damper takes to settle onto the strings after release.",
      5.0f, 200.0f, 35.0f, kLog, S::Live, A},
     {"mechanical_noise", "Mechanics", "Action", "",
-     "Key release, damper and pedal noises of the action.",
+     "Level of the key release, damper and pedal noises, once Pedal Noise is on.",
      0.0f, 1.0f, 0.3f, 0, S::Live, A},
     {"hammer_knock", "Knock", "Action", "",
-     "Hammer and key-bed knock transmitted to the soundboard at each strike.",
+     "Level of the hammer and key-bed knock, once Hammer Noise is on.",
      0.0f, 1.0f, 0.55f, 0, S::Live, A},
 
     // ---- Tuning ------------------------------------------------------------------------------
@@ -137,7 +137,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"tone", "Tone", "Output", "dB", "Tilt equaliser: negative is darker, positive is brighter.",
      -12.0f, 12.0f, 0.0f, kBipolar, S::Live, ALL},
     {"volume", "Volume", "Output", "dB", "Master output level.",
-     -40.0f, 6.0f, 0.0f, 0, S::Live, ALL},
+     -40.0f, 12.0f, 0.0f, 0, S::Live, ALL},
     {"polyphony", "Polyphony", "Keyboard", "",
      "Maximum number of simultaneously sounding keys (the quietest are released first).",
      8.0f, 88.0f, 64.0f, kInt, S::Live, A | E | Y},
@@ -149,8 +149,8 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
-    {"piano_size", "Size", "Strings", "m",
-     "Length of the instrument: 1.2 m upright ... 2.74 m concert grand. Shorter means shorter, stiffer bass strings and a smaller soundboard.",
+    {"piano_size", "Piano Size", "Scale", "m",
+     "Length of the whole instrument: 1.2 m upright ... 2.74 m concert grand. Moves the strings, soundboard and case together.",
      1.1f, 3.1f, 2.74f, kRebuild, S::KeyModelAndSoundboard, A},
     {"excitation", "Action Type", "Hammer", "",
      "Felt hammer (piano) or quill plectrum that plucks the string (harpsichord).",
@@ -266,11 +266,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Acoustic: noise switches -----------------------------------------------------------------
     {"pedal_noise", "Pedal Noise", "Action", "",
-     "Sustain-pedal thump and damper swish on/off (level: Mechanics).",
-     0.0f, 1.0f, 1.0f, kToggle, S::Live, A},
+     "Sustain-pedal thump, damper swish and dampers landing as keys rise. Off by default (level: Mechanics).",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, A},
     {"hammer_noise", "Hammer Noise", "Action", "",
-     "Hammer and key-bed knock on/off (level: Knock).",
-     0.0f, 1.0f, 1.0f, kToggle, S::Live, A},
+     "Audible hammer and key-bed knock. Off by default; the case still rings at each strike (level: Knock).",
+     0.0f, 1.0f, 0.0f, kToggle, S::Live, A},
 
     // ---- Master EQ -----------------------------------------------------------------------------
     {"eq_low", "Low", "Output", "dB", "Master low shelf, below 200 Hz.",
@@ -420,6 +420,36 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
     {"ambience_evolve", "Evolve", "Surroundings", "", "Lets the level wander slowly, so a long scene never sounds like a loop.",
      0.0f, 1.0f, 0.25f, 0, S::Live, ALL},
+
+    // ---- Scale, soundboard and case ----------------------------------------------------------------
+    {"string_length", "String Length", "Scale", "x",
+     "Bass and tenor speaking length, on top of Piano Size. Longer strings are less stiff, so their "
+     "overtones stay in tune and the bass is rounder. Shorter ones are stiffer and more metallic.",
+     0.6f, 1.3f, 1.0f, kRebuild, S::KeyModel, A},
+    {"board_size", "Board Size", "Scale", "x",
+     "Soundboard area, on top of Piano Size. A larger board has more, lower modes and moves more air "
+     "in the bass.",
+     0.6f, 1.5f, 1.0f, kRebuild, S::Soundboard, A},
+    {"case_size", "Box Size", "Scale", "x",
+     "Size of the rim and case, on top of Piano Size. A larger box resonates lower.",
+     0.5f, 2.0f, 1.0f, kLog, S::Live, A},
+    {"board_power", "Power", "Soundboard", "x",
+     "How freely the board moves under the strings. More power is louder and takes energy from the "
+     "strings faster, so notes are bigger but shorter: the trade every piano maker has to settle.",
+     0.5f, 2.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
+    {"board_fullness", "Fullness", "Soundboard", "",
+     "How thick the sound is: more low-mid board modes and more bass radiation, at the expense of the "
+     "highs. The balance moves but the overall level stays.",
+     0.0f, 1.0f, 0.5f, kRebuild, S::Soundboard, A},
+    {"case_level", "Resonance", "Case", "",
+     "How strongly the rim and case vibrate with the strings: the weight under the note.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, A},
+    {"case_ring", "Ring", "Case", "s",
+     "How long the case goes on ringing after a note.",
+     0.1f, 3.0f, 1.0f, kLog, S::Live, A},
+    {"case_wood", "Wood", "Case", "",
+     "Soft wood absorbs and sounds dark. Hard maple is stiffer and holds its upper resonances longer.",
+     -1.0f, 1.0f, 0.0f, kBipolar, S::Live, A},
 }};
 // clang-format on
 

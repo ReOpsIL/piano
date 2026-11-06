@@ -27,6 +27,7 @@ python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings
 python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
 python3 -P tools/analysis/key_scan.py     # key-to-key consistency (metallic tails, outlier partials)
 python3 -P tools/analysis/band_balance.py --max-midi 59  # 1/3-octave balance vs references (e.g. bass)
+python3 -P tools/analysis/partial_balance.py [--all]      # each partial's share of the note, bass vs references
 python3 -P tools/analysis/key_report.py pt.json --keys    # per-key deviations from a compare.py --json dump
 python3 -P tools/analysis/note_compare.py A.wav B.wav --midi 36   # in-depth comparison of one note
 python3 -P tools/analysis/fit_admittance.py [--apply]     # refit prompt decay (bridge admittance) to references
@@ -82,7 +83,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `SympatheticBank`.
 - `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
 - `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), `AmbienceScene` (one
-  generated scene), `Ambience` (two scenes and the surroundings), mechanical noise, output stage.
+  generated scene), `Ambience` (two scenes and the surroundings), `CaseBody` (the wooden box, live
+  modes driven by the bridge), mechanical noise (off by default), output stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
@@ -111,7 +113,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     the same calls the app makes, and FAILs anything that has no effect or misses the engine.
 - **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
   contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
-  within ±3 dB. `volume` stops at +6 dB, so a quiet sound may need more signal instead.
+  within ±3 dB.
 - **Changing the physics or defaults**: re-run `compare.py` against both reference sets, then
   `voice_keys.py` (loudness trims depend on everything upstream), then `key_scan.py` (no key
   may brighten as it decays or jump in brightness from its neighbours), then `hk_tests`.
@@ -126,8 +128,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   (`AlignedBuffer`). Kernels assume that padding.
 - Performance budget, on an Apple M2 Pro: `hk_bench` average ≤ 25 % of one core for one
   instrument, and `hk_bench 48000 - layered` (all four parts, two of them acoustic) ≤ 50 %. The
-  worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-05:
-  18 % and 43 %, worst about 40 % and 55-75 %. Check after touching voice, kernel, sympathetic,
+  worst 256-frame callback stays under 70 % of its deadline in both. Measured 2026-11-06:
+  18 % and 45 %, worst about 46 % and 63 %. Check after touching voice, kernel, sympathetic,
   convolution or part-mixing code, on an idle machine: `hk_bench` is not a real audio thread, so
   other work pre-empts it. A high worst callback on a callback with no events, with a normal
   p99.9, is the machine and not the engine.

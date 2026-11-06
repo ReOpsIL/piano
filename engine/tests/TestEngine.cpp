@@ -290,6 +290,19 @@ TEST_CASE("parts: Pedal plays the lowest held note and falls back on release") {
     CHECK(engine.partStatus(HK_PART_PEDAL).activeVoices == 0);
 }
 
+TEST_CASE("parts: Main always plays chords") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    hk::PartSettings main = engine.partSettings(HK_PART_MAIN);
+    main.lowNotePriority = true;  // as an old session or preset file might ask
+    engine.setPart(HK_PART_MAIN, main);
+    CHECK(!engine.partSettings(HK_PART_MAIN).lowNotePriority);
+    std::vector<float> out;
+    for (int note : {60, 64, 67}) engine.noteOn(note, 0.7f);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.status().activeVoices == 3);
+}
+
 TEST_CASE("parts: Morph crossfades Main and Coupled, and ignores Lower") {
     const auto render = [](float morph) {
         hk::Engine engine(kPartFs, hk::kBlockSize);
@@ -1086,4 +1099,141 @@ TEST_CASE("string layouts: the aliquot adds a halo only to the treble") {
     CHECK(differenceRms(play(48, 0.0f), play(48, 1.0f)) == 0.0);  // below C4
     const auto plain = play(72, 0.0f), halo = play(72, 1.0f);
     CHECK(differenceRms(plain, halo) > 1e-4 * rmsOf(plain));
+}
+
+// ---- Bass radiation and the case --------------------------------------------------------------
+
+namespace {
+
+/** Level in dB of `x` around `hz` over a time window, by correlation with a windowed sine. */
+double toneDb(const std::vector<float>& x, double hz, double fromSeconds, double toSeconds) {
+    const auto from = static_cast<size_t>(fromSeconds * 2.0 * kPartFs);
+    const auto to = std::min(x.size() / 2, static_cast<size_t>(toSeconds * kPartFs)) * 2;
+    double re = 0.0, im = 0.0;
+    size_t count = 0;
+    for (size_t i = from; i + 1 < to; i += 2, ++count) {
+        const double t = static_cast<double>(i / 2) / kPartFs;
+        const double phase = 2.0 * M_PI * hz * t;
+        // A Hann window, so a loud note nearby does not leak into a quiet band.
+        const double position = static_cast<double>(i - from) / static_cast<double>(to - from);
+        const double window = 0.5 * (1.0 - std::cos(2.0 * M_PI * position));
+        const double s = window * (static_cast<double>(x[i]) + x[i + 1]);
+        re += s * std::cos(phase);
+        im += s * std::sin(phase);
+    }
+    return 10.0 * std::log10((re * re + im * im) / std::max<double>(1.0, static_cast<double>(count * count)) + 1e-30);
+}
+
+/** Stereo render of one note with no room. */
+std::vector<float> dryNote(int midi, float seconds, float caseLevel = -1.0f) {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Concert Grand"));
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    if (caseLevel >= 0.0f) engine.params().set(hk::ParamId::CaseLevel, caseLevel);
+    engine.rebuildNow();
+    engine.noteOn(midi, 0.6f);
+    std::vector<float> l(hk::kBlockSize), r(hk::kBlockSize), out;
+    for (int b = 0; b < static_cast<int>(seconds * kPartFs / hk::kBlockSize); ++b) {
+        engine.render(l.data(), r.data(), hk::kBlockSize);
+        for (size_t n = 0; n < l.size(); ++n) {
+            out.push_back(l[n]);
+            out.push_back(r[n]);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("bass: the board does not radiate the deepest fundamentals strongly") {
+    // Every reference piano has these well below the partials that carry the note (-10 to -40 dB).
+    // A strong fundamental here is what made the bass sound like a bass guitar.
+    for (int midi : {24, 30, 36}) {
+        const std::vector<float> x = dryNote(midi, 0.5f);
+        const double f0 = 440.0 * std::pow(2.0, (midi - 69) / 12.0);
+        const double fundamental = toneDb(x, f0, 0.03, 0.4);
+        double strongest = -300.0;
+        for (int n = 2; n <= 8; ++n) {
+            for (double detune = 1.0; detune < 1.012; detune += 0.0005) strongest = std::max(strongest, toneDb(x, n * f0 * detune, 0.03, 0.4));
+        }
+        if (fundamental > strongest - 6.0) std::printf("    midi %d: fundamental %.1f, strongest %.1f\n", midi, fundamental, strongest);
+        CHECK(fundamental < strongest - 6.0);
+    }
+}
+
+TEST_CASE("case: the box leaves a low bed under the note, with the noises off") {
+    // C4 has no partials below 260 Hz, so anything at 100 Hz half a second on is the case. The
+    // references hold this at about -45 dB; before the case modes it was over -95 dB.
+    const auto level = [](float caseLevel) {
+        const std::vector<float> x = dryNote(60, 0.6f, caseLevel);
+        double sum = 0.0;
+        for (double hz = 50.0; hz < 125.0; hz += 2.5) sum += std::pow(10.0, toneDb(x, hz, 0.2, 0.5) / 10.0);
+        return 10.0 * std::log10(sum + 1e-30);
+    };
+    const double with = level(0.5f), without = level(0.0f);
+    std::printf("    case bed: %.1f dB with the case, %.1f dB without\n", with, without);
+    CHECK(with > without + 20.0);
+}
+
+TEST_CASE("case: top notes carry no boom") {
+    // A top note dies within a fraction of a second. A full strike on the case left a low ring 20 dB
+    // above it in this measure, which is an audible boom even with the ear's low sensitivity at 100 Hz.
+    const std::vector<float> x = dryNote(106, 0.45f);
+    const auto band = [&](double from, double to) {
+        double sum = 0.0;
+        for (double hz = from; hz < to; hz += 2.5) sum += std::pow(10.0, toneDb(x, hz, 0.1, 0.4) / 10.0);
+        return 10.0 * std::log10(sum + 1e-30);
+    };
+    const double note = band(3600.0, 4100.0), low = band(50.0, 125.0);
+    std::printf("    A#7: note %.1f dB, case %.1f dB\n", note, low);
+    CHECK(low < note - 10.0);
+}
+
+TEST_CASE("noises: the action is silent unless asked for") {
+    for (const hk::Preset& preset : hk::factoryPresets()) {
+        hk::ParameterStore store;
+        hk::applyPreset(store, static_cast<int32_t>(&preset - hk::factoryPresets().data()));
+        CHECK(store.get(hk::ParamId::PedalNoise) < 0.5f);
+        CHECK(store.get(hk::ParamId::HammerNoise) < 0.5f);
+    }
+    // The pedal goes down and up over silence: nothing may sound.
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Concert Grand"));
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.rebuildNow();
+    std::vector<float> l(hk::kBlockSize), r(hk::kBlockSize);
+    float peak = 0.0f;
+    for (int b = 0; b < 400; ++b) {
+        if (b == 50) engine.setPedal(hk::Pedal::Sustain, 1.0f);
+        if (b == 200) engine.setPedal(hk::Pedal::Sustain, 0.0f);
+        engine.render(l.data(), r.data(), hk::kBlockSize);
+        for (size_t n = 0; n < l.size(); ++n) peak = std::max({peak, std::abs(l[n]), std::abs(r[n])});
+    }
+    CHECK(peak < 1e-6f);
+}
+
+// ---- Stereo image -----------------------------------------------------------------------------
+
+TEST_CASE("stereo: the low mids arrive in step, never in antiphase") {
+    // The channels of the soundboard once came out at -0.4 to -0.8 at 100-400 Hz, against +0.5 to
+    // +0.8 on the references, and cancelled each other: a hollow, notched sound like a ship's horn.
+    for (int midi : {36, 42, 48, 54, 60}) {
+        const std::vector<float> x = dryNote(midi, 1.0f);
+        double lr = 0.0, ll = 0.0, rr = 0.0;
+        float lowL = 0.0f, lowR = 0.0f, bandL = 0.0f, bandR = 0.0f;
+        constexpr float kHigh = 0.052f, kLow = 0.013f;  // one-pole corners near 400 and 100 Hz
+        for (size_t i = 4800; i + 1 < x.size(); i += 2) {
+            lowL += kHigh * (x[i] - lowL);
+            lowR += kHigh * (x[i + 1] - lowR);
+            bandL += kLow * (lowL - bandL);
+            bandR += kLow * (lowR - bandR);
+            const double l = lowL - bandL, r = lowR - bandR;
+            lr += l * r;
+            ll += l * l;
+            rr += r * r;
+        }
+        const double correlation = lr / std::sqrt(ll * rr + 1e-30);
+        if (correlation < 0.2) std::printf("    midi %d: correlation %.2f\n", midi, correlation);
+        CHECK(correlation > 0.2);
+    }
 }
