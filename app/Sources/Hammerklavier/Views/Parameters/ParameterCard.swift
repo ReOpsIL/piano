@@ -20,6 +20,9 @@ struct ParameterCard: View {
     /// Choices with more text than this become a menu instead of a row of segments.
     private static let longestSegmentedChoices = 44
 
+    /// The narrowest a knob's cell gets; a longer label widens it.
+    private static let knobWidth: CGFloat = 58
+
     /// Height of a knob's dial; compact controls are centred in a box this tall.
     private static let controlHeight: CGFloat = 44
 
@@ -45,20 +48,18 @@ struct ParameterCard: View {
             .frame(height: 14)
             .animation(.easeInOut(duration: 0.25), value: isRebuilding)
 
-            HStack(alignment: .top, spacing: 10) {
+            // One row of controls, wrapping onto a second when the card is given less width.
+            WrapLayout(spacing: 10) {
                 if !drawbars.isEmpty {
                     DrawbarSet(parameters: drawbars)
                 }
                 ForEach(compact) { parameter in
                     compactControl(parameter)
                 }
-                if !knobs.isEmpty {
-                    HStack(alignment: .top, spacing: 4) {
-                        ForEach(knobs) { parameter in
-                            Knob(parameter: parameter)
-                                .frame(width: 66)
-                        }
-                    }
+                ForEach(knobs) { parameter in
+                    // As wide as the label needs, and no narrower than a dial and its margin.
+                    Knob(parameter: parameter)
+                        .frame(minWidth: Self.knobWidth)
                 }
             }
             .frame(maxWidth: .infinity)

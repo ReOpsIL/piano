@@ -1293,6 +1293,9 @@ bool applyPreset(ParameterStore& store, int32_t index) noexcept {
     // defaults" state: it would switch instruments for a block and cut the outgoing sound.
     ParameterStore next;
     next.set(ParamId::Instrument, static_cast<float>(preset.instrument));
+    // The tempo belongs to the player, not the sound: the band and the arpeggiators share it, and a
+    // change of patch in the middle of a song must not reset it. A patch that names one still can.
+    next.set(ParamId::Tempo, store.get(ParamId::Tempo));
     const int32_t base = preset.base != nullptr ? findPreset(preset.base) : -1;
     if (base >= 0) {
         for (const PresetValue& v : kPresets[static_cast<size_t>(base)].values) {

@@ -268,6 +268,16 @@ TEST_CASE("parameters: every visible parameter audibly changes the sound") {
     CHECK(tested > 60);
 }
 
+TEST_CASE("presets: a change of patch keeps the player's tempo") {
+    // The band and the arpeggiators share one tempo; loading a sound mid-song must not reset it.
+    hk::ParameterStore store;
+    store.set(hk::ParamId::Tempo, 93.0f);
+    hk::applyPreset(store, presetIndex("Tine Stage"));
+    CHECK_NEAR(store.get(hk::ParamId::Tempo), 93.0f, 1e-6f);
+    hk::applyPreset(store, presetIndex("Concert Grand"));
+    CHECK_NEAR(store.get(hk::ParamId::Tempo), 93.0f, 1e-6f);
+}
+
 TEST_CASE("parameters: identical settings render identically (determinism)") {
     const Audio a = renderPhrase("Gospel", {});
     const Audio b = renderPhrase("Gospel", {});

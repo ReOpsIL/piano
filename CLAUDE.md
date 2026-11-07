@@ -23,6 +23,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 scripts/stress_realtime.sh                # worst playing on a true audio thread, and at twice the load
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
+scripts/screenshots.sh [DIR]              # every page, one patch per instrument, from a separate muted copy
 swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
 swift run -c release Hammerklavier        # launch the app

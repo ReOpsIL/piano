@@ -9,15 +9,7 @@ struct LoopControls: View {
         let loop = controller.loop
         let band = controller.band
         HStack(spacing: 8) {
-            Button(action: controller.tapTempo) {
-                Text("\(Int(band.isPlaying ? band.tempo : controller.tempo?.value ?? 120))")
-                    .font(Typography.readout)
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 30, alignment: .trailing)
-                    .contentShape(Rectangle())
-            }
-            .help("Tempo. Tap here or press \\ in time to set it.")
-            .accessibilityLabel("Tap tempo")
+            TempoField()
 
             Button(action: band.togglePlay) {
                 Image(systemName: "guitars")
@@ -73,6 +65,55 @@ struct LoopControls: View {
         case HK_LOOP_PLAYING: Palette.led
         case HK_LOOP_ARMED: Palette.accentHot
         default: loop.hasLoop ? Palette.textSecondary : Palette.textTertiary
+        }
+    }
+}
+
+/// The one tempo, shared by the band and the arpeggiators. Click it in time to tap a tempo,
+/// or scroll over it to change it a beat per minute at a time.
+private struct TempoField: View {
+    @Environment(EngineController.self) private var controller
+    @State private var steps = ScrollSteps()
+    @State private var isHovering = false
+
+    private static let scrollID = "tempo"
+
+    var body: some View {
+        let band = controller.band
+        Button(action: controller.tapTempo) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(Int(band.tempo))")
+                    .font(Typography.readout)
+                    .foregroundStyle(isHovering ? Palette.accent : Palette.textPrimary)
+                Text("bpm")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .frame(minWidth: 52, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .onHover(perform: hover)
+        .onDisappear { hover(false) }
+        .help("Tempo, for the band and the arpeggiators. Click in time, or press \\, to tap it; scroll to change it.")
+        .accessibilityLabel("Tempo")
+        .accessibilityValue("\(Int(band.tempo)) beats per minute")
+        .accessibilityAdjustableAction { direction in
+            controller.setTempo(band.tempo + (direction == .increment ? 1 : -1))
+        }
+    }
+
+    private func hover(_ inside: Bool) {
+        isHovering = inside
+        guard inside else {
+            ScrollWheelMonitor.shared.deactivate(Self.scrollID)
+            return
+        }
+        steps.reset()
+        let steps = steps, controller = controller
+        ScrollWheelMonitor.shared.activate(Self.scrollID) { delta, precise in
+            let count = steps.take(delta, precise: precise)
+            guard count != 0 else { return }
+            controller.setTempo(controller.band.tempo - Float(count))  // up raises it
         }
     }
 }

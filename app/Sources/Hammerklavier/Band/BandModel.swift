@@ -189,6 +189,9 @@ final class BandModel {
     @ObservationIgnored private var lastPass = 0
     @ObservationIgnored private var startTempo: Float?
     @ObservationIgnored private var startKey: Int?
+    /// Called with the tempo whenever it changes. There is one tempo: the band's is also the
+    /// patch's, so the arpeggiators and everything else in time follow it.
+    @ObservationIgnored var onTempoChange: ((Float) -> Void)?
 
     init() {
         styles = (0..<Int(hk_band_style_count())).compactMap { index in
@@ -277,6 +280,7 @@ final class BandModel {
         saved.tempo = chosen.tempo
         saved.sounds = [chosen.guitarPreset, chosen.bassPreset, chosen.drumPreset, chosen.keysPreset]
         saved.levels[BandPlayer.guitar.rawValue] = chosen.family == "Rock & Pop" ? 0 : -6
+        onTempoChange?(saved.tempo)
         applySounds()
         if withChart, let match = builtInCharts.first(where: { $0.name == chosen.progression }) {
             saved.chartID = match.id
@@ -317,7 +321,11 @@ final class BandModel {
 
     func clearChartProblem() { chartProblem = nil }
 
-    func setTempo(_ value: Float) { saved.tempo = min(max(value.rounded(), 40), 300); applySettings() }
+    func setTempo(_ value: Float) {
+        saved.tempo = min(max(value.rounded(), 40), 300)
+        applySettings()
+        onTempoChange?(saved.tempo)
+    }
     func setBusy(_ value: Float) { saved.busy = min(max(value, 0), 1); applySettings() }
     func setFeel(_ value: Float) { saved.feel = min(max(value, 0), 1); applySettings() }
     func setSwing(_ value: Float) { saved.swing = min(max(value, 0.5), 0.75); applySettings() }

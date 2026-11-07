@@ -1,8 +1,12 @@
 import SwiftUI
 
-/// The instrument window: header, visualiser, parameter cards, pedals and the
+/// The instrument window: header, parts, the page of controls, pedals and the
 /// keyboard, stacked on a graphite gradient that runs under the title bar,
 /// with the preset library presented over everything when open.
+///
+/// Every region but the page has a fixed height, and the page sits between
+/// them with its tabs at the top, so nothing moves when the page changes: the
+/// tabs, pedals and keys are where the hand left them.
 struct RootView: View {
     @Environment(EngineController.self) private var controller
 
@@ -10,16 +14,13 @@ struct RootView: View {
         VStack(spacing: 12) {
             HeaderView()
             PartStrip()
-            // Spare height is shared by the visualiser and the keyboard; the
-            // parameter cards always take exactly the height they need.
-            SpectrumView()
-                .overlay(alignment: .trailing) { ChordDisplay() }
-                .frame(minHeight: 48, maxHeight: 300)
+            // The page takes whatever height is left; the keyboard is served first.
             ParameterArea()
-                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: .infinity, alignment: .top)
             PedalRow()
             KeyboardView()
                 .frame(minHeight: 118, maxHeight: 188)
+                .layoutPriority(1)
         }
         .padding(.horizontal, 22)
         .padding(.bottom, 18)

@@ -7,7 +7,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     case sound = "Sound"
     case body = "Body"
     case motion = "Mod & Voices"
-    case arp = "Arp & Tempo"
+    case arp = "Arpeggiator"
     case effects = "Effects & Room"
     case ambience = "Ambience"
     case band = "Band"
@@ -62,7 +62,9 @@ struct ParameterArea: View {
         let page = ParameterPage.available(for: instrument).contains(controller.parameterPage)
             ? controller.parameterPage : .sound
         let cards = controller.groups.compactMap { group -> (String, [ParameterState], Bool)? in
-            guard ParameterPage.of(group: group.name) == page, instrument.isIncluded(in: group.instruments) else {
+            // The tempo is the player's, set in the transport and on the Band page, not a card.
+            guard group.name != "Tempo", ParameterPage.of(group: group.name) == page,
+                  instrument.isIncluded(in: group.instruments) else {
                 return nil
             }
             let showsAdvanced = controller.advancedGroups.contains(group.name)
@@ -72,23 +74,45 @@ struct ParameterArea: View {
         }
         VStack(spacing: 10) {
             ParameterPagePicker()
-            Group {
-                if page == .macros {
-                    MacroRow()
-                } else if page == .band {
-                    BandPage()
-                } else {
-                    CardFlowLayout(spacing: 12) {
-                        ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
-                            ParameterCard(name: name, parameters: parameters, hasAdvanced: hasAdvanced)
-                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                        }
-                    }
-                }
+            // A page taller than the space scrolls inside it, so the regions around it never move.
+            ViewThatFits(in: .vertical) {
+                pageContent(page: page, cards: cards)
+                ScrollView(.vertical) { pageContent(page: page, cards: cards) }
+                    .scrollIndicators(.automatic)
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: page)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: controller.advancedGroups)
+            .layoutPriority(1)  // the controls first; the spectrum gets what is left
+            // The spectrum takes the room the cards leave. It is off unless asked for, but the
+            // Effects & Room page always has it: that is where the EQ and tone controls are.
+            if showsSpectrum || page == .effects {
+                SpectrumView()
+                    .frame(minHeight: Self.spectrumMinHeight, maxHeight: Self.spectrumMaxHeight)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    @AppStorage("showsSpectrum") private var showsSpectrum = false
+
+    private static let spectrumMinHeight: CGFloat = 64
+    private static let spectrumMaxHeight: CGFloat = 220
+
+    @ViewBuilder
+    private func pageContent(page: ParameterPage, cards: [(String, [ParameterState], Bool)]) -> some View {
+        if page == .macros {
+            MacroRow()
+        } else if page == .band {
+            BandPage()
+        } else {
+            CardFlowLayout(spacing: 12) {
+                ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
+                    ParameterCard(name: name, parameters: parameters, hasAdvanced: hasAdvanced)
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+            }
         }
     }
 }
@@ -104,6 +128,20 @@ private struct ParameterPagePicker: View {
 
     var body: some View {
         HStack(spacing: 14) {
+            // Eight tabs and the transport only just fit the narrowest window, so they close up if not.
+            ViewThatFits(in: .horizontal) {
+                tabs(spacing: 14, tracking: 1.6)
+                tabs(spacing: 10, tracking: 0.9)
+                tabs(spacing: 8, tracking: 0.3)
+            }
+            Spacer(minLength: 0)
+            SpectrumToggle(isForced: shownPage == .effects)
+            TransportBar()
+        }
+    }
+
+    private func tabs(spacing: CGFloat, tracking: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             ForEach(ParameterPage.available(for: controller.instrument)) { page in
                 let isSelected = shownPage == page
                 Button {
@@ -111,7 +149,7 @@ private struct ParameterPagePicker: View {
                 } label: {
                     Text(page.rawValue.lowercased())
                         .font(Typography.groupLabel)
-                        .tracking(1.6)
+                        .tracking(tracking)
                         .lineLimit(1)
                         .fixedSize()
                         .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
@@ -126,10 +164,32 @@ private struct ParameterPagePicker: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
+                .accessibilityLabel(page.rawValue)
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
-            Spacer(minLength: 0)
-            TransportBar()
         }
+    }
+}
+
+/// Shows or hides the spectrum under the cards. On Effects & Room it is always shown.
+private struct SpectrumToggle: View {
+    let isForced: Bool
+    @AppStorage("showsSpectrum") private var showsSpectrum = false
+
+    var body: some View {
+        let isShown = showsSpectrum || isForced
+        Button { showsSpectrum.toggle() } label: {
+            Image(systemName: "waveform.path")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isShown ? Palette.accent : Palette.textTertiary)
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help(isForced ? "The spectrum is always shown with the EQ. Click to keep it on other pages too."
+              : showsSpectrum ? "Hide the spectrum" : "Show the spectrum under the controls")
+        .accessibilityLabel("Spectrum")
+        .accessibilityValue(isShown ? "Shown" : "Hidden")
     }
 }

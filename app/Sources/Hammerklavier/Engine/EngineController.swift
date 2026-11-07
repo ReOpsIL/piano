@@ -476,6 +476,8 @@ final class EngineController {
                 changed = true
             }
         }
+        // A saved patch may bring a tempo of its own; the player's tempo stays.
+        if let tempo, tempo.value != band.tempo { mirrorTempo(band.tempo) }
         return changed
     }
 
@@ -517,7 +519,22 @@ final class EngineController {
         let isNew = band.attach(engine, directory: store.directory) { name in
             library.items.first { $0.name == name }?.factoryIndex
         }
+        band.onTempoChange = { [weak self] bpm in self?.mirrorTempo(bpm) }
+        mirrorTempo(band.tempo)
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
+    }
+
+    /// One tempo for everything in time: it is set on the band, which owns it, and mirrored to
+    /// the patch's tempo for the arpeggiators, echoes and LFOs. Not a change to the sound, so it
+    /// does not mark the patch modified.
+    func setTempo(_ bpm: Float) { band.setTempo(bpm) }
+
+    private func mirrorTempo(_ bpm: Float) {
+        guard let tempo else { return }
+        let clamped = tempo.descriptor.clamped(bpm)
+        guard clamped != tempo.value else { return }
+        tempo.value = clamped
+        send(clamped, for: tempo)
     }
 
     // MARK: - Monitoring

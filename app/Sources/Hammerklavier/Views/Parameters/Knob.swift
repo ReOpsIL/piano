@@ -52,7 +52,7 @@ struct Knob: View {
                         .font(Typography.knobLabel)
                         .foregroundStyle(isActive ? Palette.textPrimary : Palette.textSecondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .fixedSize()  // never shrunk: every label in a row is the same size
                     Text(ParameterFormatter.string(for: parameter.value, of: descriptor))
                         .font(Typography.knobValue)
                         .foregroundStyle(Palette.accent)

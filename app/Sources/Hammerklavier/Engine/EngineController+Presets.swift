@@ -12,7 +12,9 @@ import Foundation
 /// excluded, the same way pedals do not modify a preset.
 extension EngineController {
     /// Parameters that are played rather than programmed.
-    static let performanceParameterIDs: Set<String> = ["rotary_speed"]
+    /// Settings of the performance, not the sound, so changing them does not modify the patch.
+    /// The tempo is the player's: one tempo, shared with the band.
+    static let performanceParameterIDs: Set<String> = ["rotary_speed", "tempo"]
 
     /// Library category of the loaded preset, if it is known.
     var presetCategory: String? {

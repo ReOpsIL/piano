@@ -30,9 +30,7 @@ struct KeyboardHint: View {
 
     private var legend: some View {
         HStack(spacing: 4) {
-            KeyCap("A")
-            Text("…").foregroundStyle(Palette.textTertiary)
-            KeyCap(";")
+            KeyCap("A – ;")
             Text("play").font(Typography.caption).foregroundStyle(Palette.textTertiary)
             KeyCap("space")
             Text("sustain").font(Typography.caption).foregroundStyle(Palette.textTertiary)

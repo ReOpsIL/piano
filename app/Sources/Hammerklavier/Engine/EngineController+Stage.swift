@@ -53,13 +53,9 @@ extension EngineController {
         let now = Date()
         tapTimes = tapTimes.filter { now.timeIntervalSince($0) < Self.tapMemory } + [now]
         tapTimes = Array(tapTimes.suffix(Self.tapsKept))
-        guard tapTimes.count >= 2, let first = tapTimes.first, let tempo else { return }
+        guard tapTimes.count >= 2, let first = tapTimes.first else { return }
         let beat = now.timeIntervalSince(first) / Double(tapTimes.count - 1)
-        if band.isPlaying {
-            band.setTempo(Float(60 / beat))
-        } else {
-            setValue(Float(60 / beat).rounded(), for: tempo)
-        }
+        setTempo(Float(60 / beat))
     }
 
     private static var tapMemory: TimeInterval { 2.5 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Record, play and the take formats, at the end of the page tabs.
+/// Record and play, at the end of the page tabs. The formats a take is saved in are
+/// in the menu beside them: they are set once, not while playing.
 struct TransportBar: View {
     @Environment(EngineController.self) private var controller
 
@@ -15,13 +16,6 @@ struct TransportBar: View {
             }
             DemoButton()
             LoopControls()
-            HStack(spacing: 8) {
-                FormatToggle(title: "WAV", isOn: $take.formats.wav)
-                FormatToggle(title: "AAC", isOn: $take.formats.aac)
-                FormatToggle(title: "MIDI", isOn: $take.formats.midi)
-            }
-            .disabled(take.isRecording)
-
             Text(Self.timeText(take.seconds))
                 .font(Typography.readout)
                 .foregroundStyle(take.isRecording ? Palette.warning : Palette.textSecondary)
@@ -51,6 +45,12 @@ struct TransportBar: View {
             Menu {
                 Button("Open Take…", action: controller.openTake)
                 Button("Show Takes in Finder", action: controller.revealTakes)
+                Section("Save takes as") {
+                    Toggle("WAV", isOn: $take.formats.wav)
+                    Toggle("AAC", isOn: $take.formats.aac)
+                    Toggle("MIDI", isOn: $take.formats.midi)
+                }
+                .disabled(take.isRecording)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 11))
@@ -59,7 +59,7 @@ struct TransportBar: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Open a take, or show takes in Finder")
+            .help("Open a take, show takes in Finder, or choose the formats takes are saved in")
             .accessibilityLabel("Takes")
         }
         .buttonStyle(.plain)
@@ -69,28 +69,5 @@ struct TransportBar: View {
     private static func timeText(_ seconds: Double) -> String {
         let total = Int(seconds)
         return String(format: "%d:%02d.%d", total / 60, total % 60, Int(seconds * 10) % 10)
-    }
-}
-
-/// One format switch.
-private struct FormatToggle: View {
-    let title: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            Text(title)
-                .font(Typography.caption)
-                .tracking(1)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(isOn ? Palette.accent : Palette.textTertiary)
-                .contentShape(Rectangle())
-        }
-        .help("Save takes as \(title)")
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
     }
 }

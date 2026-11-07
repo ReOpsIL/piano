@@ -1,37 +1,18 @@
 import SwiftUI
 
-/// The chord name in large type, read from across the room while playing. It
-/// sits over the visualiser, and the small button beside it hides it.
+/// The name of the chord being played, in the performance row beside the pedals.
+///
+/// It names what the hands hold, which helps while playing, so it lives by the
+/// keys rather than over the spectrum. It fades away a few seconds after the keys
+/// and the sustain pedal are let go, so an old chord never lingers. The small
+/// caption beside it turns it off.
 struct ChordDisplay: View {
     @Environment(EngineController.self) private var controller
     @AppStorage("showsChord") private var showsChord = true
 
     var body: some View {
         let display = controller.chordDisplay
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if showsChord, let chord = display.chord {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(chord.name)
-                        .font(.system(size: 46, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Palette.accentHot)
-                        .glow(radius: 10, opacity: display.isDimmed ? 0 : 0.5)
-                    if let alternate = chord.alternate {
-                        Text(alternate)
-                            .font(Typography.readout)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .opacity(display.isDimmed ? 0.3 : 1)
-                .animation(.easeOut(duration: 0.6), value: display.isDimmed)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Chord: \(chord.name)")
-            }
-        }
-        .padding(.trailing, 18)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button {
                 showsChord.toggle()
             } label: {
@@ -39,14 +20,33 @@ struct ChordDisplay: View {
                     .font(Typography.caption)
                     .fixedSize()
                     .foregroundStyle(showsChord ? Palette.accent : Palette.textTertiary)
-                    .padding(6)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
-            .help(showsChord ? "Hide the chord name" : "Show the chord name")
+            .help(showsChord ? "Hide the chord name" : "Show the name of the chord you play")
             .accessibilityLabel("Chord display")
             .accessibilityValue(showsChord ? "On" : "Off")
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if showsChord, let chord = display.chord {
+                    Text(chord.name)
+                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Palette.accentHot)
+                        .glow(radius: 6, opacity: 0.4)
+                    if let alternate = chord.alternate {
+                        Text(alternate)
+                            .font(Typography.readout)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                }
+            }
+            .lineLimit(1)
+            .frame(minWidth: 110, alignment: .leading)
+            .opacity(display.isDimmed ? 0 : 1)
+            .animation(.easeOut(duration: 1.2), value: display.isDimmed)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(display.chord.map { "Chord: \($0.name)" } ?? "No chord")
         }
     }
 }

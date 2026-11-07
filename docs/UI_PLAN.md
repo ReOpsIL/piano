@@ -75,12 +75,12 @@ Each step leaves the app working and is checked with screenshots of every page (
 that repeatable). Steps 1 and 2 need no design decision; steps 3–5 depend on the questions at the
 end.
 
-### Step 0: a screenshot harness (S)
+### Step 0: a screenshot harness (S) — done
 
-Launch arguments that open the app in a given state, so screenshots can be taken without driving
-the UI: `-HKPage band`, `-HKPreset "Tine Stage"`, `-HKLibrary 1`, `-HKStage 1`.
-`scripts/screenshots.sh` walks every page for one patch of each instrument and writes
-`build/screenshots/`. It also refreshes `docs/images/`.
+`scripts/screenshots.sh` starts a muted debug copy of the app in the background for each shot,
+with the `HK_*` hooks of `DebugLaunchOptions.swift` (preset, page, library, stage) and a scratch
+settings folder, captures its window by process id and quits it. It never touches a copy of the
+app that is already open. Shots go to `build/screenshots/`.
 
 ### Step 1: fixes that need no decision (S–M)
 
@@ -113,18 +113,11 @@ Divide the window into regions of fixed height, so nothing moves when the page c
 
 The tab bar sits at the top of the workspace and never moves.
 
-### Step 3: modes instead of one long tab row (M–L)
+### Step 3: one tempo (S) — modes dropped
 
-Three modes, chosen in the header next to the preset pill:
-
-- **Play**: Macros, Band, Looper and the set list. What is needed with hands on the keys. Big
-  controls with readouts.
-- **Sound**: the patch of the selected part. Sound, Body or Mod & Voices, Arp, Effects & Room,
-  Ambience. The tab set may change with the instrument; the other modes do not.
-- **Setup**: Keyboard & Tuning, velocity curve, MIDI, audio device, buffer.
-
-Tempo moves to the header, once, beside the transport. The transport gets labels or a single
-"Record" menu for WAV / AAC / MIDI.
+Modes were proposed here and turned down (see Decisions). What remains: the band and the
+arpeggiators share the patch tempo, shown once in the transport; the Tempo card leaves the Arp
+page and the Band page's Tempo field drives the same value.
 
 ### Step 4: cards that pack (M)
 
@@ -151,9 +144,12 @@ Tempo moves to the header, once, beside the transport. The transport gets labels
 - `hk_tests` is unaffected (no engine change), except if the tempo becomes one shared value
   (question 3).
 
-## Questions to settle before step 3
+## Decisions (2026-11-07)
 
-1. **Modes or tabs?** Three modes (Play / Sound / Setup) as above, or keep one tab row and only
-   fix the frame (step 2) and the cards (step 4)?
-2. **Spectrum.** A 72 pt strip with the chord, as proposed; hidden by default; or kept large?
-3. **Tempo.** Should the band and the arpeggiator share one tempo? Today the band has its own.
+1. **No modes.** Keep one row of tabs; fix the frame (step 2) and the cards (step 4). Step 3 is
+   dropped, apart from tempo.
+2. **The spectrum is hidden by default.** It was a nice first impression but does not help while
+   playing. A button shows it, and the Effects & Room page shows it on its own, since that is where
+   the EQ and tone controls are. It sits in the space under the cards, so the tabs never move.
+   The chord name, which does help while playing, moves to the performance bar.
+3. **One tempo.** The band and the arpeggiators share it. It is shown once, in the transport.
