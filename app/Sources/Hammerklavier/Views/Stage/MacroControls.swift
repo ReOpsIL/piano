@@ -15,6 +15,8 @@ final class MacroCanvas {
     var drag: (slot: MacroSlot, point: CGPoint)?
     /// The knob under the pointer that the dragged connection would join.
     var dropTarget: String?
+    /// The slider whose connection ring is under the pointer: its lines are drawn.
+    var shownLinks: MacroSlot?
 
     /// How many copies of each knob are on screen. A page that may scroll is laid out twice, and
     /// the copy that is not shown must not take away the frame of the one that is.
@@ -35,8 +37,8 @@ final class MacroCanvas {
 }
 
 /// The four sliders of one page, as a slim strip above its cards: a menu of saved sets, then the
-/// sliders. Each slider's small ring drags out a connection to a knob below; hovering a slider
-/// draws its connections and lights its knobs.
+/// sliders. Each slider's small ring drags out a connection to a knob below, and hovering the ring
+/// draws its connections. Hovering or moving the slider lights its knobs.
 struct MacroStrip: View {
     let page: ParameterPage
     /// False on the stage view: the sliders play, but connect and rename nothing.
@@ -68,7 +70,8 @@ struct MacroStrip: View {
     }
 }
 
-/// The lines from the lit or dragged slider to its knobs, drawn over the page.
+/// The lines from a slider to its knobs, drawn over the page while the pointer is on the slider's
+/// connection ring or a new connection is being dragged out of it.
 struct MacroLinkLines: View {
     let page: ParameterPage
     @Environment(EngineController.self) private var controller
@@ -86,7 +89,7 @@ struct MacroLinkLines: View {
                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 4]))
                 context.fill(Path(ellipseIn: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)),
                              with: .color(Palette.accentHot))
-            } else if let slot = controller.litMacro, slot.page == page, let start = canvas.handles[slot] {
+            } else if let slot = canvas.shownLinks, slot.page == page, let start = canvas.handles[slot] {
                 draw(slot: slot, from: start, in: &context)
             }
         }
@@ -393,7 +396,8 @@ private struct ConnectionHandle: View {
             .frame(width: 10, height: 10)
             .padding(3)
             .contentShape(Circle())
-            .onHover { isHovering = $0 }
+            .onHover(perform: hover)
+            .onDisappear { hover(false) }
             .onGeometryChange(for: CGPoint.self) { proxy in
                 let frame = proxy.frame(in: .named(MacroCanvas.space))
                 return CGPoint(x: frame.midX, y: frame.midY)
@@ -417,6 +421,18 @@ private struct ConnectionHandle: View {
             .blocksWindowDrag()
             .help("Drag to a knob on this page to connect it to the slider.")
             .accessibilityHidden(true)
+    }
+
+    /// Shows the slider's lines and lights its knobs while the pointer is on the ring.
+    private func hover(_ inside: Bool) {
+        isHovering = inside
+        if inside {
+            canvas?.shownLinks = slot
+            controller.litMacro = slot
+        } else {
+            if canvas?.shownLinks == slot { canvas?.shownLinks = nil }
+            if controller.litMacro == slot { controller.litMacro = nil }
+        }
     }
 }
 

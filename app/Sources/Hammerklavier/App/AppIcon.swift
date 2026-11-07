@@ -11,6 +11,21 @@ enum AppIcon {
         return renderer.nsImage
     }
 
+    /// Writes the icon as a 1024-pixel PNG, the largest size an `.icns` holds, for the app bundle.
+    static func writePNG(to url: URL) -> Bool {
+        let renderer = ImageRenderer(content: IconView())
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return false }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
+        do {
+            try data.write(to: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private struct IconView: View {
         var body: some View {
             ZStack {

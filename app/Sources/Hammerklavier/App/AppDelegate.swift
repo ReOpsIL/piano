@@ -6,6 +6,12 @@ import AppKit
 /// without a Dock icon or key window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // `--write-icon PATH`: the packaging script asks for the icon as a PNG, so Finder and the
+        // disk image show the same icon as the Dock. Quits before any window or audio starts.
+        let arguments = CommandLine.arguments
+        if let flag = arguments.firstIndex(of: "--write-icon"), flag + 1 < arguments.count {
+            exit(AppIcon.writePNG(to: URL(fileURLWithPath: arguments[flag + 1])) ? 0 : 1)
+        }
         NSApp.setActivationPolicy(.regular)
     }
 
