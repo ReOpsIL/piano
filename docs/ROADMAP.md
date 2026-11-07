@@ -150,7 +150,7 @@ Done 2026-11-06, apart from the test by ear against Pianoteq.
 Done 2026-11-06, apart from listening, which needs you.
 
 - [x] **Library growth.** 565 patches in 20 categories. Each recipe is written by hand around a
-      musical idea, with Accordions (folk and jazz registers) and Style Sets (ballad, gospel, 80s
+      musical idea, with Reed Synths (folk and jazz registers; first called Accordions) and Style Sets (ballad, gospel, 80s
       pop, film, jazz) as new categories.
 - [x] **Automatic review.** `tools/analysis/library_check.py` catches silence, clipping, offset,
       stuck tails, slow speaking and near-identical patches.

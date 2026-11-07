@@ -46,7 +46,7 @@ struct BandBalanceStrip: View {
             )
             .onTapGesture(count: 2) { band.setBalance(0) }
         }
-        .frame(height: 34)
+        .frame(height: BandCapsule.height)
         .background(Capsule().fill(isHovering ? Palette.surfaceTop : Palette.surfaceBottom))
         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
         .onHover(perform: hover)

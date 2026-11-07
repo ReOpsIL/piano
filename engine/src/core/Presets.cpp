@@ -10,7 +10,7 @@
  * Categories (contiguous, in display order):
  *   Grand Pianos, Uprights & Vintage, Felt & Creative, Early Keyboards,
  *   Electric Pianos, Tonewheel Organs, Combo & Pipe Organs, Synthesizers, Poly Synths,
- *   Bass & Leads, Arps & Motion, Mallets & Plucked, Accordions,
+ *   Bass & Leads, Arps & Motion, Mallets & Plucked, Reed Synths,
  *   Particles, Layers & Splits, Style Sets, Studio Tools.
  *
  * A layered preset names a base preset for Main and other presets for its extra parts, so it
@@ -88,13 +88,13 @@ constexpr auto kHumbuckerBlues = std::to_array<V>({{"guitar_type", 8}, {"guitar_
 constexpr auto kHumbuckerCrunch = std::to_array<V>({{"guitar_type", 8}, {"guitar_position", 0.3f}, {"guitar_touch", 0.75f}, {"guitar_drive", 0.6f}, {"guitar_resonance", 0.0f}, {"reverb_mix", 0.1f}});
 
 constexpr auto kUprightWalking = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.45f}, {"guitar_touch", 0.12f}, {"guitar_body", 0.9f}, {"guitar_knock", 0.55f}, {"guitar_noise", 0.06f}, {"guitar_resonance", 0.05f}, {"reverb_mix", 0.12f}});
-constexpr auto kUprightGut = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.55f}, {"guitar_touch", 0.05f}, {"guitar_decay", 0.7f}, {"guitar_body", 1}, {"guitar_knock", 0.65f}, {"guitar_bass_ring", 0.7f}, {"guitar_noise", 0.05f}, {"reverb_mix", 0.12f}});
-constexpr auto kUprightBright = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.25f}, {"guitar_touch", 0.35f}, {"guitar_stretch", 0.6f}, {"guitar_bass_tone", 0.65f}, {"guitar_noise", 0.12f}, {"guitar_knock", 0.5f}, {"reverb_mix", 0.1f}});
-constexpr auto kUprightBallad = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.6f}, {"guitar_touch", 0.1f}, {"guitar_decay", 1.3f}, {"guitar_knock", 0.45f}, {"guitar_resonance", 0.08f}, {"reverb_mix", 0.25f}});
-constexpr auto kElectricFinger = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.4f}, {"guitar_touch", 0.3f}, {"guitar_knock", 0.2f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
-constexpr auto kElectricFlat = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.6f}, {"guitar_touch", 0.12f}, {"guitar_bass_ring", 0.75f}, {"guitar_bass_tone", 0.4f}, {"guitar_knock", 0.25f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
-constexpr auto kElectricPicked = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.2f}, {"guitar_touch", 0.7f}, {"guitar_noise", 0.1f}, {"guitar_bass_tone", 0.6f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
-constexpr auto kElectricDirect = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.35f}, {"guitar_touch", 0.3f}, {"guitar_mic", 0.15f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.0f}});
+constexpr auto kUprightGut = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.6f}, {"guitar_touch", 0.0f}, {"guitar_bass_tone", 0.12f}, {"guitar_decay", 0.55f}, {"guitar_bass_ring", 0.3f}, {"guitar_body", 1}, {"guitar_knock", 0.85f}, {"guitar_air", 0.25f}, {"guitar_noise", 0.04f}, {"reverb_mix", 0.1f}});
+constexpr auto kUprightBright = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.18f}, {"guitar_touch", 0.55f}, {"guitar_stretch", 0.6f}, {"guitar_bass_tone", 0.85f}, {"guitar_mic", 0.45f}, {"guitar_air", 0.7f}, {"guitar_noise", 0.16f}, {"guitar_knock", 0.4f}, {"reverb_mix", 0.08f}, {"volume", 6}});
+constexpr auto kUprightBallad = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.65f}, {"guitar_touch", 0.05f}, {"guitar_bass_tone", 0.35f}, {"guitar_decay", 1.8f}, {"guitar_bass_ring", 0.65f}, {"guitar_air", 0.4f}, {"guitar_knock", 0.3f}, {"guitar_resonance", 0.1f}, {"guitar_stop", 0.2f}, {"reverb_mix", 0.28f}});
+constexpr auto kElectricFinger = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.4f}, {"guitar_touch", 0.3f}, {"guitar_bass_tone", 0.55f}, {"guitar_knock", 0.2f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
+constexpr auto kElectricFlat = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.6f}, {"guitar_touch", 0.05f}, {"guitar_bass_ring", 0.2f}, {"guitar_bass_tone", 0.12f}, {"guitar_decay", 0.55f}, {"guitar_stop", 0.05f}, {"guitar_knock", 0.3f}, {"guitar_resonance", 0.0f}, {"reverb_mix", 0.04f}});
+constexpr auto kElectricPicked = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.15f}, {"guitar_touch", 0.95f}, {"guitar_noise", 0.12f}, {"guitar_bass_tone", 0.85f}, {"guitar_bass_ring", 0.7f}, {"guitar_drive", 0.25f}, {"guitar_knock", 0.5f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}, {"volume", -1.5f}});
+constexpr auto kElectricDirect = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.35f}, {"guitar_touch", 0.3f}, {"guitar_mic", 0.0f}, {"guitar_bass_tone", 0.5f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.0f}});
 
 constexpr auto kKitBrushes = std::to_array<V>({{"volume", 3.5f}, {"drum_kit", 0}, {"reverb_mix", 0.1f}});
 constexpr auto kKitClubBrushes = std::to_array<V>({{"volume", 3}, {"drum_kit", 0}, {"drum_ring", 1.3f}, {"drum_hardness", 0.35f}, {"reverb_mix", 0.22f}});
@@ -1078,43 +1078,45 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Big Room Kit", "Drums", "A large kit in a large space.", "drums,rock,big,room,ambient", kDrums, kKitBigRoom),
     P("Funk Kit", "Drums", "Tight, dry and punchy.", "drums,funk,soul,tight,dry", kDrums, kKitFunk),
     P("Vintage Kit", "Drums", "Loose heads and soft felt, from an old session.", "drums,vintage,soul,blues,warm", kDrums, kKitVintage),
-    P("French Musette", "Accordions", "Three reeds tuned wide apart: the bal-musette of Paris.", "accordion,folk,musette,french,waltz", kSynth, kGFrenchMusette),
-    P("Paris Cafe", "Accordions", "Musette with a little bellows shake, in a small room.", "accordion,folk,musette,french", kSynth, kGParisCafe),
-    P("Italian Folk", "Accordions", "Bright, wet and cheerful: full register.", "accordion,folk,italian,bright", kSynth, kGItalianFolk),
-    P("Irish Box", "Accordions", "Fast and reedy, tuned wet, for reels and jigs.", "accordion,folk,irish,celtic,reel", kSynth, kGIrishBox),
-    P("Scottish Dance Band", "Accordions", "Three voices and a firm, clean attack.", "accordion,folk,scottish,celtic,dance", kSynth, kGScottishDanceBand),
-    P("Conjunto", "Accordions", "The button box of Texas and northern Mexico.", "accordion,folk,tex-mex,conjunto,button", kSynth, kGConjunto),
-    P("Cajun Squeezebox", "Accordions", "One row of loud, sharp diatonic reeds.", "accordion,folk,cajun,diatonic", kSynth, kGCajunSqueezebox),
-    P("Balkan Bellows", "Accordions", "Hard and fast, for odd meters.", "accordion,folk,balkan,fast", kSynth, kGBalkanBellows),
-    P("Klezmer Accordion", "Accordions", "Crying reeds that bend into the note.", "accordion,folk,klezmer,minor", kSynth, kGKlezmerAccordion),
-    P("Polka Band", "Accordions", "Big, even and loud, with a low reed underneath.", "accordion,folk,polka,dance", kSynth, kGPolkaBand),
-    P("Bayan", "Accordions", "The Russian button accordion: broad and dry.", "accordion,folk,russian,bayan,classical", kSynth, kGBayan),
-    P("Tango Bandoneon", "Accordions", "Dark, dry and urgent: Buenos Aires.", "accordion,folk,tango,bandoneon,argentina", kSynth, kGTangoBandoneon),
-    P("Tango Nuevo", "Accordions", "The bandoneon in a concert hall.", "accordion,folk,tango,bandoneon,concert", kSynth, kGTangoNuevo),
-    P("Concertina", "Accordions", "Small, sweet and close: sea songs.", "accordion,folk,concertina,english", kSynth, kGConcertina),
-    P("Village Harmonium", "Accordions", "A pumped reed organ in a wooden chapel.", "accordion,folk,harmonium,church,indian", kSynth, kGVillageHarmonium),
-    P("Sea Shanty", "Accordions", "Rough and salty, played on deck.", "accordion,folk,shanty,rough", kSynth, kGSeaShanty),
-    P("Jazz Cassotto", "Accordions", "Reeds in a tone chamber: dark, dry and warm.", "accordion,jazz,cassotto,warm,dry", kSynth, kGJazzCassotto),
-    P("Bebop Accordion", "Accordions", "One clean reed, for fast lines.", "accordion,jazz,bebop,solo,dry", kSynth, kGBebopAccordion),
-    P("Gypsy Swing", "Accordions", "Dry-tuned, quick and bright, beside a guitar.", "accordion,jazz,manouche,swing,french", kSynth, kGGypsySwing),
-    P("Bossa Accordion", "Accordions", "Soft and low, with a breath of room.", "accordion,jazz,bossa,brazil,soft", kSynth, kGBossaAccordion),
-    P("Forro Sanfona", "Accordions", "The bright accordion of north-east Brazil.", "accordion,folk,forro,brazil,dance", kSynth, kGForroSanfona),
-    P("Ballad Reeds", "Accordions", "Slow bellows and a soft end to each note.", "accordion,jazz,ballad,soft", kSynth, kGBalladReeds),
-    P("Big Band Reeds", "Accordions", "A section sound: 8' and 16' together.", "accordion,jazz,swing,section", kSynth, kGBigBandReeds),
-    P("Chromatic Master", "Accordions", "All reeds in: the full concert register.", "accordion,jazz,concert,full", kSynth, kGChromaticMaster),
-    P("Oboe Register", "Accordions", "8' and 4': thin and pointed.", "accordion,jazz,oboe,solo", kSynth, kGOboeRegister),
-    P("Bassoon Register", "Accordions", "The low reed alone: woody and dark.", "accordion,jazz,bassoon,dark", kSynth, kGBassoonRegister),
-    P("Modern Jazz Accordion", "Accordions", "Straight tuning and a touch of plate.", "accordion,jazz,modern,plate", kSynth, kGModernJazzAccordion),
-    P("Blue Note Reeds", "Accordions", "Slow vibrato, late in the note.", "accordion,jazz,ballad,vibrato", kSynth, kGBlueNoteReeds),
-    P("Stradella Bass", "Accordions", "Hold a chord: the left-hand buttons play its root.", "accordion,bass,follow,stradella", kSynth, kGStradellaBass),
-    P("Oom-Pah Bass", "Accordions", "Root and fifth in turn, in time with the tempo.", "accordion,bass,follow,waltz,folk", kSynth, kGOomPahBass),
-    T("Musette & Bass", "Accordions", "French musette on the right, buttons on the left.", "accordion,folk,split,musette,band", kSynth, "French Musette", kVMusetteBass, kLMusetteBass),
-    T("Waltz for Two Hands", "Accordions", "Musette over an oom-pah left hand, in time.", "accordion,folk,split,waltz", kSynth, "Paris Cafe", kVWaltzforTwoHands, kLWaltzforTwoHands),
-    T("Tango Duo", "Accordions", "Bandoneon with piano on the left.", "accordion,folk,tango,split,piano", kSynth, "Tango Bandoneon", kVTangoDuo, kLTangoDuo),
-    T("Accordion & Nylon", "Accordions", "Folk box with a strummed guitar under it.", "accordion,folk,guitar,layer", kSynth, "Italian Folk", kVAccordionNylon, kLAccordionNylon),
-    T("Jazz Accordion Trio", "Accordions", "Dark reeds over a walking bass.", "accordion,jazz,trio,walking,split", kSynth, "Jazz Cassotto", kVJazzAccordionTrio, kLJazzAccordionTrio),
-    T("Accordion & Vibes", "Accordions", "The classic jazz doubling.", "accordion,jazz,vibes,layer", kSynth, "Modern Jazz Accordion", kNoChange, kLAccordionVibes),
-    T("Gypsy Accordion & Guitar", "Accordions", "Quick reeds and a strummed rhythm.", "accordion,jazz,manouche,guitar,layer", kSynth, "Gypsy Swing", kVGypsyAccordionGuitar, kLGypsyAccordionGuitar),
+    // ---- Reed Synths: subtractive patches after the registers of free-reed instruments. They are
+    // synths in that spirit, not models of an accordion, so the category does not claim to be one.
+    P("French Musette", "Reed Synths", "Three reeds tuned wide apart: the bal-musette of Paris.", "accordion,folk,musette,french,waltz", kSynth, kGFrenchMusette),
+    P("Paris Cafe", "Reed Synths", "Musette with a little bellows shake, in a small room.", "accordion,folk,musette,french", kSynth, kGParisCafe),
+    P("Italian Folk", "Reed Synths", "Bright, wet and cheerful: full register.", "accordion,folk,italian,bright", kSynth, kGItalianFolk),
+    P("Irish Box", "Reed Synths", "Fast and reedy, tuned wet, for reels and jigs.", "accordion,folk,irish,celtic,reel", kSynth, kGIrishBox),
+    P("Scottish Dance Band", "Reed Synths", "Three voices and a firm, clean attack.", "accordion,folk,scottish,celtic,dance", kSynth, kGScottishDanceBand),
+    P("Conjunto", "Reed Synths", "The button box of Texas and northern Mexico.", "accordion,folk,tex-mex,conjunto,button", kSynth, kGConjunto),
+    P("Cajun Squeezebox", "Reed Synths", "One row of loud, sharp diatonic reeds.", "accordion,folk,cajun,diatonic", kSynth, kGCajunSqueezebox),
+    P("Balkan Bellows", "Reed Synths", "Hard and fast, for odd meters.", "accordion,folk,balkan,fast", kSynth, kGBalkanBellows),
+    P("Klezmer Accordion", "Reed Synths", "Crying reeds that bend into the note.", "accordion,folk,klezmer,minor", kSynth, kGKlezmerAccordion),
+    P("Polka Band", "Reed Synths", "Big, even and loud, with a low reed underneath.", "accordion,folk,polka,dance", kSynth, kGPolkaBand),
+    P("Bayan", "Reed Synths", "The Russian button accordion: broad and dry.", "accordion,folk,russian,bayan,classical", kSynth, kGBayan),
+    P("Tango Bandoneon", "Reed Synths", "Dark, dry and urgent: Buenos Aires.", "accordion,folk,tango,bandoneon,argentina", kSynth, kGTangoBandoneon),
+    P("Tango Nuevo", "Reed Synths", "The bandoneon in a concert hall.", "accordion,folk,tango,bandoneon,concert", kSynth, kGTangoNuevo),
+    P("Concertina", "Reed Synths", "Small, sweet and close: sea songs.", "accordion,folk,concertina,english", kSynth, kGConcertina),
+    P("Village Harmonium", "Reed Synths", "A pumped reed organ in a wooden chapel.", "accordion,folk,harmonium,church,indian", kSynth, kGVillageHarmonium),
+    P("Sea Shanty", "Reed Synths", "Rough and salty, played on deck.", "accordion,folk,shanty,rough", kSynth, kGSeaShanty),
+    P("Jazz Cassotto", "Reed Synths", "Reeds in a tone chamber: dark, dry and warm.", "accordion,jazz,cassotto,warm,dry", kSynth, kGJazzCassotto),
+    P("Bebop Accordion", "Reed Synths", "One clean reed, for fast lines.", "accordion,jazz,bebop,solo,dry", kSynth, kGBebopAccordion),
+    P("Gypsy Swing", "Reed Synths", "Dry-tuned, quick and bright, beside a guitar.", "accordion,jazz,manouche,swing,french", kSynth, kGGypsySwing),
+    P("Bossa Accordion", "Reed Synths", "Soft and low, with a breath of room.", "accordion,jazz,bossa,brazil,soft", kSynth, kGBossaAccordion),
+    P("Forro Sanfona", "Reed Synths", "The bright accordion of north-east Brazil.", "accordion,folk,forro,brazil,dance", kSynth, kGForroSanfona),
+    P("Ballad Reeds", "Reed Synths", "Slow bellows and a soft end to each note.", "accordion,jazz,ballad,soft", kSynth, kGBalladReeds),
+    P("Big Band Reeds", "Reed Synths", "A section sound: 8' and 16' together.", "accordion,jazz,swing,section", kSynth, kGBigBandReeds),
+    P("Chromatic Master", "Reed Synths", "All reeds in: the full concert register.", "accordion,jazz,concert,full", kSynth, kGChromaticMaster),
+    P("Oboe Register", "Reed Synths", "8' and 4': thin and pointed.", "accordion,jazz,oboe,solo", kSynth, kGOboeRegister),
+    P("Bassoon Register", "Reed Synths", "The low reed alone: woody and dark.", "accordion,jazz,bassoon,dark", kSynth, kGBassoonRegister),
+    P("Modern Jazz Accordion", "Reed Synths", "Straight tuning and a touch of plate.", "accordion,jazz,modern,plate", kSynth, kGModernJazzAccordion),
+    P("Blue Note Reeds", "Reed Synths", "Slow vibrato, late in the note.", "accordion,jazz,ballad,vibrato", kSynth, kGBlueNoteReeds),
+    P("Stradella Bass", "Reed Synths", "Hold a chord: the left-hand buttons play its root.", "accordion,bass,follow,stradella", kSynth, kGStradellaBass),
+    P("Oom-Pah Bass", "Reed Synths", "Root and fifth in turn, in time with the tempo.", "accordion,bass,follow,waltz,folk", kSynth, kGOomPahBass),
+    T("Musette & Bass", "Reed Synths", "French musette on the right, buttons on the left.", "accordion,folk,split,musette,band", kSynth, "French Musette", kVMusetteBass, kLMusetteBass),
+    T("Waltz for Two Hands", "Reed Synths", "Musette over an oom-pah left hand, in time.", "accordion,folk,split,waltz", kSynth, "Paris Cafe", kVWaltzforTwoHands, kLWaltzforTwoHands),
+    T("Tango Duo", "Reed Synths", "Bandoneon with piano on the left.", "accordion,folk,tango,split,piano", kSynth, "Tango Bandoneon", kVTangoDuo, kLTangoDuo),
+    T("Accordion & Nylon", "Reed Synths", "Folk box with a strummed guitar under it.", "accordion,folk,guitar,layer", kSynth, "Italian Folk", kVAccordionNylon, kLAccordionNylon),
+    T("Jazz Accordion Trio", "Reed Synths", "Dark reeds over a walking bass.", "accordion,jazz,trio,walking,split", kSynth, "Jazz Cassotto", kVJazzAccordionTrio, kLJazzAccordionTrio),
+    T("Accordion & Vibes", "Reed Synths", "The classic jazz doubling.", "accordion,jazz,vibes,layer", kSynth, "Modern Jazz Accordion", kNoChange, kLAccordionVibes),
+    T("Gypsy Accordion & Guitar", "Reed Synths", "Quick reeds and a strummed rhythm.", "accordion,jazz,manouche,guitar,layer", kSynth, "Gypsy Swing", kVGypsyAccordionGuitar, kLGypsyAccordionGuitar),
     P("Stardust", "Particles", "Sparse bell glints rising into a long room.", "particles,granular,bell,ambient,sparkle", kParticles, kPartStardust),
     P("Frozen Bells", "Particles", "Long slow bell grains that hang in the air.", "particles,granular,bell,ambient", kParticles, kPartBells),
     P("Glass Rain", "Particles", "Dense, fast glass particles across the stereo field.", "particles,granular,glass,bright", kParticles, kPartGlassRain),

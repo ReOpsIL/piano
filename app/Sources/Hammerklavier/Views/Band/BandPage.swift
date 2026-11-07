@@ -18,7 +18,7 @@ struct BandPage: View {
                          sections: [("", (0..<12).map { ($0, band.keyLabel($0)) })],
                          selected: band.key) { band.choose(key: $0) }
                 ScrubField(label: "Tempo", text: "\(Int(band.tempo))", value: Double(band.tempo), range: 40...300,
-                           step: 1, defaultValue: Double(band.style.tempo), nudge: 1) { band.setTempo(Float($0)) }
+                           step: 1, defaultValue: Double(band.style.tempo), nudge: 1, height: BandCapsule.height) { band.setTempo(Float($0)) }
                     .frame(width: 150)
                 BandBalanceStrip(band: band)
                     .frame(width: 260)
@@ -41,15 +41,15 @@ struct BandPage: View {
 
             HStack(spacing: 8) {
                 ScrubField(label: "Busy", text: Self.percent(band.busy), value: Double(band.busy), range: 0...1,
-                           step: 0.01, defaultValue: 0.5, nudge: 0.05) { band.setBusy(Float($0)) }
+                           step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setBusy(Float($0)) }
                     .frame(width: 136)
                     .help("How much the band plays: sparse at the bottom, busy at the top.")
                 ScrubField(label: "Feel", text: Self.percent(band.feel), value: Double(band.feel), range: 0...1,
-                           step: 0.01, defaultValue: 0.5, nudge: 0.05) { band.setFeel(Float($0)) }
+                           step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setFeel(Float($0)) }
                     .frame(width: 136)
                     .help("How far timing and touch stray from exact.")
                 ScrubField(label: "Swing", text: Self.percent(band.swing), value: Double(band.swing),
-                           range: 0.5...0.75, step: 0.005, defaultValue: Double(band.style.swing), nudge: 0.01) { band.setSwing(Float($0)) }
+                           range: 0.5...0.75, step: 0.005, defaultValue: Double(band.style.swing), nudge: 0.01, height: BandCapsule.height) { band.setSwing(Float($0)) }
                     .frame(width: 136)
                     .help("How late the off-beats fall. A triplet swing is about 67%.")
                 Toggle(isOn: Binding(get: { band.followsLeftHand }, set: { band.setFollowsLeftHand($0) })) {
@@ -84,14 +84,14 @@ struct BandPage: View {
 
             HStack(spacing: 8) {
                 ScrubField(label: "Count-In", text: band.countIn == 0 ? "Off" : "\(band.countIn) bar", value: Double(band.countIn),
-                           range: 0...4, step: 1, defaultValue: 0, nudge: 1) { band.setCountIn(Int($0)) }
+                           range: 0...4, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setCountIn(Int($0)) }
                     .frame(width: 136)
                 ScrubField(label: "Choruses", text: band.choruses == 0 ? "On" : "\(band.choruses)", value: Double(band.choruses),
-                           range: 0...64, step: 1, defaultValue: 0, nudge: 1) { band.setChoruses(Int($0)) }
+                           range: 0...64, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setChoruses(Int($0)) }
                     .frame(width: 136)
                     .help("How many times round before it ends itself. At the bottom it goes on until you stop it.")
                 ScrubField(label: "Climb", text: band.tempoClimb == 0 ? "Off" : "+\(Int(band.tempoClimb))", value: Double(band.tempoClimb),
-                           range: 0...20, step: 1, defaultValue: 0, nudge: 1) { band.setTempoClimb(Float($0)) }
+                           range: 0...20, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setTempoClimb(Float($0)) }
                     .frame(width: 136)
                     .help("Beats per minute added each time round, to build up speed.")
                 BandMenu(title: "", value: "Keys: " + band.keyCycle.title, id: "band-cycle", width: 170,
@@ -158,7 +158,7 @@ private struct BandPlayerStrip: View {
                      selected: sounds.firstIndex(of: band.sound(of: player)) ?? -1) { band.setSound(sounds[$0], of: player) }
             let level = band.level(of: player)
             ScrubField(label: "", text: "\(Int(level))", value: Double(level), range: -30...6, step: 1,
-                       defaultValue: 0, nudge: 1) { band.setLevel(Float($0), of: player) }
+                       defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setLevel(Float($0), of: player) }
                 .frame(width: 92)
                 .help("\(player.title) level in dB")
         }
@@ -181,7 +181,7 @@ struct BandPlayButton: View {
                     .tracking(1.2)
             }
             .foregroundStyle(band.isPlaying ? Palette.led : Palette.accentHot)
-            .frame(width: 78, height: 28)
+            .frame(width: 78, height: BandCapsule.height)
             .background(Capsule().fill(Palette.well))
             .overlay(Capsule().strokeBorder(band.isPlaying ? Palette.led.opacity(0.5) : Palette.accent.opacity(0.4), lineWidth: 1))
             .contentShape(Capsule())
@@ -214,9 +214,16 @@ struct BandMenu: View {
             }
             Menu {
                 ForEach(sections, id: \.0) { section in
-                    Section(section.0) {
+                    // An untitled group gets no Section: an empty heading still takes a line.
+                    if section.0.isEmpty {
                         ForEach(section.1, id: \.0) { entry in
                             Button(entry.1) { choose(entry.0) }
+                        }
+                    } else {
+                        Section(section.0) {
+                            ForEach(section.1, id: \.0) { entry in
+                                Button(entry.1) { choose(entry.0) }
+                            }
                         }
                     }
                 }
@@ -259,6 +266,9 @@ struct BandCapsule: View {
     let width: CGFloat
     let symbol: String
 
+    /// The height of every control on the band page, sliders included, so a row lines up.
+    static let height: CGFloat = 26
+
     var body: some View {
         HStack(spacing: 8) {
             Text(text)
@@ -271,7 +281,7 @@ struct BandCapsule: View {
                 .foregroundStyle(Palette.textTertiary)
         }
         .padding(.horizontal, 12)
-        .frame(width: width, height: 26)
+        .frame(width: width, height: Self.height)
         .background(Capsule().fill(Palette.well))
         .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
         .contentShape(Capsule())

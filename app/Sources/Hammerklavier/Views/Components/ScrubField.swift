@@ -11,6 +11,8 @@ struct ScrubField: View {
     let defaultValue: Double
     /// One press of a button or one notch of the wheel. Without it, one `step` and no buttons.
     var nudge: Double?
+    /// 30 beside the part strips' controls; 26 beside the capsule menus of the band.
+    var height: CGFloat = 30
     let onChange: (Double) -> Void
 
     @State private var dragStart: Double?
@@ -48,7 +50,7 @@ struct ScrubField: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .frame(height: height)
         .frame(maxWidth: .infinity)
         .recessedWell(cornerRadius: 8)
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
