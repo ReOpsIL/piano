@@ -2,11 +2,11 @@
 
 Guidance for working in this repository. Hammerklavier is a physical-modelling keyboard
 instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front end. The engine
-hosts seven instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
+hosts eight instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
 electric piano (tine or reed), an organ (tonewheel with rotary speaker, transistor or pipe), a
 subtractive synthesizer, a granular instrument, a modal instrument for mallets, bells and
-plucked strings, and modelled guitars and basses. Four keyboard parts can play them at once, and a
-backing band plays on two parts of its own. Presets come from a factory library.
+plucked strings, modelled guitars and basses, and a modelled drum kit. Four keyboard parts can play
+them at once, and a backing band plays on four parts of its own. Presets come from a factory library.
 
 **Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land. Its
 Direction section says what this instrument is and is not: check a new feature against it first.
@@ -65,17 +65,21 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `particles/`: `Particles` (granular clouds from a fixed grain pool; the Live source reads
     `LiveBuffer`, what the other parts just played, and plays bells when no other part is on).
   - `modal/`: `ModalInstrument` (banks of decaying modes, with a table of models).
+  - `drums/`: `DrumKit` (membranes, wires and cymbals, on the General MIDI drum map).
   - `guitar/`: `GuitarInstrument` (six strings placed by fret, two polarisations, a resonant body).
     New guitars and basses are new entries of its Type control, with their own `Tuning` and `BodyShape`.
 - `engine/src/band/`: the backing band.
   - `BandChart`: chord symbols and charts, parsed on the control thread.
-  - `BandVoicing`: guitar grips. `BandStyles`: the tables of styles and progressions; patterns are
-    strings, one character a step, and the tests check each fits its bar.
+  - `BandVoicing`: guitar grips. `BandStyles`: the tables of styles and charts; patterns are strings,
+    one character a step, and the tests check each fits its bar.
   - `Band`: the player, on the audio thread with fixed storage. It works each step out just before it
-    is due and sends notes straight to `HK_PART_BAND_GUITAR` and `HK_PART_BAND_BASS`.
-  - Those two parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
+    is due and sends notes straight to the `HK_PART_BAND_*` parts.
+  - Those parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
     Off leave them alone, so a change of patch cannot stop the band. Building a part builds a piano
     model, so the app builds them off the main thread at the first Play, not at launch.
+  - **Charts must stay legally clean**: generic forms, traditional tunes and works out of copyright
+    worldwide only. Never add a chart from a song book or name a tune still in copyright. Those belong
+    in a player's My Charts, which never ship.
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
     Morph, the room, the output stage and monitoring.
@@ -117,7 +121,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `PresetScroller` steps through sounds from the header.
   - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new
     control there only if it shapes tone and cannot silence a patch.
-  - `Band/BandModel` and `Views/Band/`: the Band page.
+  - `Band/BandModel` and `Views/Band/`: the Band page and chart library. The model polls before the
+    window-visibility check, so practice carries on behind other windows.
   - `Demos/`: `DemoPlayer` plays the recordings in `Resources/Demos`. `make_synth_demo.py` and
     `make_demos.py` in `tools/analysis/` render them; re-render after changing the patches they use.
   - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the

@@ -57,11 +57,12 @@ typedef enum hk_instrument {
     HK_INSTRUMENT_PARTICLES = 4,/**< Granular clouds. */
     HK_INSTRUMENT_MODAL = 5,    /**< Mallets, bells and plucked strings. */
     HK_INSTRUMENT_GUITAR = 6,   /**< Plucked guitars, modelled string by string. */
-    HK_INSTRUMENT_COUNT = 7
+    HK_INSTRUMENT_DRUMS = 7,    /**< A modelled drum kit and hand percussion, on the General MIDI map. */
+    HK_INSTRUMENT_COUNT = 8
 } hk_instrument;
 
 /** Bit mask with every instrument set. */
-#define HK_INSTRUMENT_MASK_ALL 0x7Fu
+#define HK_INSTRUMENT_MASK_ALL 0xFFu
 
 /** Piano pedals. */
 typedef enum hk_pedal {
@@ -121,7 +122,9 @@ typedef enum hk_part {
     HK_PART_PEDAL = 3,   /**< Bass line. Default keys: up to B2, lowest note only, no pedals. */
     HK_PART_BAND_GUITAR = 4, /**< Played by the band. Keys and patch changes do not reach it. */
     HK_PART_BAND_BASS = 5,   /**< Played by the band. Keys and patch changes do not reach it. */
-    HK_PART_COUNT = 6
+    HK_PART_BAND_DRUMS = 6,  /**< Played by the band. Keys and patch changes do not reach it. */
+    HK_PART_BAND_KEYS = 7,   /**< Played by the band. Keys and patch changes do not reach it. */
+    HK_PART_COUNT = 8
 } hk_part;
 
 /** How a part is played. Read it with hk_engine_get_part and change what you need. */
@@ -423,12 +426,17 @@ typedef struct hk_band_style_info {
     const char* guitar_preset; /**< The factory patches it is usually heard with. */
     const char* bass_preset;
     const char* progression;   /**< The progression it is usually heard with. */
+    bool has_drums;
+    bool has_keys;
+    const char* drum_preset;
+    const char* keys_preset;
 } hk_band_style_info;
 
 typedef struct hk_band_progression_info {
     const char* name;
     const char* family;
-    const char* chart;         /**< In C or A minor. */
+    const char* chart;         /**< Usually in C or A minor. */
+    const char* style;         /**< The style it sits best in. */
 } hk_band_progression_info;
 
 typedef struct hk_band_settings {
@@ -439,6 +447,11 @@ typedef struct hk_band_settings {
     float feel;                /**< 0 exact .. 1 loose. */
     bool follow_left_hand;     /**< Keys up to split_midi set the chord instead of sounding. */
     int32_t split_midi;
+    uint32_t muted;            /**< A bit per player: guitar, bass, drums, piano. */
+    int32_t loop_first;        /**< Bars of the chart to go round, from 0, or -1 for all of it. */
+    int32_t loop_last;
+    int32_t count_in;          /**< Bars of clicks first, 0..4. */
+    int32_t choruses;          /**< Times through before it ends itself, or 0 to go on. */
 } hk_band_settings;
 
 typedef struct hk_band_status {
@@ -447,6 +460,8 @@ typedef struct hk_band_status {
     int32_t bar;               /**< Bar of the chart, from 0. */
     int32_t bars;              /**< Bars in the chart. */
     int32_t beat;              /**< Beat of the bar, from 0. */
+    int32_t pass;              /**< Times through the chart so far. */
+    bool counting_in;
 } hk_band_status;
 
 int32_t hk_band_style_count(void);

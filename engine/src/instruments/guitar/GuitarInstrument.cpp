@@ -48,7 +48,7 @@ struct Tuning {
     float gain;
 };
 
-constexpr int32_t kDoubleBass = 2, kElectricBass = 3;
+constexpr size_t kDoubleBass = 2, kElectricBass = 3, kDreadnought = 4, kAuditorium = 5, kArchtop = 6, kSingleCoil = 7, kHumbucker = 8;
 
 constexpr OpenString kNoString{0, 0.0, 1.0, 1.0, 1.0, 1.0};
 constexpr Tuning kClassical = {
@@ -82,8 +82,56 @@ constexpr Tuning kElectric = {
       kNoString, kNoString}},
     4, 28, 67, 21, 0.3, 0.0, 0.14, 0.14, 0.26, 0.4f};
 
+/** Bronze-wound steel: stiffer than nylon, far brighter, and it keeps its top for much longer. */
+constexpr Tuning kSteel = {
+    {{{40, 5.0e-5, 0.6, 0.7, 1.2, 0.35},
+      {45, 4.5e-5, 0.6, 0.7, 1.2, 0.35},
+      {50, 4.0e-5, 0.6, 0.7, 1.3, 0.35},
+      {55, 6.0e-5, 0.6, 0.7, 1.3, 0.4},
+      {59, 8.0e-5, 0.5, 0.6, 1.5, 0.6},
+      {64, 7.0e-5, 0.5, 0.6, 1.5, 0.6}}},
+    6, 40, 88, 20, 0.8, 0.8, 0.09, 0.2, 0.0, 0.6f};
+
+/** Heavy flatwounds on a floating bridge: a short, even note, heard through a pickup at the neck. */
+constexpr Tuning kArch = {
+    {{{40, 5.0e-5, 1.6, 2.4, 0.9, 0.2},
+      {45, 4.5e-5, 1.6, 2.4, 0.9, 0.2},
+      {50, 4.0e-5, 1.6, 2.4, 1.0, 0.2},
+      {55, 5.0e-5, 1.6, 2.4, 1.0, 0.2},
+      {59, 7.0e-5, 1.4, 2.0, 1.2, 0.3},
+      {64, 6.0e-5, 1.4, 2.0, 1.2, 0.3}}},
+    6, 40, 88, 20, 1.0, 0.5, 0.1, 0.22, 0.3, 0.33f};
+
+/** Light steel on a solid body. A narrow pickup by the bridge hears a lot of upper partials. */
+constexpr Tuning kBladeCoil = {
+    {{{40, 6.0e-5, 0.4, 0.5, 1.5, 0.3},
+      {45, 5.5e-5, 0.4, 0.5, 1.5, 0.3},
+      {50, 5.0e-5, 0.4, 0.5, 1.6, 0.3},
+      {55, 7.0e-5, 0.4, 0.5, 1.6, 0.4},
+      {59, 9.0e-5, 0.4, 0.5, 1.8, 0.7},
+      {64, 8.0e-5, 0.4, 0.5, 1.8, 0.7}}},
+    6, 40, 88, 21, 0.3, 0.0, 0.1, 0.18, 0.13, 0.2f};
+
+/** The same strings at the neck, through a pickup two coils wide, which is rounder and stronger. */
+constexpr Tuning kNeckHumbucker = {
+    {{{40, 6.0e-5, 0.5, 0.9, 1.2, 0.3},
+      {45, 5.5e-5, 0.5, 0.9, 1.2, 0.3},
+      {50, 5.0e-5, 0.5, 0.9, 1.3, 0.3},
+      {55, 7.0e-5, 0.5, 0.9, 1.3, 0.4},
+      {59, 9.0e-5, 0.5, 0.8, 1.4, 0.7},
+      {64, 8.0e-5, 0.5, 0.8, 1.4, 0.7}}},
+    6, 40, 88, 22, 0.3, 0.0, 0.1, 0.18, 0.25, 0.28f};
+
 constexpr const Tuning& tuningOf(size_t type) noexcept {
-    return type == static_cast<size_t>(kDoubleBass) ? kUpright : type == static_cast<size_t>(kElectricBass) ? kElectric : kClassical;
+    switch (type) {
+        case kDoubleBass: return kUpright;
+        case kElectricBass: return kElectric;
+        case kDreadnought: case kAuditorium: return kSteel;
+        case kArchtop: return kArch;
+        case kSingleCoil: return kBladeCoil;
+        case kHumbucker: return kNeckHumbucker;
+        default: return kClassical;
+    }
 }
 
 // Loss of a nylon string as an amplitude rate: air, which moves a slow string most, then the
@@ -136,6 +184,28 @@ constexpr std::array<BodySpec, GuitarInstrument::kLowBodyModes> kCabinet = {{
     {3600, 0.08f, 3, 0.0f}, {4300, 0.05f, 3, 0.0f},
 }};
 
+// A big steel-string box: a strong low end, and a top that throws its upper modes further.
+constexpr std::array<BodySpec, GuitarInstrument::kLowBodyModes> kSteelBody = {{
+    {98, 1.30f, 14, -0.10f}, {172, 2.20f, 16, 0.05f}, {208, 1.10f, 14, -0.20f}, {280, 1.00f, 12, 0.30f},
+    {366, 0.90f, 11, -0.30f}, {450, 0.90f, 10, 0.25f}, {560, 0.80f, 9, -0.20f}, {680, 0.70f, 9, 0.30f},
+    {820, 0.50f, 11, -0.30f}, {990, 0.50f, 10, 0.25f}, {1200, 0.45f, 9, -0.20f}, {1500, 0.40f, 9, 0.20f},
+    {1950, 0.32f, 8, -0.20f}, {2600, 0.26f, 7, 0.20f},
+}};
+// A carved top with f-holes: little low end and a strong, focused middle.
+constexpr std::array<BodySpec, GuitarInstrument::kLowBodyModes> kArchBody = {{
+    {125, 0.70f, 8, -0.10f}, {210, 0.90f, 8, 0.10f}, {300, 1.10f, 6, -0.15f}, {410, 1.30f, 5, 0.20f},
+    {560, 1.30f, 5, -0.20f}, {760, 1.10f, 5, 0.20f}, {1000, 0.90f, 5, -0.20f}, {1300, 0.70f, 5, 0.20f},
+    {1650, 0.50f, 5, -0.20f}, {2100, 0.36f, 5, 0.20f}, {2600, 0.24f, 5, -0.20f}, {3200, 0.14f, 5, 0.20f},
+    {3900, 0.08f, 5, -0.20f}, {4700, 0.04f, 5, 0.20f},
+}};
+// A twelve-inch speaker: a presence rise near 2.5 kHz, then a cliff.
+constexpr std::array<BodySpec, GuitarInstrument::kLowBodyModes> kGuitarCabinet = {{
+    {105, 0.80f, 2.5f, 0.0f}, {190, 0.80f, 3, 0.0f}, {320, 0.70f, 3, 0.0f}, {480, 0.70f, 3, 0.0f},
+    {700, 0.80f, 3, 0.0f}, {1000, 0.90f, 3, 0.0f}, {1400, 1.00f, 3, 0.0f}, {1900, 1.10f, 3, 0.0f},
+    {2500, 1.20f, 3, 0.0f}, {3100, 0.90f, 3, 0.0f}, {3800, 0.50f, 3, 0.0f}, {4500, 0.25f, 3, 0.0f},
+    {5300, 0.10f, 3, 0.0f}, {6200, 0.04f, 3, 0.0f},
+}};
+
 /** The resonant part of an instrument, and what gets past it. */
 struct BodyShape {
     const std::array<BodySpec, GuitarInstrument::kLowBodyModes>* spec;
@@ -151,6 +221,11 @@ constexpr std::array<BodyShape, GuitarInstrument::kBodyTypeCount> kBodyShapes = 
     {&kGuitarBody, 1.04f, 1.25f, 500.0f, 6500.0f, 0.4f, 170.0f, 0.3f},
     {&kUprightBody, 1.0f, 1.0f, 280.0f, 3000.0f, 0.5f, 80.0f, 0.3f},
     {&kCabinet, 1.0f, 0.6f, 800.0f, 6000.0f, 1.0f, 900.0f, 1.25f},
+    {&kSteelBody, 1.0f, 1.3f, 600.0f, 8000.0f, 0.5f, 150.0f, 0.3f},
+    {&kSteelBody, 1.12f, 1.5f, 700.0f, 9000.0f, 0.35f, 180.0f, 0.3f},
+    {&kArchBody, 1.0f, 0.7f, 500.0f, 4500.0f, 0.8f, 700.0f, 1.0f},
+    {&kGuitarCabinet, 1.0f, 0.4f, 1500.0f, 5500.0f, 0.6f, 1500.0f, 1.0f},
+    {&kGuitarCabinet, 0.92f, 0.3f, 1500.0f, 5000.0f, 0.7f, 1200.0f, 1.0f},
 }};
 constexpr float kDenseQ = 14.0f;
 constexpr float kDenseGain = 0.5f;        ///< At the bottom of the range. It falls with frequency.
@@ -534,6 +609,13 @@ void GuitarInstrument::render(float* left, float* right) noexcept {
     const ModeBankView open{openZr_.data(), openZi_.data(), openAr_.data(), openAi_.data(), kNoInput, kNoInput, (kOpenModes + 3) & ~3};
     renderModes(open, nullptr, force.data(), kBlockSize);
     activeVoices_ = active;
+
+    // An amp pushed past clean. Skipped at zero, so every other guitar is left exactly as it was.
+    if (const float drive = params_.get(ParamId::GuitarDrive); drive > 0.0f) {
+        const float gain = 1.0f + 40.0f * drive * drive;
+        const float makeUp = std::pow(gain, -0.3f);
+        for (float& x : force) x = makeUp * std::tanh(gain * x);
+    }
 
     // The body: parallel resonances, plus the broad radiation of the top above them.
     const auto type = static_cast<size_t>(params_.get(ParamId::GuitarType)) % body_.size();

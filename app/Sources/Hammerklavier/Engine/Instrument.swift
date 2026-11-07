@@ -14,6 +14,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
     case particles = 4
     case modal = 5
     case guitar = 6
+    case drums = 7
 
     var id: Int { rawValue }
 
@@ -39,6 +40,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
         case .particles: "Particles"
         case .modal: "Mallets"
         case .guitar: "Guitar"
+        case .drums: "Drums"
         }
     }
 
@@ -53,6 +55,7 @@ enum Instrument: Int, CaseIterable, Identifiable, Sendable {
         case .particles: "sparkles"
         case .modal: "tuningfork"
         case .guitar: "guitars"
+        case .drums: "metronome"
         }
     }
 }

@@ -45,6 +45,8 @@ def preset_names() -> list[tuple[str, str]]:
 
 CHORD = ["--notes", "48:0.6,60:0.6,64:0.6,67:0.6", "--hold", "2", "--tail", "0.5"]
 BASS_LINE = ["--seq", "0.0:36:0.6:0.4,0.5:43:0.6:0.4,1.0:48:0.6:0.4,1.5:43:0.6:0.4", "--tail", "0.5"]
+GROOVE = ["--seq", "0.0:36:0.7:0.1,0.0:42:0.5:0.1,0.25:42:0.4:0.1,0.5:38:0.7:0.1,0.5:42:0.5:0.1,0.75:42:0.4:0.1,"
+          "1.0:36:0.7:0.1,1.0:42:0.5:0.1,1.25:42:0.4:0.1,1.5:38:0.7:0.1,1.5:42:0.5:0.1,1.75:42:0.4:0.1", "--tail", "0.5"]
 LEAD_LINE = ["--seq", "0.0:60:0.6:0.45,0.5:64:0.6:0.45,1.0:67:0.6:0.45,1.5:72:0.6:0.45", "--tail", "0.5"]
 
 
@@ -55,6 +57,8 @@ BASSES = {"Rubber Bass", "Round Mono", "Soft Sub", "Square Bass", "Acid Line", "
 
 
 def phrase_for(name: str, category: str) -> list[str]:
+    if category == "Drums":
+        return GROOVE
     if category == "Basses":
         return BASS_LINE
     if category != "Bass & Leads":

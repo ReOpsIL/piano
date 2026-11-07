@@ -328,7 +328,7 @@ bool hk_band_get_style(int32_t index, hk_band_style_info* out) {
     if (out == nullptr || index < 0 || index >= static_cast<int32_t>(styles.size())) return false;
     const hk::BandStyle& s = styles[static_cast<size_t>(index)];
     *out = {s.name, s.family, s.description, s.tempo, s.swing, s.beatsPerBar, s.bass != hk::BassLine::None,
-            s.guitarPreset, s.bassPreset, s.progression};
+            s.guitarPreset, s.bassPreset, s.progression, !s.drums.empty(), !s.keys.empty(), s.drumPreset, s.keysPreset};
     return true;
 }
 
@@ -338,7 +338,7 @@ bool hk_band_get_progression(int32_t index, hk_band_progression_info* out) {
     const auto progressions = hk::bandProgressions();
     if (out == nullptr || index < 0 || index >= static_cast<int32_t>(progressions.size())) return false;
     const hk::BandProgression& p = progressions[static_cast<size_t>(index)];
-    *out = {p.name, p.family, p.chart};
+    *out = {p.name, p.family, p.chart, p.style};
     return true;
 }
 
@@ -366,6 +366,11 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     s.feel = settings->feel;
     s.followLeftHand = settings->follow_left_hand;
     s.splitMidi = settings->split_midi;
+    s.muted = settings->muted;
+    s.loopFirst = settings->loop_first;
+    s.loopLast = settings->loop_last;
+    s.countIn = settings->count_in;
+    s.choruses = settings->choruses;
     engine->engine.setBandSettings(s, settings->tempo);
 }
 
@@ -388,6 +393,8 @@ void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out) {
     out->bar = engine->engine.bandBar();
     out->bars = engine->engine.bandBars();
     out->beat = engine->engine.bandBeat();
+    out->pass = engine->engine.bandPass();
+    out->counting_in = engine->engine.bandCountingIn();
 }
 
 void hk_engine_report_device_overload(hk_engine* engine) {

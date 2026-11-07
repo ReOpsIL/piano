@@ -46,8 +46,9 @@ struct Options {
     bool pcm24 = false;
     std::string preset;
     std::vector<std::pair<std::string, float>> params;
-    std::string band, chart, guitar, bass;  ///< A style, a chart or a progression's name, and two patches.
-    int bars = 0, key = 0;
+    std::string band, chart, guitar, bass, drums, keys;  ///< A style, a chart or a progression's name, and the patches.
+    int bars = 0, key = 0, countIn = 0;
+    uint32_t mute = 0;
     float tempo = 0.0f, busy = 0.5f, guitarDb = -6.0f, bassDb = 0.0f;
 };
 
@@ -99,6 +100,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--busy") o.busy = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--guitar") o.guitar = next();
         else if (a == "--bass") o.bass = next();
+        else if (a == "--drums") o.drums = next();
+        else if (a == "--keys") o.keys = next();
+        else if (a == "--mute") o.mute = static_cast<uint32_t>(std::atoi(next().c_str()));
+        else if (a == "--count-in") o.countIn = std::atoi(next().c_str());
         else if (a == "--guitar-db") o.guitarDb = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--bass-db") o.bassDb = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--param") {
@@ -217,6 +222,8 @@ int main(int argc, char** argv) {
         hk::BandSettings settings;
         settings.style = style;
         settings.busy = o.busy;
+        settings.muted = o.mute;
+        settings.countIn = o.countIn;
         engine.setBandSettings(settings, tempo);
         const auto sound = [&](int32_t part, const std::string& wanted, const char* standard, float db) {
             if (!engine.applyPartPreset(part, presetIndex(wanted.empty() ? standard : wanted))) {
@@ -230,6 +237,8 @@ int main(int argc, char** argv) {
         };
         sound(HK_PART_BAND_GUITAR, o.guitar, info.guitarPreset, o.guitarDb);
         sound(HK_PART_BAND_BASS, o.bass, info.bassPreset, o.bassDb);
+        sound(HK_PART_BAND_DRUMS, o.drums, info.drumPreset, -5.0f);
+        sound(HK_PART_BAND_KEYS, o.keys, info.keysPreset, -3.0f);
         engine.rebuildNow();
         engine.playBand();
         const int32_t bars = o.bars > 0 ? o.bars : engine.bandBars();

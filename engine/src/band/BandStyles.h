@@ -17,6 +17,17 @@
  *     R root      F fifth above     L fifth below     O octave     3 5 6 7 chord tones
  *     a a semitone under the next chord's root        . nothing
  *
+ *   Drums, four lanes of one bar each:
+ *     time    the hand keeping time, on the style's time note:  X accent  x plain  o ghost
+ *             O opens the hi-hat, and W holds a brush swirl to the end of the bar
+ *     foot    the hi-hat pedal:  x
+ *     snare   X x o, r a rim shot, s a side stick, c a clave
+ *     kick    X x o
+ *     perc    hand percussion:  c clave  b cowbell  h conga  l low conga  m muted conga  g bongo
+ *             j low bongo  s shaker  t tambourine  k wood block
+ *
+ *   Piano: C and c, a chord in the middle of the keyboard. Anything else rests.
+ *
  * Patterns run from sparse to busy, and the Busy control leans on one end or the other. Tables are
  * static data, read on the audio thread without any allocation.
  */
@@ -33,6 +44,15 @@ enum class BassLine : int32_t {
     None,     ///< The guitar's thumb is the bass.
     Walking,  ///< A new line each time, from the chords.
     Pattern,  ///< One of the style's bass patterns.
+};
+
+/** One bar of the drummer. Every lane has one character a step. */
+struct DrumBar {
+    const char* time;
+    const char* foot;
+    const char* snare;
+    const char* kick;
+    const char* perc;
 };
 
 struct BandStyle {
@@ -52,12 +72,19 @@ struct BandStyle {
     const char* guitarPreset;
     const char* bassPreset;
     const char* progression;  ///< The chart it is usually heard with.
+    std::span<const DrumBar> drums;
+    int32_t timeNote;         ///< What keeps time: a ride, a hi-hat, a shaker or a brush on the snare.
+    const char* drumPreset;
+    std::span<const char* const> keys;
+    const char* keysPreset;
+    bool drumPairs;           ///< The drums go in pairs of bars, because the clave they follow is two bars long.
 };
 
 struct BandProgression {
     const char* name;
     const char* family;
-    const char* chart;  ///< In C or A minor. The Key control moves it.
+    const char* chart;  ///< Usually in C or A minor. The Key control moves it.
+    const char* style;  ///< The style it sits best in.
 };
 
 std::span<const BandStyle> bandStyles() noexcept;

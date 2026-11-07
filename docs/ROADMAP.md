@@ -149,7 +149,7 @@ Done 2026-11-06, apart from the test by ear against Pianoteq.
 
 Done 2026-11-06, apart from listening, which needs you.
 
-- [x] **Library growth.** 547 patches in 19 categories. Each recipe is written by hand around a
+- [x] **Library growth.** 565 patches in 20 categories. Each recipe is written by hand around a
       musical idea, with Accordions (folk and jazz registers) and Style Sets (ballad, gospel, 80s
       pop, film, jazz) as new categories.
 - [x] **Automatic review.** `tools/analysis/library_check.py` catches silence, clipping, offset,
@@ -166,16 +166,24 @@ from chord progressions, with the keyboard at most giving a simple left hand.
 - [x] **Guitar engine.** Six strings, each sounding one note, with two polarisations, a wooden body
       and open strings in sympathy (`GuitarInstrument`). Fitted against a sampled nylon guitar.
 - [x] **Spanish classical.** Cedar and spruce tops, in the new Guitars category.
-- [ ] **Steel acoustics.** Dreadnought (big bass and woody mids) and Grand Auditorium (clear, even).
-- [ ] **Electric guitars.** Single-coil and humbucker, with pickups and amps, clean to overdriven.
+- [x] **Steel acoustics.** Dreadnought and Grand Auditorium.
+- [x] **Electric guitars.** Archtop, single-coil and humbucker, with pickups, a cabinet and Drive.
 - [x] **Bass guitars.** Fingered, flatwound, picked and direct (`Electric Bass` type, magnetic pickup
       and a cabinet). Still to come: slapped and fretless, which need techniques the model lacks.
 - [x] **Double bass.** Pizzicato for jazz, with a body of its own (`Double Bass` type).
-- [x] **Backing engine.** `engine/src/band/`: 17 styles and 18 progressions, with strum, pluck and
-      picking patterns and a walking bass, on two parts of its own and in any key. You choose a style
+- [x] **Backing engine.** `engine/src/band/`: 38 styles with strum, pluck and picking patterns, a
+      walking bass, a drummer and a pianist, on parts of their own and in any key. You choose a style
       and chords, with no tracks or piano rolls. A left hand can steer it.
-- [ ] **More of the band.** Steel-string and archtop rhythm guitar for jazz, brushes or a light kit, an
-      intro and a count-in, a band memory in set lists, and the band's notes in MIDI takes.
+- [x] **Drums.** `DrumKit`, a modelled kit, brushes and hand percussion, in six kits.
+- [x] **Chart library.** 76 charts with search, and My Charts for the player's own, with text import.
+- [x] **Practice.** Mute a player, go round marked bars, count-in, a set number of choruses, a tempo
+      that climbs and keys that move.
+- [ ] **More of the band.** An intro, tags and endings by style, a band memory in set lists, the
+      band's notes in MIDI takes, slapped and fretless bass.
+- [ ] **Import of other chart formats**, if a documented one is worth the work. Whatever is added, the
+      charts stay the player's own and are never shipped: see the rule below.
+- **Content rule.** Decided with the user on 2026-11-07. Ship only generic forms, traditional tunes
+  and works out of copyright worldwide. Nothing from any song book, and no in-copyright titles.
 - [ ] **Fit with reference libraries.** If a guitar library is added to Kontakt, record it with
       `tools/aurender` and fit the guitars to it, as with the pianos.
 

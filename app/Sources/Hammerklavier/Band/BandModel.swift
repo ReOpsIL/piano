@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import PianoEngine
@@ -12,34 +13,83 @@ struct BandStyleEntry: Identifiable, Hashable, Sendable {
     let swing: Float
     let beatsPerBar: Int
     let hasBass: Bool
+    let hasDrums: Bool
+    let hasKeys: Bool
     let guitarPreset: String
     let bassPreset: String
+    let drumPreset: String
+    let keysPreset: String
     let progression: String
 
     var id: Int { index }
 }
 
-/// One progression, from the engine's table.
-struct BandProgressionEntry: Identifiable, Hashable, Sendable {
-    let index: Int
-    let name: String
-    let family: String
-    let chart: String
+/// One chart: from the engine's table, or written or imported by the player.
+struct BandChartItem: Identifiable, Hashable, Sendable, Codable {
+    var name: String
+    var family: String
+    var chart: String
+    var style: String?
 
-    var id: Int { index }
+    var id: String { family + "/" + name }
+    var isUser: Bool { family == BandChartItem.userFamily }
+
+    static let userFamily = "My Charts"
+}
+
+/// The four players of the band, in the engine's order.
+enum BandPlayer: Int, CaseIterable, Identifiable, Sendable {
+    case guitar, bass, drums, keys
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .guitar: "Guitar"
+        case .bass: "Bass"
+        case .drums: "Drums"
+        case .keys: "Piano"
+        }
+    }
+
+    var part: hk_part {
+        switch self {
+        case .guitar: HK_PART_BAND_GUITAR
+        case .bass: HK_PART_BAND_BASS
+        case .drums: HK_PART_BAND_DRUMS
+        case .keys: HK_PART_BAND_KEYS
+        }
+    }
+}
+
+/// Moving through keys as the band goes round, so a form gets practised in all of them.
+enum BandKeyCycle: Int, CaseIterable, Identifiable, Sendable, Codable {
+    case off, semitones, fourths
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "Stay"
+        case .semitones: "Up a semitone"
+        case .fourths: "Up a fourth"
+        }
+    }
+
+    var step: Int { self == .semitones ? 1 : self == .fourths ? 5 : 0 }
 }
 
 /// The backing band as the UI sees it: what it is set to, and where it has got to.
 ///
-/// The player chooses a style and a progression and presses Play. Choosing a style also sets the
-/// tempo, sounds and chart it is usually heard with, so one choice is enough to start.
+/// The player chooses a style and a chart and presses Play. Choosing a style also sets the tempo,
+/// sounds and chart it is usually heard with, so one choice is enough to start.
 @MainActor
 @Observable
 final class BandModel {
     /// What is remembered between launches.
     private struct Saved: Codable {
         var style = 0
-        var progression: Int?
+        var chartID: String?
         var customChart = ""
         var key = 0
         var tempo: Float = 132
@@ -47,18 +97,23 @@ final class BandModel {
         var feel: Float = 0.5
         var swing: Float = -1
         var follow = false
-        var guitarSound = ""
-        var bassSound = ""
-        var guitarLevel: Float = -6
-        var bassLevel: Float = 0
+        var sounds = ["", "", "", ""]
+        var levels: [Float] = [-6, 0, -5, -3]
+        var muted: UInt32 = 0
+        var countIn = 0
+        var choruses = 0
+        var tempoClimb: Float = 0
+        var keyCycle = BandKeyCycle.off
     }
 
-    private static let savedKey = "backingBand"
+    private static let savedKey = "backingBand.v2"
     static let noteNames = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    private static let userChartsFile = "BandCharts.json"
 
     let styles: [BandStyleEntry]
-    let progressions: [BandProgressionEntry]
-    @ObservationIgnored private var isLoading = true
+    let builtInCharts: [BandChartItem]
+    /// The player's own. They stay on this Mac and are never part of the app.
+    private(set) var userCharts: [BandChartItem] = []
 
     private var saved: Saved {
         didSet {
@@ -69,22 +124,34 @@ final class BandModel {
         }
     }
 
+    @ObservationIgnored private var isLoading = true
+
     private(set) var isPlaying = false
     private(set) var isEnding = false
+    private(set) var isCountingIn = false
     private(set) var bar = 0
     private(set) var beat = 0
+    private(set) var pass = 0
     /// The chart as printed, one entry a bar.
     private(set) var bars: [String] = []
     /// Set when the last chart typed in could not be read.
     private(set) var chartProblem: String?
+    /// The bars going round, inclusive, or nil for the whole chart.
+    private(set) var loop: ClosedRange<Int>?
+    /// A word about the last import.
+    private(set) var importMessage: String?
 
-    /// True while the band's two parts are being built, the first time it plays.
+    /// True while the band's parts are being built, the first time it plays.
     private(set) var isStarting = false
 
     @ObservationIgnored private weak var engine: EngineHandle?
     @ObservationIgnored private var presetIndex: (String) -> Int? = { _ in nil }
     /// A part costs a whole piano model, so the band's are built when it first plays, not at launch.
     @ObservationIgnored private var partsBuilt = false
+    @ObservationIgnored private var chartsURL: URL?
+    @ObservationIgnored private var lastPass = 0
+    @ObservationIgnored private var startTempo: Float?
+    @ObservationIgnored private var startKey: Int?
 
     init() {
         styles = (0..<Int(hk_band_style_count())).compactMap { index in
@@ -92,16 +159,16 @@ final class BandModel {
             guard hk_band_get_style(Int32(index), &info) else { return nil }
             return BandStyleEntry(index: index, name: String(cString: info.name), family: String(cString: info.family),
                                   description: String(cString: info.description), tempo: info.tempo, swing: info.swing,
-                                  beatsPerBar: Int(info.beats_per_bar), hasBass: info.has_bass,
-                                  guitarPreset: String(cString: info.guitar_preset),
-                                  bassPreset: String(cString: info.bass_preset),
-                                  progression: String(cString: info.progression))
+                                  beatsPerBar: Int(info.beats_per_bar), hasBass: info.has_bass, hasDrums: info.has_drums,
+                                  hasKeys: info.has_keys, guitarPreset: String(cString: info.guitar_preset),
+                                  bassPreset: String(cString: info.bass_preset), drumPreset: String(cString: info.drum_preset),
+                                  keysPreset: String(cString: info.keys_preset), progression: String(cString: info.progression))
         }
-        progressions = (0..<Int(hk_band_progression_count())).compactMap { index in
+        builtInCharts = (0..<Int(hk_band_progression_count())).compactMap { index in
             var info = hk_band_progression_info()
             guard hk_band_get_progression(Int32(index), &info) else { return nil }
-            return BandProgressionEntry(index: index, name: String(cString: info.name),
-                                        family: String(cString: info.family), chart: String(cString: info.chart))
+            return BandChartItem(name: String(cString: info.name), family: String(cString: info.family),
+                                 chart: String(cString: info.chart), style: String(cString: info.style))
         }
         if let data = UserDefaults.standard.data(forKey: Self.savedKey),
            let restored = try? JSONDecoder().decode(Saved.self, from: data) {
@@ -110,9 +177,8 @@ final class BandModel {
             saved = Saved()
             if let first = styles.first {
                 saved.tempo = first.tempo
-                saved.guitarSound = first.guitarPreset
-                saved.bassSound = first.bassPreset
-                saved.progression = progressions.first { $0.name == first.progression }?.index
+                saved.sounds = [first.guitarPreset, first.bassPreset, first.drumPreset, first.keysPreset]
+                saved.chartID = builtInCharts.first { $0.name == first.progression }?.id
             }
         }
         isLoading = false
@@ -121,24 +187,38 @@ final class BandModel {
     // MARK: Reading
 
     var style: BandStyleEntry { styles[min(saved.style, styles.count - 1)] }
-    var progression: BandProgressionEntry? { saved.progression.flatMap { $0 < progressions.count ? progressions[$0] : nil } }
+    var charts: [BandChartItem] { builtInCharts + userCharts }
+    var chart: BandChartItem? { saved.chartID.flatMap { id in charts.first { $0.id == id } } }
     var key: Int { saved.key }
     var tempo: Float { saved.tempo }
     var busy: Float { saved.busy }
     var feel: Float { saved.feel }
     var followsLeftHand: Bool { saved.follow }
-    var guitarSound: String { saved.guitarSound }
-    var bassSound: String { saved.bassSound }
-    var guitarLevel: Float { saved.guitarLevel }
-    var bassLevel: Float { saved.bassLevel }
     /// The off-beat in use, 0.5 (straight) to 0.75.
     var swing: Float { saved.swing >= 0 ? saved.swing : style.swing }
     var customChart: String { saved.customChart }
+    var countIn: Int { saved.countIn }
+    var choruses: Int { saved.choruses }
+    var tempoClimb: Float { saved.tempoClimb }
+    var keyCycle: BandKeyCycle { saved.keyCycle }
+
+    func sound(of player: BandPlayer) -> String { saved.sounds[player.rawValue] }
+    func level(of player: BandPlayer) -> Float { saved.levels[player.rawValue] }
+    func isMuted(_ player: BandPlayer) -> Bool { saved.muted >> UInt32(player.rawValue) & 1 == 1 }
+
+    /// False when the chosen style has no such player.
+    func plays(_ player: BandPlayer) -> Bool {
+        switch player {
+        case .guitar: true
+        case .bass: style.hasBass
+        case .drums: style.hasDrums
+        case .keys: style.hasKeys
+        }
+    }
 
     /// The note the chart sounds at home on, in the chosen key.
     func keyLabel(_ key: Int) -> String {
-        let chart = progression?.chart ?? saved.customChart
-        return Self.noteNames[(Self.firstRoot(of: chart) + key) % 12]
+        Self.noteNames[(Self.firstRoot(of: chart?.chart ?? saved.customChart) + key) % 12]
     }
 
     private static func firstRoot(of chart: String) -> Int {
@@ -150,27 +230,32 @@ final class BandModel {
 
     // MARK: Choosing
 
-    /// Chooses a style, with the tempo, sounds and chart it is usually heard with.
-    func choose(style index: Int) {
+    /// Chooses a style, with the tempo and sounds it is usually heard with.
+    /// - Parameter withChart: also takes the chart it is usually heard with.
+    func choose(style index: Int, withChart: Bool = true) {
         guard styles.indices.contains(index) else { return }
         let chosen = styles[index]
         saved.style = index
         saved.swing = -1
         saved.tempo = chosen.tempo
-        saved.guitarSound = chosen.guitarPreset
-        saved.bassSound = chosen.bassPreset
+        saved.sounds = [chosen.guitarPreset, chosen.bassPreset, chosen.drumPreset, chosen.keysPreset]
+        saved.levels[BandPlayer.guitar.rawValue] = chosen.family == "Rock & Pop" ? 0 : -6
         applySounds()
-        if let match = progressions.first(where: { $0.name == chosen.progression }) {
-            saved.progression = match.index
+        if withChart, let match = builtInCharts.first(where: { $0.name == chosen.progression }) {
+            saved.chartID = match.id
             applyChart()
         }
         applySettings()
     }
 
-    func choose(progression index: Int) {
-        guard progressions.indices.contains(index) else { return }
-        saved.progression = index
+    /// Chooses a chart. With nothing playing it also brings the style it sits best in.
+    func choose(chart item: BandChartItem) {
+        saved.chartID = item.id
+        clearLoop()
         applyChart()
+        if !isPlaying, let wanted = item.style, let match = styles.first(where: { $0.name == wanted }), match != style {
+            choose(style: match.index, withChart: false)
+        }
     }
 
     func choose(key: Int) {
@@ -187,24 +272,118 @@ final class BandModel {
         }
         chartProblem = nil
         saved.customChart = text
-        saved.progression = nil
+        saved.chartID = nil
         saved.key = 0
+        clearLoop()
         readChart()
     }
 
-    func setCustomChartProblemCleared() { chartProblem = nil }
+    func clearChartProblem() { chartProblem = nil }
 
     func setTempo(_ value: Float) { saved.tempo = min(max(value.rounded(), 40), 300); applySettings() }
     func setBusy(_ value: Float) { saved.busy = min(max(value, 0), 1); applySettings() }
     func setFeel(_ value: Float) { saved.feel = min(max(value, 0), 1); applySettings() }
     func setSwing(_ value: Float) { saved.swing = min(max(value, 0.5), 0.75); applySettings() }
-    func resetSwing() { saved.swing = -1; applySettings() }
     func setFollowsLeftHand(_ value: Bool) { saved.follow = value; applySettings() }
+    func setCountIn(_ value: Int) { saved.countIn = min(max(value, 0), 4); applySettings() }
+    func setChoruses(_ value: Int) { saved.choruses = min(max(value, 0), 64); applySettings() }
+    func setTempoClimb(_ value: Float) { saved.tempoClimb = min(max(value.rounded(), 0), 20) }
+    func setKeyCycle(_ value: BandKeyCycle) { saved.keyCycle = value }
 
-    func setGuitarSound(_ name: String) { saved.guitarSound = name; applySounds() }
-    func setBassSound(_ name: String) { saved.bassSound = name; applySounds() }
-    func setGuitarLevel(_ value: Float) { saved.guitarLevel = value; applyLevels() }
-    func setBassLevel(_ value: Float) { saved.bassLevel = value; applyLevels() }
+    func setSound(_ name: String, of player: BandPlayer) {
+        saved.sounds[player.rawValue] = name
+        applySounds()
+    }
+
+    func setLevel(_ value: Float, of player: BandPlayer) {
+        saved.levels[player.rawValue] = value
+        applyLevels()
+    }
+
+    func toggleMute(_ player: BandPlayer) {
+        saved.muted ^= 1 << UInt32(player.rawValue)
+        applySettings()
+    }
+
+    /// A click on a bar: sets the start of a loop, then its end. Another click clears it.
+    func tapBar(_ index: Int) {
+        if let current = loop {
+            if current.count == 1, index > current.lowerBound {
+                loop = current.lowerBound...index
+            } else {
+                loop = nil
+            }
+        } else {
+            loop = index...index
+        }
+        applySettings()
+    }
+
+    private func clearLoop() {
+        guard loop != nil else { return }
+        loop = nil
+        applySettings()
+    }
+
+    // MARK: My Charts
+
+    /// Keeps a chart in the player's own library, replacing one of the same name.
+    func saveChart(named name: String, chart text: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let engine, hk_engine_band_set_chart(engine.pointer, text, Int32(saved.key)) else {
+            chartProblem = "That needs a name, and chords that can be read."
+            return
+        }
+        let item = BandChartItem(name: trimmed, family: BandChartItem.userFamily, chart: text, style: style.name)
+        userCharts.removeAll { $0.name == trimmed }
+        userCharts.append(item)
+        userCharts.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        writeUserCharts()
+        chartProblem = nil
+        saved.chartID = item.id
+        saved.key = 0
+        applyChart()
+    }
+
+    func delete(_ item: BandChartItem) {
+        userCharts.removeAll { $0.id == item.id }
+        writeUserCharts()
+        if saved.chartID == item.id { saved.chartID = nil }
+    }
+
+    /// Reads charts from a text file: a title on one line, its chords below, and a blank line between.
+    func importCharts(from url: URL) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            importMessage = "That file could not be read."
+            return
+        }
+        let parsed = BandChartText.parse(text)
+        var added = 0, skipped = 0
+        for entry in parsed {
+            guard let engine, hk_engine_band_set_chart(engine.pointer, entry.chart, 0) else {
+                skipped += 1
+                continue
+            }
+            userCharts.removeAll { $0.name == entry.name }
+            userCharts.append(BandChartItem(name: entry.name, family: BandChartItem.userFamily, chart: entry.chart, style: style.name))
+            added += 1
+        }
+        userCharts.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        writeUserCharts()
+        applyChart()
+        importMessage = skipped == 0 ? "Added \(added) charts." : "Added \(added), and left out \(skipped) that could not be read."
+    }
+
+    private func loadUserCharts() {
+        guard let chartsURL, let data = try? Data(contentsOf: chartsURL),
+              let items = try? JSONDecoder().decode([BandChartItem].self, from: data) else { return }
+        userCharts = items
+    }
+
+    private func writeUserCharts() {
+        guard let chartsURL, let data = try? JSONEncoder().encode(userCharts) else { return }
+        try? data.write(to: chartsURL, options: .atomic)
+    }
 
     // MARK: Playing
 
@@ -217,20 +396,22 @@ final class BandModel {
             return
         }
         applySettings()
+        lastPass = 0
+        startTempo = saved.tempo
+        startKey = saved.key
         if partsBuilt {
             hk_engine_band_play(engine.pointer)
             return
         }
         // The first time: built away from the main thread, so the window does not stall.
         isStarting = true
-        let guitar = presetIndex(saved.guitarSound).map { Int32($0) } ?? -1
-        let bass = presetIndex(saved.bassSound).map { Int32($0) } ?? -1
-        let levels = (saved.guitarLevel, saved.bassLevel)
+        let presets = BandPlayer.allCases.map { (player: $0, index: presetIndex(sound(of: $0)), level: level(of: $0)) }
+            .map { (part: $0.player.part, index: Int32($0.index ?? -1), level: $0.level) }
         Task.detached { [weak self] in
-            hk_engine_apply_part_preset(engine.pointer, HK_PART_BAND_GUITAR, guitar)
-            hk_engine_apply_part_preset(engine.pointer, HK_PART_BAND_BASS, bass)
-            Self.setLevel(levels.0, of: HK_PART_BAND_GUITAR, on: engine)
-            Self.setLevel(levels.1, of: HK_PART_BAND_BASS, on: engine)
+            for preset in presets {
+                hk_engine_apply_part_preset(engine.pointer, preset.part, preset.index)
+                Self.setLevel(preset.level, of: preset.part, on: engine)
+            }
             hk_engine_band_play(engine.pointer)
             await self?.finishedStarting()
         }
@@ -252,10 +433,12 @@ final class BandModel {
 
     /// Gives the model an engine. Everything is sent again, because a new engine starts blank.
     @discardableResult
-    func attach(_ engine: EngineHandle, presetIndex: @escaping (String) -> Int?) -> Bool {
+    func attach(_ engine: EngineHandle, directory: URL, presetIndex: @escaping (String) -> Int?) -> Bool {
         guard self.engine !== engine else { return false }
         self.engine = engine
         self.presetIndex = presetIndex
+        chartsURL = directory.appendingPathComponent(Self.userChartsFile)
+        loadUserCharts()
         partsBuilt = false
         applyChart()
         applySettings()
@@ -265,15 +448,38 @@ final class BandModel {
     func update(from engine: EngineHandle) {
         var status = hk_band_status()
         hk_engine_band_get_status(engine.pointer, &status)
-        if isPlaying != status.playing { isPlaying = status.playing }
+        if isPlaying != status.playing {
+            isPlaying = status.playing
+            if !status.playing { finishedPlaying() }
+        }
         if isEnding != status.ending { isEnding = status.ending }
+        if isCountingIn != status.counting_in { isCountingIn = status.counting_in }
         if bar != Int(status.bar) { bar = Int(status.bar) }
         if beat != Int(status.beat) { beat = Int(status.beat) }
+        if pass != Int(status.pass) {
+            pass = Int(status.pass)
+            if pass > lastPass {
+                lastPass = pass
+                nextPass()
+            }
+        }
+    }
+
+    /// Practice: each time round is a little faster, or in another key.
+    private func nextPass() {
+        if saved.tempoClimb > 0 { setTempo(saved.tempo + saved.tempoClimb) }
+        if saved.keyCycle != .off { choose(key: saved.key + saved.keyCycle.step) }
+    }
+
+    /// Back to where practice started, so the next run does not begin at the top speed.
+    private func finishedPlaying() {
+        if saved.tempoClimb > 0, let startTempo { setTempo(startTempo) }
+        if saved.keyCycle != .off, let startKey { choose(key: startKey) }
     }
 
     private func applyChart() {
         guard let engine else { return }
-        let text = progression?.chart ?? saved.customChart
+        let text = chart?.chart ?? saved.customChart
         guard !text.isEmpty else { return }
         hk_engine_band_set_chart(engine.pointer, text, Int32(saved.key))
         chartProblem = nil
@@ -282,7 +488,7 @@ final class BandModel {
 
     private func readChart() {
         guard let engine else { return }
-        var buffer = [CChar](repeating: 0, count: 8192)
+        var buffer = [CChar](repeating: 0, count: 16384)
         hk_engine_band_get_chart(engine.pointer, &buffer, Int32(buffer.count))
         bars = String(cString: buffer).components(separatedBy: " | ")
     }
@@ -291,25 +497,25 @@ final class BandModel {
         guard let engine else { return }
         var settings = hk_band_settings(style: Int32(saved.style), tempo: saved.tempo, swing: saved.swing,
                                         busy: saved.busy, feel: saved.feel, follow_left_hand: saved.follow,
-                                        split_midi: 59)
+                                        split_midi: 59, muted: saved.muted,
+                                        loop_first: Int32(loop?.lowerBound ?? -1), loop_last: Int32(loop?.upperBound ?? -1),
+                                        count_in: Int32(saved.countIn), choruses: Int32(saved.choruses))
         hk_engine_band_set_settings(engine.pointer, &settings)
     }
 
     private func applySounds() {
         guard let engine, partsBuilt else { return }
-        if let index = presetIndex(saved.guitarSound) {
-            hk_engine_apply_part_preset(engine.pointer, HK_PART_BAND_GUITAR, Int32(index))
-        }
-        if let index = presetIndex(saved.bassSound) {
-            hk_engine_apply_part_preset(engine.pointer, HK_PART_BAND_BASS, Int32(index))
+        for player in BandPlayer.allCases {
+            if let index = presetIndex(sound(of: player)) {
+                hk_engine_apply_part_preset(engine.pointer, player.part, Int32(index))
+            }
         }
         applyLevels()
     }
 
     private func applyLevels() {
         guard let engine, partsBuilt else { return }
-        Self.setLevel(saved.guitarLevel, of: HK_PART_BAND_GUITAR, on: engine)
-        Self.setLevel(saved.bassLevel, of: HK_PART_BAND_BASS, on: engine)
+        for player in BandPlayer.allCases { Self.setLevel(level(of: player), of: player.part, on: engine) }
     }
 
     private nonisolated static func setLevel(_ level: Float, of part: hk_part, on engine: EngineHandle) {
@@ -317,5 +523,24 @@ final class BandModel {
         hk_engine_get_part(engine.pointer, part, &settings)
         settings.level_db = level
         hk_engine_set_part(engine.pointer, part, &settings)
+    }
+}
+
+/// Reads the plain text format of chart files.
+enum BandChartText {
+    /// Blocks are split by a blank line. A block's first line is its title, and the rest its chords.
+    static func parse(_ text: String) -> [(name: String, chart: String)] {
+        var entries: [(name: String, chart: String)] = []
+        var block: [String] = []
+        func finish() {
+            if block.count >= 2 { entries.append((block[0], block.dropFirst().joined(separator: " | "))) }
+            block = []
+        }
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { finish() } else { block.append(trimmed) }
+        }
+        finish()
+        return entries
     }
 }

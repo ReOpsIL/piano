@@ -259,6 +259,19 @@ enum class ParamId : int32_t {
     GuitarStretch,
     GuitarStop,
 
+    // Drums
+    DrumKit,
+    DrumTune,
+    DrumRing,
+    DrumWires,
+    DrumHardness,
+    DrumKickLevel,
+    DrumSnareLevel,
+    DrumCymbalLevel,
+    DrumWidth,
+
+    GuitarDrive,
+
     Count
 };
 
@@ -280,7 +293,8 @@ inline constexpr uint32_t kMaskSynth = 1u << 3;
 inline constexpr uint32_t kMaskParticles = 1u << 4;
 inline constexpr uint32_t kMaskModal = 1u << 5;
 inline constexpr uint32_t kMaskGuitar = 1u << 6;
-inline constexpr uint32_t kMaskAll = kMaskGuitar | kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles | kMaskModal;
+inline constexpr uint32_t kMaskDrums = 1u << 7;
+inline constexpr uint32_t kMaskAll = kMaskDrums | kMaskGuitar | kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles | kMaskModal;
 
 /** Display group (mirrors hk_group_info). */
 struct GroupSpec {
@@ -305,7 +319,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 35;
+inline constexpr size_t kNumGroups = 37;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

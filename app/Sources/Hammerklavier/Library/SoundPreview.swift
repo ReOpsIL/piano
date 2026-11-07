@@ -26,6 +26,7 @@ enum PreviewPhrase {
     }
 
     static func notes(category: String, tags: [String]) -> [PreviewNote] {
+        if category == "Drums" { return groove }
         if category == basses { return bassLine }
         if category == linesCategory {
             return tags.contains("bass") ? bassLine : leadLine
@@ -47,6 +48,14 @@ enum PreviewPhrase {
 
     static let heldChord: [PreviewNote] = [48, 60, 64, 67].map {
         PreviewNote(start: 0, note: $0, velocity: 0.62, length: 2200)
+    }
+
+    /// A bar of plain time on kick, snare and hi-hat.
+    static let groove: [PreviewNote] = stride(from: 0, to: 8, by: 1).flatMap { step -> [PreviewNote] in
+        var hits = [PreviewNote(start: step * 170, note: 42, velocity: step % 2 == 0 ? 0.55 : 0.4, length: 80)]
+        if step % 4 == 0 { hits.append(PreviewNote(start: step * 170, note: 36, velocity: 0.75, length: 80)) }
+        if step % 4 == 2 { hits.append(PreviewNote(start: step * 170, note: 38, velocity: 0.72, length: 80)) }
+        return hits
     }
 
     static let bassLine: [PreviewNote] = [

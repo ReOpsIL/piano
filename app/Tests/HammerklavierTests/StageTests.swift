@@ -269,3 +269,41 @@ final class DemoTests: XCTestCase {
         XCTAssertEqual(Set(Demo.all.map(\.title)).count, Demo.all.count)
     }
 }
+
+final class BandChartTextTests: XCTestCase {
+    func testAFileBecomesOneChartPerBlock() {
+        let parsed = BandChartText.parse("""
+        First Tune
+        Dm7 G7 | Cmaj7
+
+        Second Tune
+        Am | F
+        C | G
+
+
+        A title with no chords is left out
+        """)
+        XCTAssertEqual(parsed.map(\.name), ["First Tune", "Second Tune"])
+        XCTAssertEqual(parsed[0].chart, "Dm7 G7 | Cmaj7")
+        XCTAssertEqual(parsed[1].chart, "Am | F | C | G")
+    }
+}
+
+@MainActor
+final class BandModelTests: XCTestCase {
+    func testEveryChartNamesAStyleThatExists() {
+        let band = BandModel()
+        XCTAssertGreaterThan(band.styles.count, 30)
+        XCTAssertGreaterThan(band.builtInCharts.count, 70)
+        for chart in band.builtInCharts {
+            XCTAssertTrue(band.styles.contains { $0.name == chart.style }, chart.name)
+        }
+    }
+
+    func testAKeyCycleAndAChartsOwnStyle() {
+        XCTAssertEqual(BandKeyCycle.fourths.step, 5)
+        XCTAssertEqual(BandKeyCycle.semitones.step, 1)
+        XCTAssertEqual(BandKeyCycle.off.step, 0)
+    }
+}
+

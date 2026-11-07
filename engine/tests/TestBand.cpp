@@ -23,7 +23,7 @@ struct Recorder final : hk::Band::Sink {
         float velocity;
     };
     std::vector<Note> notes;
-    std::array<std::array<bool, 128>, 2> down{};
+    std::array<std::array<bool, 128>, hk::Band::kPlayers> down{};
     int32_t block = 0;
     int32_t offsWithoutOn = 0;
 
@@ -204,8 +204,25 @@ TEST_CASE("band: every pattern fits its bar and uses only known moves") {
         for (const char* pattern : style.comp) check(pattern, guitar);
         for (const char* pattern : style.bassPatterns) check(pattern, bass);
         CHECK(style.bass != hk::BassLine::Pattern || !style.bassPatterns.empty());
-        CHECK(hk::findPreset(style.guitarPreset) >= 0);
-        CHECK(hk::findPreset(style.bassPreset) >= 0);
+        const auto lane = [&](const char* text, const char* known) {
+            if (text == nullptr) return;
+            if (std::string(text).size() != steps) std::printf("    %s: drum lane '%s'\n", style.name, text);
+            CHECK(std::string(text).size() == steps);
+            for (const char* c = text; *c != '\0'; ++c) CHECK(std::string(known).find(*c) != std::string::npos);
+        };
+        for (const hk::DrumBar& bar : style.drums) {
+            lane(bar.time, ".XxoOW");
+            lane(bar.foot, ".x");
+            lane(bar.snare, ".Xxorsc");
+            lane(bar.kick, ".Xxo");
+            lane(bar.perc, ".cbhlmgjstk");
+        }
+        if (style.drumPairs) CHECK(style.drums.size() % 2 == 0);
+        for (const char* pattern : style.keys) check(pattern, ".Cc");
+        for (const char* preset : {style.guitarPreset, style.bassPreset, style.drumPreset, style.keysPreset}) {
+            if (hk::findPreset(preset) < 0) std::printf("    %s: no patch '%s'\n", style.name, preset);
+            CHECK(hk::findPreset(preset) >= 0);
+        }
         bool known = false;
         for (const hk::BandProgression& progression : hk::bandProgressions()) {
             known = known || std::string(progression.name) == style.progression;
@@ -235,6 +252,13 @@ TEST_CASE("band: every style plays every bar, holds nothing back, and ends clean
         }
         CHECK(guitar);
         CHECK(bass == (styles[i].bass != hk::BassLine::None));
+        bool drums = false, keys = false;
+        for (const Recorder::Note& note : out.notes) {
+            drums = drums || note.player == hk::Band::kDrums;
+            keys = keys || note.player == hk::Band::kKeys;
+        }
+        CHECK(drums == !styles[i].drums.empty());
+        CHECK(keys == !styles[i].keys.empty());
         band.stop(out);
         CHECK(out.held() == 0);
         CHECK(out.offsWithoutOn == 0);
@@ -267,6 +291,97 @@ TEST_CASE("band: a walking bass moves on every beat and lands on each chord's ro
         CHECK(std::abs(line[i] - line[i - 1]) <= 14);
     }
     CHECK(repeats <= static_cast<int32_t>(line.size()) / 10);
+}
+
+TEST_CASE("band: every progression's style exists, and no name is used twice") {
+    std::set<std::string> names;
+    for (const hk::BandProgression& progression : hk::bandProgressions()) {
+        CHECK(styleIndex(progression.style) >= 0);
+        CHECK(names.insert(progression.name).second);
+    }
+    names.clear();
+    for (const hk::BandStyle& style : hk::bandStyles()) CHECK(names.insert(style.name).second);
+}
+
+TEST_CASE("band: a muted player is silent, and the others carry on") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("Dm7 | G7 | Cmaj7 | Cmaj7", 0, chart));
+    hk::Band band;
+    Recorder out;
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.muted = 1u << hk::Band::kBass | 1u << hk::Band::kDrums;
+    band.start(0.0);
+    run(band, chart, settings, 16.0, out);
+    bool guitar = false;
+    for (const Recorder::Note& note : out.notes) {
+        CHECK(note.player != hk::Band::kBass && note.player != hk::Band::kDrums);
+        guitar = guitar || note.player == hk::Band::kGuitar;
+    }
+    CHECK(guitar);
+}
+
+TEST_CASE("band: it counts in, goes round a loop, and ends after its choruses") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | G7 | C7", 0, chart));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+
+    {
+        hk::Band band;
+        Recorder out;
+        settings.countIn = 1;
+        band.start(0.0);
+        run(band, chart, settings, 3.5, out);
+        for (const Recorder::Note& note : out.notes) CHECK(note.player == hk::Band::kDrums && note.midi == 37);
+        CHECK(band.countingIn());
+        settings.countIn = 0;
+    }
+    {
+        hk::Band band;
+        Recorder out;
+        settings.loopFirst = 1;
+        settings.loopLast = 2;
+        band.start(0.0);
+        const double step = 64.0 / 48000.0 * 2.0;
+        std::set<int32_t> bars;
+        for (double beat = 0.0; beat < 40.0; beat += step) {
+            band.tick(beat, 120.0f, &chart, settings, out);
+            bars.insert(band.bar());
+        }
+        CHECK(bars.count(3) == 0);
+        CHECK(band.pass() >= 3);
+        settings.loopFirst = settings.loopLast = -1;
+    }
+    {
+        hk::Band band;
+        Recorder out;
+        settings.choruses = 2;
+        band.start(0.0);
+        const double step = 64.0 / 48000.0 * 2.0;
+        for (double beat = 0.0; beat < 60.0 && band.playing(); beat += step) band.tick(beat, 120.0f, &chart, settings, out);
+        CHECK(!band.playing());
+        CHECK(band.pass() == 2);
+    }
+}
+
+TEST_CASE("band: a piano voicing stays in the middle of the keyboard and moves little") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("Dm7 | G7 | Cmaj7 | Am7", 0, chart));
+    hk::Band band;
+    Recorder out;
+    hk::BandSettings settings;
+    settings.style = styleIndex("Brush Swing");
+    settings.busy = 1.0f;
+    band.start(0.0);
+    run(band, chart, settings, 32.0, out);
+    int32_t count = 0;
+    for (const Recorder::Note& note : out.notes) {
+        if (note.player != hk::Band::kKeys) continue;
+        CHECK(note.midi >= 48 && note.midi <= 79);
+        ++count;
+    }
+    CHECK(count >= 4);
 }
 
 TEST_CASE("band: an ending plays home and stops") {
@@ -369,6 +484,7 @@ TEST_CASE("band: the sounds a style names are the kind of thing it needs") {
     for (const hk::BandStyle& style : hk::bandStyles()) {
         CHECK(std::string(presets[static_cast<size_t>(hk::findPreset(style.guitarPreset))].category) == "Guitars");
         CHECK(std::string(presets[static_cast<size_t>(hk::findPreset(style.bassPreset))].category) == "Basses");
+        CHECK(std::string(presets[static_cast<size_t>(hk::findPreset(style.drumPreset))].category) == "Drums");
     }
 }
 

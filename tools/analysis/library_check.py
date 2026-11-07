@@ -79,8 +79,10 @@ def main() -> int:
             if args.only and category != args.only:
                 continue
             out = os.path.join(tmp, "p.wav")
-            subprocess.run([RENDER, "--out", out, "--preset", str(index), "--notes", "48:0.7,60:0.7,64:0.7,67:0.7",
-                            "--hold", "2", "--tail", "3"], check=True, capture_output=True)
+            # A kit is heard in a groove: its keys are separate drums, so a chord says nothing about it.
+            phrase = (["--seq", ",".join(f"{t * 0.25}:{n}:0.7:0.1" for t in range(8) for n in ([36, 42] if t % 4 == 0 else [38, 42] if t % 4 == 2 else [42]))]
+                      if category == "Drums" else ["--notes", "48:0.7,60:0.7,64:0.7,67:0.7", "--hold", "2"])
+            subprocess.run([RENDER, "--out", out, "--preset", str(index), *phrase, "--tail", "3"], check=True, capture_output=True)
             x, fs = load_channels(out)
             found = []
             peak = float(np.max(np.abs(x)))

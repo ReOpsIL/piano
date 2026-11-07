@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The band: choose a style and a chart, press Play, and play over it.
@@ -6,15 +7,13 @@ struct BandPage: View {
 
     var body: some View {
         let band = controller.band
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
                 BandPlayButton(band: band)
                 BandMenu(title: "Style", value: band.style.name, id: "band-style",
                          sections: Self.sections(band.styles.map { ($0.family, $0.name) }),
                          selected: band.style.index) { band.choose(style: $0) }
-                BandMenu(title: "Chords", value: band.progression?.name ?? "Your chart", id: "band-chords",
-                         sections: Self.sections(band.progressions.map { ($0.family, $0.name) }),
-                         selected: band.progression?.index ?? -1) { band.choose(progression: $0) }
+                BandLibraryButton(band: band)
                 BandMenu(title: "Key", value: band.keyLabel(band.key), id: "band-key", width: 64,
                          sections: [("", (0..<12).map { ($0, band.keyLabel($0)) })],
                          selected: band.key) { band.choose(key: $0) }
@@ -22,46 +21,34 @@ struct BandPage: View {
                            step: 1, defaultValue: Double(band.style.tempo), nudge: 1) { band.setTempo(Float($0)) }
                     .frame(width: 150)
                 Spacer(minLength: 0)
+                if band.isPlaying {
+                    Text(band.isCountingIn ? "COUNT-IN" : "CHORUS \(band.pass + 1)")
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.led)
+                }
             }
-            Text(band.style.description)
-                .font(.system(size: 11))
-                .foregroundStyle(Palette.textSecondary)
-                .lineLimit(1)
 
             BandChartView(band: band)
 
-            HStack(spacing: 10) {
-                BandMenu(title: "Guitar", value: band.guitarSound, id: "band-guitar", width: 160,
-                         sections: named(guitars), selected: guitars.firstIndex(of: band.guitarSound) ?? -1) {
-                    band.setGuitarSound(guitars[$0])
-                }
-                ScrubField(label: "Level", text: Self.decibels(band.guitarLevel), value: Double(band.guitarLevel),
-                           range: -30...6, step: 1, defaultValue: -6, nudge: 1) { band.setGuitarLevel(Float($0)) }
-                    .frame(width: 150)
-                if band.style.hasBass {
-                    BandMenu(title: "Bass", value: band.bassSound, id: "band-bass", width: 160,
-                             sections: named(basses), selected: basses.firstIndex(of: band.bassSound) ?? -1) {
-                        band.setBassSound(basses[$0])
-                    }
-                    ScrubField(label: "Level", text: Self.decibels(band.bassLevel), value: Double(band.bassLevel),
-                               range: -30...6, step: 1, defaultValue: 0, nudge: 1) { band.setBassLevel(Float($0)) }
-                        .frame(width: 150)
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(BandPlayer.allCases) { player in
+                    BandPlayerStrip(player: player, band: band, sounds: sounds(for: player))
                 }
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ScrubField(label: "Busy", text: Self.percent(band.busy), value: Double(band.busy), range: 0...1,
                            step: 0.01, defaultValue: 0.5, nudge: 0.05) { band.setBusy(Float($0)) }
-                    .frame(width: 150)
+                    .frame(width: 136)
                     .help("How much the band plays: sparse at the bottom, busy at the top.")
                 ScrubField(label: "Feel", text: Self.percent(band.feel), value: Double(band.feel), range: 0...1,
                            step: 0.01, defaultValue: 0.5, nudge: 0.05) { band.setFeel(Float($0)) }
-                    .frame(width: 150)
+                    .frame(width: 136)
                     .help("How far timing and touch stray from exact.")
                 ScrubField(label: "Swing", text: Self.percent(band.swing), value: Double(band.swing),
                            range: 0.5...0.75, step: 0.005, defaultValue: Double(band.style.swing), nudge: 0.01) { band.setSwing(Float($0)) }
-                    .frame(width: 150)
+                    .frame(width: 136)
                     .help("How late the off-beats fall. A triplet swing is about 67%.")
                 Toggle(isOn: Binding(get: { band.followsLeftHand }, set: { band.setFollowsLeftHand($0) })) {
                     Text("Left hand sets the chords")
@@ -72,25 +59,42 @@ struct BandPage: View {
                 .help("While the band plays, the chord held below middle C replaces the chart, and those keys do not sound.")
                 Spacer(minLength: 0)
             }
+
+            HStack(spacing: 8) {
+                ScrubField(label: "Count-In", text: band.countIn == 0 ? "Off" : "\(band.countIn) bar", value: Double(band.countIn),
+                           range: 0...4, step: 1, defaultValue: 0, nudge: 1) { band.setCountIn(Int($0)) }
+                    .frame(width: 136)
+                ScrubField(label: "Choruses", text: band.choruses == 0 ? "On" : "\(band.choruses)", value: Double(band.choruses),
+                           range: 0...64, step: 1, defaultValue: 0, nudge: 1) { band.setChoruses(Int($0)) }
+                    .frame(width: 136)
+                    .help("How many times round before it ends itself. At the bottom it goes on until you stop it.")
+                ScrubField(label: "Climb", text: band.tempoClimb == 0 ? "Off" : "+\(Int(band.tempoClimb))", value: Double(band.tempoClimb),
+                           range: 0...20, step: 1, defaultValue: 0, nudge: 1) { band.setTempoClimb(Float($0)) }
+                    .frame(width: 136)
+                    .help("Beats per minute added each time round, to build up speed.")
+                BandMenu(title: "", value: "Keys: " + band.keyCycle.title, id: "band-cycle", width: 170,
+                         sections: [("", BandKeyCycle.allCases.map { ($0.rawValue, $0.title) })],
+                         selected: band.keyCycle.rawValue) { band.setKeyCycle(BandKeyCycle(rawValue: $0) ?? .off) }
+                    .help("Moves through the keys each time round, so a form gets played in all twelve.")
+                Spacer(minLength: 0)
+            }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .recessedWell(cornerRadius: 12)
     }
 
-    private var guitars: [String] {
-        controller.library.items.filter { $0.category == "Guitars" }.map(\.name)
+    private func sounds(for player: BandPlayer) -> [String] {
+        let items = controller.library.items
+        switch player {
+        case .guitar: return items.filter { $0.category == "Guitars" }.map(\.name)
+        case .bass: return items.filter { $0.category == "Basses" || ($0.category == "Bass & Leads" && $0.tags.contains("bass")) }.map(\.name)
+        case .drums: return items.filter { $0.category == "Drums" }.map(\.name)
+        case .keys: return items.filter { ["Grand Pianos", "Uprights & Vintage", "Electric Pianos"].contains($0.category) }.map(\.name)
+        }
     }
 
-    private var basses: [String] {
-        controller.library.items.filter { $0.category == "Basses" || ($0.category == "Bass & Leads" && $0.tags.contains("bass")) }.map(\.name)
-    }
-
-    private func named(_ names: [String]) -> [(String, [(Int, String)])] {
-        [("", Array(names.enumerated()).map { ($0.offset, $0.element) })]
-    }
-
-    private static func sections(_ entries: [(family: String, name: String)]) -> [(String, [(Int, String)])] {
+    static func sections(_ entries: [(family: String, name: String)]) -> [(String, [(Int, String)])] {
         var sections: [(String, [(Int, String)])] = []
         for (index, entry) in entries.enumerated() {
             if sections.last?.0 == entry.family {
@@ -102,11 +106,42 @@ struct BandPage: View {
         return sections
     }
 
-    private static func decibels(_ value: Float) -> String {
-        value > 0 ? "+\(Int(value)) dB" : "\(Int(value)) dB"
-    }
-
     private static func percent(_ value: Float) -> String { "\(Int((value * 100).rounded()))%" }
+}
+
+/// One player: on or off, which sound, how loud.
+private struct BandPlayerStrip: View {
+    let player: BandPlayer
+    let band: BandModel
+    let sounds: [String]
+
+    var body: some View {
+        let isPlaying = band.plays(player)
+        HStack(alignment: .bottom, spacing: 4) {
+            Button { band.toggleMute(player) } label: {
+                Circle()
+                    .fill(band.isMuted(player) ? Palette.well : Palette.led)
+                    .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
+                    .frame(width: 12, height: 12)
+                    .padding(.bottom, 7)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help(band.isMuted(player) ? "\(player.title) is out: press to bring it back." : "Take \(player.title.lowercased()) out, and play that part yourself.")
+            .accessibilityLabel("\(player.title) \(band.isMuted(player) ? "out" : "in")")
+
+            BandMenu(title: player.title, value: isPlaying ? band.sound(of: player) : "Not in this style", id: "band-\(player.title)", width: 128,
+                     sections: [("", Array(sounds.enumerated()).map { ($0.offset, $0.element) })],
+                     selected: sounds.firstIndex(of: band.sound(of: player)) ?? -1) { band.setSound(sounds[$0], of: player) }
+            let level = band.level(of: player)
+            ScrubField(label: "", text: "\(Int(level))", value: Double(level), range: -30...6, step: 1,
+                       defaultValue: 0, nudge: 1) { band.setLevel(Float($0), of: player) }
+                .frame(width: 92)
+                .help("\(player.title) level in dB")
+        }
+        .opacity(isPlaying ? 1 : 0.45)
+    }
 }
 
 /// Play, End and Stop. One press ends at the next bar on a last chord; a second stops at once.
@@ -124,7 +159,7 @@ struct BandPlayButton: View {
                     .tracking(1.2)
             }
             .foregroundStyle(band.isPlaying ? Palette.led : Palette.accentHot)
-            .frame(width: 78, height: 30)
+            .frame(width: 78, height: 28)
             .background(Capsule().fill(Palette.well))
             .overlay(Capsule().strokeBorder(band.isPlaying ? Palette.led.opacity(0.5) : Palette.accent.opacity(0.4), lineWidth: 1))
             .contentShape(Capsule())
@@ -137,7 +172,7 @@ struct BandPlayButton: View {
 }
 
 /// A labelled menu that also steps with the scroll wheel while the pointer is over it.
-private struct BandMenu: View {
+struct BandMenu: View {
     let title: String
     let value: String
     let id: String
@@ -150,9 +185,11 @@ private struct BandMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(Typography.caption)
-                .foregroundStyle(Palette.textTertiary)
+            if !title.isEmpty {
+                Text(title)
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.textTertiary)
+            }
             Menu {
                 ForEach(sections, id: \.0) { section in
                     Section(section.0) {
@@ -162,21 +199,7 @@ private struct BandMenu: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
-                    Text(value)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Palette.accentHot)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(Palette.textTertiary)
-                }
-                .padding(.horizontal, 12)
-                .frame(width: width, height: 26)
-                .background(Capsule().fill(Palette.well))
-                .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-                .contentShape(Capsule())
+                BandCapsule(text: value, width: width, symbol: "chevron.up.chevron.down")
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -208,18 +231,44 @@ private struct BandMenu: View {
     }
 }
 
-/// The chart, a bar to a cell, lit where the band has got to. Press Edit to type your own.
+/// The look shared by the band's pickers.
+struct BandCapsule: View {
+    let text: String
+    let width: CGFloat
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(Palette.accentHot)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Image(systemName: symbol)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(Palette.textTertiary)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: width, height: 26)
+        .background(Capsule().fill(Palette.well))
+        .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
+        .contentShape(Capsule())
+    }
+}
+
+/// The chart, a bar to a cell, lit where the band has got to. Click two bars to go round them.
 private struct BandChartView: View {
     let band: BandModel
 
     @State private var isEditing = false
     @State private var text = ""
+    @State private var name = ""
     @FocusState private var focused: Bool
 
     private var columns: Int { band.bars.count > 16 ? 8 : 4 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             if isEditing {
                 HStack(spacing: 8) {
                     TextField("Dm7 G7 | Cmaj7 | Cmaj7", text: $text)
@@ -227,50 +276,81 @@ private struct BandChartView: View {
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(Palette.textPrimary)
                         .focused($focused)
-                        .onSubmit(commit)
+                        .onSubmit(use)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
                         .recessedWell(cornerRadius: 8)
-                    Button("Use", action: commit).buttonStyle(.plain).foregroundStyle(Palette.accentHot)
+                    Button("Use", action: use).buttonStyle(.plain).foregroundStyle(Palette.accentHot)
                     Button("Cancel") { isEditing = false }.buttonStyle(.plain).foregroundStyle(Palette.textSecondary)
                 }
-                if let problem = band.chartProblem {
-                    Text(problem).font(.system(size: 11)).foregroundStyle(Palette.warning)
-                } else {
-                    Text("Bars split by |, and chords share a bar evenly. A dot holds a chord: C . . G7")
-                        .font(.system(size: 11)).foregroundStyle(Palette.textTertiary)
+                HStack(spacing: 8) {
+                    TextField("Name, to keep it in My Charts", text: $name)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .frame(width: 260, height: 24)
+                        .recessedWell(cornerRadius: 8)
+                    Button("Save to My Charts") {
+                        band.saveChart(named: name, chart: text)
+                        if band.chartProblem == nil { isEditing = false }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.accentHot)
+                    Spacer()
                 }
+                Text(band.chartProblem ?? "Bars split by |, and chords share a bar evenly. A dot holds a chord: C . . G7")
+                    .font(.system(size: 11))
+                    .foregroundStyle(band.chartProblem == nil ? Palette.textTertiary : Palette.warning)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: columns), spacing: 3) {
                     ForEach(Array(band.bars.enumerated()), id: \.offset) { index, chords in
-                        let isHere = band.isPlaying && index == band.bar
-                        Text(chords)
-                            .font(.system(size: columns > 4 ? 10 : 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(isHere ? Palette.surfaceBottom : Palette.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, minHeight: columns > 4 ? 20 : 26)
-                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(isHere ? Palette.accent : Color.white.opacity(0.04)))
+                        cell(index, chords)
                     }
                 }
-                HStack {
+                HStack(spacing: 12) {
                     Button("Edit chords") {
                         text = band.bars.joined(separator: " | ")
-                        band.setCustomChartProblemCleared()
+                        name = band.chart?.isUser == true ? band.chart?.name ?? "" : ""
+                        band.clearChartProblem()
                         isEditing = true
                         focused = true
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 11))
-                    .foregroundStyle(Palette.textSecondary)
+                    .foregroundStyle(Palette.accent)
+                    Text(band.loop == nil ? band.style.description : "Going round the marked bars. Click a bar to clear.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.textTertiary)
+                        .lineLimit(1)
                     Spacer()
                 }
             }
         }
     }
 
-    private func commit() {
+    private func cell(_ index: Int, _ chords: String) -> some View {
+        let isHere = band.isPlaying && !band.isCountingIn && index == band.bar
+        let inLoop = band.loop?.contains(index) == true
+        return Button { band.tapBar(index) } label: {
+            Text(chords)
+                .font(.system(size: columns > 4 ? 10 : 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(isHere ? Palette.surfaceBottom : Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, minHeight: columns > 4 ? 18 : 22)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isHere ? Palette.accent : Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(inLoop ? Palette.led.opacity(0.7) : .clear, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help("Click two bars to go round them while you practise.")
+    }
+
+    private func use() {
         band.setCustomChart(text)
         if band.chartProblem == nil { isEditing = false }
     }

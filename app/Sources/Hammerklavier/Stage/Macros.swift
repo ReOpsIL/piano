@@ -68,6 +68,14 @@ enum MacroLibrary {
              MacroDefinition(name: "Scatter", help: "How far the grains spread, in pitch and across the room.",
                              targets: [MacroTarget(id: "particle_spread", amount: 0.3), MacroTarget(id: "particle_scatter", amount: 0.3)]),
              space]
+        case .drums:
+            [MacroDefinition(name: "Hardness", help: "From soft felt and wood to hard plastic.",
+                             targets: [MacroTarget(id: "drum_hardness", amount: 0.4)]),
+             MacroDefinition(name: "Ring", help: "How long the drums and cymbals ring.",
+                             targets: [MacroTarget(id: "drum_ring", amount: 0.3)]),
+             MacroDefinition(name: "Pitch", help: "How tight the heads are.",
+                             targets: [MacroTarget(id: "drum_tune", amount: 0.3)]),
+             space]
         case .guitar:
             [MacroDefinition(name: "Tone", help: "From soft flesh near the neck to a sharp nail by the bridge.",
                              targets: [MacroTarget(id: "guitar_touch", amount: 0.3), MacroTarget(id: "guitar_position", amount: -0.25)]),

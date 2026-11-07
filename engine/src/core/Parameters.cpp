@@ -33,6 +33,7 @@ constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t P = kMaskParticles;
 constexpr uint32_t M = kMaskModal;
 constexpr uint32_t G = kMaskGuitar;
+constexpr uint32_t D = kMaskDrums;
 constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe|"
     "Roof Rain|Waterfall|Beach|Harbour|Snowstorm|Far Thunder|Jungle|Pond|Chimes|Temple|Train|Cabin|Clock|Radio|"
     "Underwater|Space|Audience";
@@ -43,7 +44,7 @@ constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P}, {"Mallet", M},
-    {"Guitar", G}, {"Guitar Strings", G}, {"Guitar Body", G}, {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
+    {"Guitar", G}, {"Guitar Strings", G}, {"Guitar Body", G}, {"Drums", D}, {"Drum Mix", D}, {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -67,7 +68,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
     {"velocity_curve", "Velocity Curve", "Keyboard", "",
      "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P | M | G},
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P | M | G | D},
 
     // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
@@ -117,7 +118,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Tuning ------------------------------------------------------------------------------
     {"tuning_a4", "A4", "Tuning", "Hz",
      "Concert pitch of A4 (415 Hz for baroque, 430 Hz classical, 440 Hz modern).",
-     415.0f, 466.0f, 440.0f, kRebuild, S::KeyModel, ALL},
+     415.0f, 466.0f, 440.0f, kRebuild, S::KeyModel, ALL & ~D},
     {"stretch", "Stretch", "Tuning", "x",
      "Octave stretching applied by piano tuners to compensate for inharmonicity (1 = typical concert tuning).",
      0.0f, 2.0f, 1.0f, kRebuild, S::KeyModel, A},
@@ -149,8 +150,8 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Instrument selection (hidden; set by presets) ---------------------------------------
     {"instrument", "Instrument", "Output", "",
      "Active instrument engine.",
-     0.0f, 6.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
-     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles|Mallets|Guitar"},
+     0.0f, 7.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
+     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles|Mallets|Guitar|Drums"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
     {"piano_size", "Piano Size", "Scale", "m",
@@ -497,7 +498,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"arp_octaves", "Octaves", "Arpeggiator", "", "How many octaves the pattern climbs.",
      1.0f, 4.0f, 1.0f, kInt, S::Live, ALL},
     {"arp_gate", "Gate", "Arpeggiator", "", "How much of each step a note sounds: short and clipped, or joined up.",
-     0.1f, 1.0f, 0.5f, 0, S::Live, ALL},
+     0.1f, 1.0f, 0.5f, 0, S::Live, ALL & ~D},
     {"arp_hold", "Hold", "Arpeggiator", "", "The pattern keeps playing after you let go, until the next chord.",
      0.0f, 1.0f, 0.0f, kToggle, S::Live, ALL},
     {"strum_time", "Strum", "Arpeggiator", "ms", "Spreads a chord out, lowest note played first, like a hand across strings.",
@@ -574,7 +575,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Guitar ------------------------------------------------------------------------------------
     {"guitar_type", "Guitar", "Guitar", "", "The instrument. Cedar tops are warm and quick to speak. Spruce is clearer and carries further. The basses have four strings, a fourth apart.",
-     0.0f, 3.0f, 0.0f, kChoice, S::Live, G, "Cedar Classical|Spruce Classical|Double Bass|Electric Bass"},
+     0.0f, 8.0f, 0.0f, kChoice, S::Live, G, "Cedar Classical|Spruce Classical|Double Bass|Electric Bass|Dreadnought|Grand Auditorium|Archtop|Single Coil|Humbucker"},
     {"guitar_position", "Hand", "Guitar", "", "Where the hand plucks: metallic near the bridge, sweet towards the neck.",
      0.0f, 1.0f, 0.45f, 0, S::Live, G},
     {"guitar_touch", "Touch", "Guitar", "", "From the soft flesh of the thumb, with almost no highs, to a sharp nail.",
@@ -601,6 +602,28 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.5f, 0, S::Live, G},
     {"guitar_stop", "Finger Stop", "Guitar Strings", "s", "How quickly a lifted finger stops the note.",
      0.03f, 0.5f, 0.09f, kLog, S::Live, G},
+
+    // ---- Drums ---------------------------------------------------------------------------------
+    {"drum_kit", "Kit", "Drums", "", "The drums and how they are played: brushes or sticks on a small jazz kit, or a bigger one.",
+     0.0f, 5.0f, 0.0f, kChoice, S::Live, D, "Jazz Brushes|Jazz Sticks|Studio|Rock|Tight Funk|Vintage"},
+    {"drum_tune", "Tune", "Drums", "st", "The tension of the heads, and with it the pitch of every drum.",
+     -7.0f, 7.0f, 0.0f, 0, S::Live, D},
+    {"drum_ring", "Ring", "Drums", "x", "How long the drums and cymbals ring: taped up and dead, or wide open.",
+     0.4f, 2.5f, 1.0f, kLog, S::Live, D},
+    {"drum_wires", "Snare Wires", "Drums", "", "How tight the wires under the snare are, from a dry knock to a long buzz.",
+     0.0f, 1.0f, 0.7f, 0, S::Live, D},
+    {"drum_hardness", "Hardness", "Drums", "", "How hard the beater and stick tips are: soft felt and wood, or plastic.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, D},
+    {"drum_kick_level", "Kick", "Drum Mix", "dB", "The level of the bass drum.",
+     -18.0f, 9.0f, 0.0f, 0, S::Live, D},
+    {"drum_snare_level", "Snare", "Drum Mix", "dB", "The level of the snare, brushes and side stick.",
+     -18.0f, 9.0f, 0.0f, 0, S::Live, D},
+    {"drum_cymbal_level", "Cymbals", "Drum Mix", "dB", "The level of the hi-hat, ride and crash.",
+     -18.0f, 9.0f, 0.0f, 0, S::Live, D},
+    {"drum_width", "Width", "Drum Mix", "", "How far the kit spreads across the stereo image.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, D},
+    {"guitar_drive", "Drive", "Guitar Body", "", "An amp pushed past clean: warm at first, then crunch.",
+     0.0f, 1.0f, 0.0f, 0, S::Live, G},
 }};
 // clang-format on
 

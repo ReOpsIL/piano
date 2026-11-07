@@ -52,7 +52,7 @@ struct InstrumentContext {
     const char* name;
     const char* preset;
 };
-constexpr std::array<InstrumentContext, 7> kInstruments = {{
+constexpr std::array<InstrumentContext, 8> kInstruments = {{
     {hk::kMaskAcoustic, "acoustic", "Concert Grand"},
     {hk::kMaskElectric, "electric", "Tine Stage"},
     {hk::kMaskOrgan, "organ", "Gospel"},
@@ -60,6 +60,7 @@ constexpr std::array<InstrumentContext, 7> kInstruments = {{
     {hk::kMaskParticles, "particles", "Frozen Bells"},
     {hk::kMaskModal, "modal", "Vibraphone"},
     {hk::kMaskGuitar, "guitar", "Spanish Cedar"},
+    {hk::kMaskDrums, "drums", "Studio Kit"},
 }};
 
 /** State a control needs before it can do anything. */
@@ -67,6 +68,7 @@ Overrides prerequisites(ParamId id, uint32_t instrument) {
     using P = ParamId;
     switch (id) {
         case P::TemperamentKey: return {{P::Temperament, 2.0f}};
+        case P::GuitarDrive: return {{P::GuitarType, 7.0f}};
         case P::MechanicalNoise: return {{P::PedalNoise, 1.0f}};
         case P::HammerKnock: return {{P::HammerNoise, 1.0f}};
         case P::FxPhaserRate: return {{P::FxPhaser, 0.8f}};
@@ -153,6 +155,16 @@ void playPhrase(hk::Engine& engine, Audio& out) {
         events.push_back({t + 0.03, 1, 50 + 3 * i, 0});
     }
     events.push_back({2.6, 2, 0, 0.0f});
+    bool drums = false;
+    for (int32_t part = 0; part < hk::kNumKeyboardParts; ++part) {
+        drums = drums || engine.partStatus(part).instrument == HK_INSTRUMENT_DRUMS;
+    }
+    if (drums) {
+        for (const int note : {36, 38, 42, 51, 49}) {  // the phrase sits above the kit's main drums
+            events.push_back({2.7, 0, note, 0.8f});
+            events.push_back({2.8, 1, note, 0});
+        }
+    }
 
     const auto blocks = static_cast<size_t>(kPhraseSeconds * kFs / hk::kBlockSize);
     std::vector<float> l(hk::kBlockSize), r(hk::kBlockSize);

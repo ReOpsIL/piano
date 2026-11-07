@@ -30,11 +30,15 @@ struct BandSettings {
     float feel = 0.5f;        ///< How far timing and touch stray from exact.
     bool followLeftHand = false;
     int32_t splitMidi = 59;   ///< Under Follow, the keys up to here steer the band.
+    uint32_t muted = 0;       ///< A bit per player, so you can take that part yourself.
+    int32_t loopFirst = -1, loopLast = -1;  ///< Bars of the chart to go round, or -1 for all of it.
+    int32_t countIn = 0;      ///< Bars of clicks before the first.
+    int32_t choruses = 0;     ///< Times through the chart before it ends itself, or 0 to go on.
 };
 
 class Band {
 public:
-    static constexpr int32_t kGuitar = 0, kBass = 1, kPlayers = 2;
+    static constexpr int32_t kGuitar = 0, kBass = 1, kDrums = 2, kKeys = 3, kPlayers = 4;
 
     /** Where the notes go. Notes are MIDI numbers. */
     class Sink {
@@ -66,6 +70,8 @@ public:
     int32_t bar() const noexcept { return chartBar_; }
     int32_t beat() const noexcept { return shownBeat_; }
     int32_t slot() const noexcept { return slot_; }
+    int32_t pass() const noexcept { return pass_; }
+    bool countingIn() const noexcept { return countLeft_ > 0; }
 
 private:
     static constexpr int32_t kMaxEvents = 192;
@@ -104,6 +110,11 @@ private:
     void pluck(int32_t string, double at, float velocity) noexcept;
     void bassPattern(char token, double at, double length, const BandChord& chord, const BandChord& next) noexcept;
     void walk(double at, const BandChord& chord, const BandChord& next, double beatsLeft, bool chordChanged) noexcept;
+    void drummer(double at, double length) noexcept;
+    void drumFill(double at) noexcept;
+    void piano(char token, double at, double nextHit) noexcept;
+    void voicePiano(const BandChord& chord) noexcept;
+    bool hears(int32_t player) const noexcept { return (settings_.muted >> player & 1u) == 0; }
     int32_t nearestBass(int32_t pitchClass, int32_t target) const noexcept;
     void fire(double position, Sink& sink) noexcept;
 
@@ -127,6 +138,15 @@ private:
     GuitarVoicing voicing_{};
     int32_t handFret_ = 5;
     int32_t lastBass_ = 36, walkDirection_ = 1;
+    const DrumBar* drumBar_ = nullptr;
+    const char* keysCursor_ = nullptr;
+    const char* keysBar_ = nullptr;
+    int32_t keysLength_ = 0;
+    std::array<int32_t, 4> pianoNotes_{};
+    int32_t pianoCentre_ = 60;
+    int32_t pass_ = 0, countLeft_ = 0;
+    bool crashNext_ = false;
+    bool startPending_ = false;
 
     std::array<bool, kNumKeys> leftHeld_{};
     BandChord leftChord_{};

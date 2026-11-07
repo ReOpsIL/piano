@@ -44,6 +44,8 @@ enum SoundRandomizer {
             // Guitar
             "guitar_position", "guitar_touch", "guitar_resonance", "guitar_noise", "guitar_bass_tone",
             "guitar_bass_ring", "guitar_knock", "guitar_air", "guitar_stretch",
+            // Drums
+            "drum_wires", "drum_hardness", "drum_kick_level", "drum_snare_level", "drum_cymbal_level", "drum_width",
             // Effects and room
             "fx_phaser", "fx_phaser_rate", "fx_chorus", "fx_chorus_rate", "fx_delay_time", "reverb_size",
             "reverb_decay", "reverb_damping", "stereo_width",
@@ -55,7 +57,7 @@ enum SoundRandomizer {
             "hammer_mass", "strike_point", "unison_detune", "sustain", "string_hf_damping",
             "soundboard_resonance", "board_power", "ep_decay", "ep_pickup_proximity", "synth_detune",
             "synth_attack", "synth_release", "tone", "part_eq_low", "part_eq_mid", "part_eq_high",
-            "guitar_decay", "guitar_body", "guitar_stop",
+            "guitar_decay", "guitar_body", "guitar_stop", "drum_tune", "drum_ring",
         ] {
             table[id] = Reach(share: 0.1)
         }

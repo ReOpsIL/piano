@@ -56,7 +56,7 @@ public:
     /** The string a note lands on, 0 (low E) to 5 (high E), given which strings are in use. */
     static int32_t chooseString(int32_t midi, const std::array<bool, kStrings>& busy, int32_t type = 0) noexcept;
 
-    static constexpr int32_t kBodyTypeCount = 4;  ///< Cedar, spruce, double bass, electric bass.
+    static constexpr int32_t kBodyTypeCount = 9;  ///< Each instrument of the Type control.
     static constexpr int32_t kLowBodyModes = 14;  ///< Named resonances of the box and top.
     static constexpr int32_t kBodyModes = 62;     ///< With the dense radiation above them.
 

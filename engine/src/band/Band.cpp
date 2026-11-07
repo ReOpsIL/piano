@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "core/ChordRoot.h"
+#include "instruments/drums/DrumKit.h"
 
 namespace hk {
 namespace {
@@ -60,7 +61,14 @@ void Band::start(double beat) noexcept {
     style_ = nullptr;
     compCursor_ = nullptr;
     bassCursor_ = nullptr;
+    keysCursor_ = nullptr;
+    drumBar_ = nullptr;
     chordSet_ = false;
+    pass_ = 0;
+    countLeft_ = 0;
+    crashNext_ = false;
+    startPending_ = true;
+    pianoCentre_ = 60;
     handFret_ = 5;
     lastBass_ = 36;
     eventCount_ = 0;
@@ -313,12 +321,39 @@ void Band::beginBar() noexcept {
         style_ = &styles[index];
         compCursor_ = nullptr;
         bassCursor_ = nullptr;
+        keysCursor_ = nullptr;
         chordSet_ = false;  // the new style takes its own grip on the chord
     }
     if (compCursor_ == nullptr || *compCursor_ == '\0') compCursor_ = pick(style_->comp);
     if (bassCursor_ == nullptr || *bassCursor_ == '\0') bassCursor_ = pick(style_->bassPatterns);
+    if (keysCursor_ == nullptr || *keysCursor_ == '\0') keysCursor_ = pick(style_->keys);
     compLength_ = compCursor_ != nullptr ? nextBar(compCursor_, compBar_) : 0;
     bassLength_ = bassCursor_ != nullptr ? nextBar(bassCursor_, bassBar_) : 0;
+    keysLength_ = keysCursor_ != nullptr ? nextBar(keysCursor_, keysBar_) : 0;
+    if (!style_->drums.empty()) {
+        const int32_t groups = static_cast<int32_t>(style_->drums.size()) / (style_->drumPairs ? 2 : 1);
+        const auto count = static_cast<float>(groups);
+        const float at = settings_.busy * (count - 1.0f) + (uniform() - 0.5f) * 1.2f;
+        const auto group = static_cast<int32_t>(std::clamp(at + 0.5f, 0.0f, count - 1.0f));
+        const int32_t index = style_->drumPairs ? group * 2 + (bar_ & 1) : group;
+        drumBar_ = &style_->drums[static_cast<size_t>(index)];
+    } else {
+        drumBar_ = nullptr;
+    }
+
+    if (startPending_) {
+        startPending_ = false;
+        countLeft_ = std::max(0, settings_.countIn);
+        const int32_t loop = settings_.loopFirst;
+        if (loop > 0) bar_ = loop;
+    }
+    if (countLeft_ > 0) {
+        // Sticks on every beat, whoever is muted, so you know where one is.
+        for (int32_t beat = 0; beat < style_->beatsPerBar; ++beat) {
+            note(kDrums, DrumKit::kSideStick, beat == 0 ? 0.8f : 0.6f, barStart_ + beat, 0.2);
+        }
+        return;
+    }
 
     if (!endWanted_) return;
     // The last chord: the first of the chart, which is home, and held across a slow hand.
@@ -330,13 +365,21 @@ void Band::beginBar() noexcept {
     const double at = barStart_ + late();
     releaseGuitar(at);
     strum(at, 0, GuitarVoicing::kStrings - 1, true, 0.7f, 26.0f, 0.0);
-    if (style_->bass != BassLine::None) note(kBass, nearestBass(home.bass, 34), 0.72f, at, style_->beatsPerBar * 1.4);
+    if (style_->bass != BassLine::None && hears(kBass)) note(kBass, nearestBass(home.bass, 34), 0.72f, at, style_->beatsPerBar * 1.4);
+    if (hears(kDrums) && !style_->drums.empty()) {
+        note(kDrums, DrumKit::kKick, 0.8f, at, 0.2);
+        note(kDrums, DrumKit::kCrash, 0.7f, at, 0.2);
+    }
+    if (hears(kKeys) && !style_->keys.empty()) {
+        voicePiano(home);
+        for (const int32_t midi : pianoNotes_) note(kKeys, midi, 0.62f, at, style_->beatsPerBar * 1.4);
+    }
     endAt_ = barStart_ + style_->beatsPerBar * 1.5;
 }
 
 void Band::playStep() noexcept {
     if (step_ == 0) beginBar();
-    if (ending_) return;
+    if (ending_ || countLeft_ > 0) return;
 
     const int32_t stepsPerBar = style_->beatsPerBar * style_->stepsPerBeat;
     const float through = static_cast<float>(step_) / static_cast<float>(stepsPerBar);
@@ -357,7 +400,7 @@ void Band::playStep() noexcept {
     const char compToken = step_ < compLength_ ? compBar_[step_] : '.';
     // The old chord stops at the change, or it would ring on over the new bass.
     if (changed && style_->gateBeats <= 0.0f) releaseGuitar(at);
-    if (!isRest(compToken)) {
+    if (!isRest(compToken) && hears(kGuitar)) {
         double nextHit = barStart_ + style_->beatsPerBar;
         for (int32_t s = step_ + 1; s < compLength_; ++s) {
             if (!isRest(compBar_[s])) {
@@ -368,7 +411,32 @@ void Band::playStep() noexcept {
         comp(compToken, at + std::max(0.0, late()), nextHit);
     }
 
-    if (style_->bass == BassLine::Walking) {
+    if (changed || newBar) voicePiano(chord);
+    if (keysLength_ > 0 && step_ < keysLength_ && hears(kKeys) && !isRest(keysBar_[step_])) {
+        double nextHit = barStart_ + style_->beatsPerBar;
+        for (int32_t s = step_ + 1; s < keysLength_; ++s) {
+            if (!isRest(keysBar_[s])) {
+                nextHit = stepTime(s);
+                break;
+            }
+        }
+        piano(keysBar_[step_], at + std::max(0.0, late()), nextHit);
+    }
+    if (drumBar_ != nullptr && hears(kDrums)) {
+        // A fill leads into the top of the chart, from the end of the last bar.
+        const int32_t lastBar = settings_.loopLast >= 0 ? settings_.loopLast : chart_->bars - 1;
+        const int32_t fillFrom = stepsPerBar - style_->stepsPerBeat * 2;
+        if (step_ == fillFrom && chartBar_ == lastBar && uniform() < 0.3f + 0.6f * settings_.busy) crashNext_ = true;
+        if (crashNext_ && step_ >= fillFrom && chartBar_ == lastBar) {
+            drumFill(at);
+        } else {
+            drummer(at, stepTime(step_ + 1 < stepsPerBar ? step_ + 1 : step_) - stepTime(step_));
+        }
+    }
+
+    if (!hears(kBass)) {
+        // The line carries on silently, so the bass comes back in the right place when unmuted.
+    } else if (style_->bass == BassLine::Walking) {
         if (step_ % style_->stepsPerBeat == 0) {
             const bool beatOne = changed || (newBar && beatsLeft >= style_->beatsPerBar);
             walk(at + late() * 0.5, chord, next, beatsLeft, beatOne);
@@ -384,10 +452,123 @@ void Band::playStep() noexcept {
     }
 }
 
+void Band::drummer(double at, double length) noexcept {
+    (void)length;
+    const DrumBar& bar = *drumBar_;
+    const auto lane = [&](const char* text) -> char {
+        if (text == nullptr) return '.';
+        for (int32_t i = 0; i < step_; ++i) {
+            if (text[i] == '\0') return '.';
+        }
+        return text[step_];
+    };
+    const auto strength = [](char token) { return token == 'X' ? 0.85f : token == 'x' ? 0.6f : 0.3f; };
+    const auto strike = [&](int32_t midi, float velocity) {
+        note(kDrums, midi, velocity * (0.92f + 0.16f * uniform()), at + late() * 0.4, 0.1);
+    };
+    if (crashNext_ && step_ == 0) {
+        strike(DrumKit::kCrash, 0.7f);
+        strike(DrumKit::kKick, 0.8f);
+        crashNext_ = false;
+    }
+
+    const char time = lane(bar.time);
+    if (time == 'W') {
+        const double left = barStart_ + style_->beatsPerBar - at;
+        note(kDrums, DrumKit::kSwirl, 0.6f, at, left);
+    } else if (time == 'O') {
+        strike(DrumKit::kHatOpen, 0.6f);
+    } else if (!isRest(time)) {
+        strike(style_->timeNote, strength(time));
+    }
+    if (const char foot = lane(bar.foot); !isRest(foot)) strike(DrumKit::kHatPedal, 0.5f);
+    switch (const char snare = lane(bar.snare)) {
+        case 'r': strike(DrumKit::kRimShot, 0.8f); break;
+        case 's': strike(DrumKit::kSideStick, 0.62f); break;
+        case 'c': strike(DrumKit::kClave, 0.7f); break;
+        case 'X': case 'x': case 'o': strike(DrumKit::kSnare, strength(snare)); break;
+        default: break;
+    }
+    if (const char kick = lane(bar.kick); !isRest(kick)) strike(DrumKit::kKick, strength(kick));
+    switch (lane(bar.perc)) {
+        case 'c': strike(DrumKit::kClave, 0.7f); break;
+        case 'b': strike(DrumKit::kCowbell, 0.6f); break;
+        case 'h': strike(DrumKit::kCongaHigh, 0.65f); break;
+        case 'l': strike(DrumKit::kCongaLow, 0.7f); break;
+        case 'm': strike(DrumKit::kCongaMute, 0.6f); break;
+        case 'g': strike(DrumKit::kBongoHigh, 0.6f); break;
+        case 'j': strike(DrumKit::kBongoLow, 0.6f); break;
+        case 's': strike(DrumKit::kShaker, 0.55f); break;
+        case 't': strike(DrumKit::kTambourine, 0.5f); break;
+        case 'k': strike(DrumKit::kBlock, 0.6f); break;
+        default: break;
+    }
+}
+
+void Band::drumFill(double at) noexcept {
+    // Down the kit, snare to floor tom, with a rest now and then so it breathes.
+    if (uniform() < 0.2f) return;
+    const int32_t steps = style_->beatsPerBar * style_->stepsPerBeat;
+    const float through = static_cast<float>(step_ - (steps - style_->stepsPerBeat * 2)) / static_cast<float>(style_->stepsPerBeat * 2);
+    const int32_t midi = through < 0.35f ? DrumKit::kSnare : through < 0.6f ? DrumKit::kTomHigh : through < 0.8f ? DrumKit::kTomMid : DrumKit::kTomLow;
+    note(kDrums, midi, (0.55f + 0.3f * through) * (0.92f + 0.16f * uniform()), at + late() * 0.4, 0.1);
+    if (step_ % style_->stepsPerBeat == 0) note(kDrums, DrumKit::kKick, 0.6f, at, 0.1);
+}
+
+void Band::voicePiano(const BandChord& chord) noexcept {
+    const ChordTones tones = chordTones(chord.kind);
+    const bool jazz = style_->grips == GripFamily::Jazz || style_->grips == GripFamily::Shell;
+    // Rootless, as a pianist plays beside a bass: the third, the seventh and colours. A plain style
+    // keeps to a triad, which sounds right over open strings.
+    int32_t ninth = 2;
+    if (chord.kind == ChordKind::Dom7b9 || chord.kind == ChordKind::HalfDim) ninth = 1;
+    if (chord.kind == ChordKind::Dom7s9) ninth = 3;
+    const std::array<int32_t, 4> rootlessA = {tones.third, tones.fifth, tones.seventh, ninth + 12};
+    const std::array<int32_t, 4> rootlessB = {tones.seventh, ninth + 12, tones.third + 12, tones.fifth + 12};
+    const std::array<int32_t, 4> triad = {0, tones.third, tones.fifth, 12};
+
+    int32_t best = 1 << 30;
+    for (const auto* shape : {jazz ? &rootlessA : &triad, jazz ? &rootlessB : &triad}) {
+        for (int32_t octave = 3; octave <= 5; ++octave) {
+            const int32_t base = 12 * (octave + 1) + chord.root;
+            const int32_t centre = base + ((*shape)[0] + (*shape)[3]) / 2;
+            if (base + (*shape)[0] < 48 || base + (*shape)[3] > 79) continue;
+            const int32_t distance = std::abs(centre - pianoCentre_);
+            if (distance < best) {
+                best = distance;
+                for (size_t i = 0; i < 4; ++i) pianoNotes_[i] = base + (*shape)[i];
+            }
+        }
+    }
+    pianoCentre_ = (pianoNotes_[0] + pianoNotes_[3]) / 2;
+}
+
+void Band::piano(char token, double at, double nextHit) noexcept {
+    const float velocity = token == 'C' ? 0.6f : 0.42f;
+    const double length = std::min(nextHit - at, 1.6) * 0.8;
+    for (size_t i = 0; i < pianoNotes_.size(); ++i) {
+        note(kKeys, pianoNotes_[i], velocity * (0.92f + 0.16f * uniform()), at + 0.002 * static_cast<double>(i), length);
+    }
+}
+
 void Band::endBar() noexcept {
     barStart_ += style_->beatsPerBar;
-    ++bar_;
     step_ = 0;
+    if (countLeft_ > 0) {
+        --countLeft_;  // the chart has not started yet
+        return;
+    }
+    ++bar_;
+    const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
+    const int32_t at = bar_ % bars;
+    const int32_t first = settings_.loopFirst >= 0 ? std::min(settings_.loopFirst, bars - 1) : 0;
+    const int32_t last = settings_.loopLast >= 0 ? std::min(settings_.loopLast, bars - 1) : bars - 1;
+    const bool wrapped = at == 0 || at > last;
+    if (wrapped || at < first) {
+        ++pass_;
+        bar_ = first;
+        if (settings_.choruses > 0 && pass_ >= settings_.choruses) endWanted_ = true;
+    }
 }
 
 void Band::fire(double position, Sink& sink) noexcept {

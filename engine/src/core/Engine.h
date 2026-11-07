@@ -59,7 +59,7 @@ namespace hk {
 
 inline constexpr int32_t kScopeCapacity = 8192;
 /** Number of keyboard parts (hk_part). */
-inline constexpr int32_t kNumParts = 6;
+inline constexpr int32_t kNumParts = 8;
 inline constexpr int32_t kNumKeyboardParts = 4;  ///< The rest belong to the band; keys never reach them.
 /** Default Morph position: Main and Coupled both at full level. */
 inline constexpr float kMorphBoth = 0.5f;
@@ -231,6 +231,8 @@ public:
     int32_t bandBar() const noexcept { return statBandBar_.load(std::memory_order_relaxed); }
     int32_t bandBeat() const noexcept { return statBandBeat_.load(std::memory_order_relaxed); }
     int32_t bandBars() const noexcept { return bandBars_.load(std::memory_order_relaxed); }
+    int32_t bandPass() const noexcept { return statBandPass_.load(std::memory_order_relaxed); }
+    bool bandCountingIn() const noexcept { return statBandCounting_.load(std::memory_order_relaxed); }
 
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
@@ -363,7 +365,10 @@ private:
     std::atomic<float> bandTempo_{120.0f}, bandSwing_{-1.0f}, bandBusy_{0.5f}, bandFeel_{0.5f};
     std::atomic<bool> bandFollow_{false};
     std::atomic<bool> statBandPlaying_{false}, statBandEnding_{false};
-    std::atomic<int32_t> statBandBar_{0}, statBandBeat_{0};
+    std::atomic<int32_t> statBandBar_{0}, statBandBeat_{0}, statBandPass_{0};
+    std::atomic<bool> statBandCounting_{false};
+    std::atomic<uint32_t> bandMuted_{0};
+    std::atomic<int32_t> bandLoopFirst_{-1}, bandLoopLast_{-1}, bandCountIn_{0}, bandChoruses_{0};
     ObjectExchange<Sequence> sequenceExchange_;
     std::atomic<int64_t> sequenceFrames_{0};
     std::atomic<int32_t> playerCommand_{kPlayerNone};

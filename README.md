@@ -16,9 +16,10 @@ save it, but you should never have to.
 | **Synthesizer** | Two band-limited oscillators with pulse width and sync, sub and noise, up to five panned unison voices, a drive stage, 2-pole, 4-pole, band, high and notch filters, Poly Mod, two envelopes, an LFO with five shapes and a delay, Mono and Legato with glide, Vintage and Pan Spread |
 | **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them. With no other part on, those patches play bell grains |
 | **Guitars** | Six modelled strings in two polarisations, each sounding one note as on a real neck, with a resonant wooden body, the pluck's position and touch, and open strings in sympathy |
+| **Drums** | A modelled kit and hand percussion on the General MIDI map: struck membranes with a falling pitch, snare wires, brushes, and cymbals of dozens of inharmonic modes that build up as they are played. Nothing is sampled |
 | **Mallets and plucked strings** | Banks of decaying modes for vibes, marimba, xylophone, glockenspiel, celesta, kalimba, tubular bell, harp, clavinet, dulcimer and cimbalom |
 
-The library has **547 presets in 19 categories**, and the instruments expose about
+The library has **565 presets in 20 categories**, and the instruments expose about
 210 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
@@ -101,9 +102,10 @@ pianos. Each control is a physical change, not an EQ, and every value is saved w
 ## The guitar controls
 
 The guitars have their own cards on the Sound page. Each value is saved with a patch.
-The Guitar control also chooses the Double Bass and the Electric Bass, which are the same engine
-with four long strings. The double bass has a body of its own. The electric bass has a magnetic
-pickup, and for it Body is the speaker cabinet and Mic moves from the direct signal to the cabinet.
+The Guitar control chooses the instrument, all on the same engine: nylon, steel-string, archtop and
+electric guitars, a double bass and an electric bass. Electric instruments have a magnetic pickup,
+and for them Body is the speaker cabinet and Mic moves from the direct signal to the cabinet. Drive
+pushes the amp past clean.
 
 | Card | Control | What it does |
 |---|---|---|
@@ -192,29 +194,44 @@ M2 Pro.
 
 ## The backing band
 
-The **Band** page gives you a guitarist and a bass player to play over. Choose a style, press Play,
-and play. Choosing a style also sets the tempo, the two sounds and the chords it is usually heard
+The **Band** page gives you a band to play over: guitar, bass, drums and piano. Choose a style, press
+Play, and play. Choosing a style also sets the tempo, the sounds and the chords it is usually heard
 with, so one choice is enough. The guitar button beside the tempo starts and ends the band from
 anywhere, including the stage view.
 
-- **Styles**: 17, in Jazz (Swing Comp, Four to the Bar, Jazz Ballad, Jazz Waltz, Bossa Nova, Hot
-  Club), Blues (Slow Blues, Boogie Shuffle, Backbeat Shuffle, Delta Fingerpick) and Folk & Spanish
-  (Travis Picking, Arpeggio Ballad, Folk Strum, Pop Strum, Rumba Flamenca, Spanish Arpeggio, Spanish
-  Waltz).
-- **Chords**: 18 progressions, in any key. **Edit chords** takes your own, typed as a player writes
-  them: `Dm7 G7 | Cmaj7 | Cmaj7`. Bars split at `|`, the chords of a bar share it evenly, and a dot
-  holds a chord, so `C . . G7` is three beats and one.
-- **Busy** moves between the sparse and the busy patterns, **Feel** sets how far timing and touch
-  stray from exact, and **Swing** sets how late the off-beats fall.
+- **Styles**: 38, in Jazz, Blues, Latin, Funk & Soul, Rock & Pop, Country & Folk and Spanish. Some are
+  played by fewer players, as they would be: bluegrass has no drums, and a fingerpicked guitar is its
+  own bass.
+- **Chords**: 76 charts in any key, in a library you can search by name or by chord, with a large
+  section for jazz harmony practice. **Edit chords** takes your own, typed as a player writes them:
+  `Dm7 G7 | Cmaj7 | Cmaj7`. Bars split at `|`, the chords of a bar share it evenly, and a dot holds a
+  chord, so `C . . G7` is three beats and one.
+- **My Charts** keeps your own charts on this Mac. Type one in and save it, or use **Import Charts**
+  with a text file: each title on a line, its chords below, and a blank line between charts.
+- **Players**: each has a sound, a level and a light. Turn a light off to take that part yourself.
+- **Busy**, **Feel** and **Swing** set how much they play, how exact they are, and how late the
+  off-beats fall.
 - **Left hand sets the chords**: while the band plays, the chord you hold below middle C replaces the
   chart from the next beat, and those keys do not sound. The band stays on that chord when you let go.
 
+For practice:
+
+- **Click two bars** of the chart to go round them. Click again to clear.
+- **Count-In** gives up to four bars of sticks. **Choruses** ends the band by itself after that many
+  times round.
+- **Climb** adds to the tempo each time round, and **Keys** moves up a semitone or a fourth, so a form
+  gets played in all twelve. Both return to where you started when the band stops.
+
 It is a player and not a sequencer: there are no tracks to fill in, and each pass comes out a little
-different. The guitar plays real grips, chosen by where the hand already is, and the walking bass
-works out a new line from the chords each time. Press Play again to finish on a last chord at the
-next bar, and once more to stop at once. The band has two parts of its own, so changing the sound you
-play on leaves it alone, and it keeps its own tempo. It reaches a recorded take as audio, but not the
-MIDI file.
+different. The guitar plays real grips, chosen by where the hand already is, the piano plays rootless
+voicings that move as little as they can, the bass works out a new walking line from the chords each
+time, and the drummer plays a fill into the top of the chart. Press Play again to finish on a last
+chord at the next bar, and once more to stop at once. The band has parts of its own, so changing the
+sound you play on leaves it alone, and it keeps its own tempo. It reaches a recorded take as audio,
+but not the MIDI file.
+
+The charts are generic forms, traditional tunes and music long out of copyright. Nothing comes from
+any song book. Tunes still in copyright are yours to add to My Charts, for your own use.
 
 ## Demos
 
@@ -299,7 +316,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 
 Categories: Grand Pianos (34), Uprights & Vintage (16), Felt & Creative (18), Early Keyboards (10),
 Electric Pianos (49), Tonewheel Organs (38), Combo & Pipe Organs (18), Synthesizers (8), Poly Synths
-(47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Guitars (11), Basses (8), Accordions (37), Particles (36),
+(47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Guitars (21), Basses (8), Drums (8), Accordions (37), Particles (36),
 Layers & Splits (81), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
 ±3 dB of the library median.
 

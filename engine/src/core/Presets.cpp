@@ -38,6 +38,7 @@ constexpr int32_t kSynth = HK_INSTRUMENT_SYNTH;
 constexpr int32_t kModal = HK_INSTRUMENT_MODAL;
 constexpr int32_t kParticles = HK_INSTRUMENT_PARTICLES;
 constexpr int32_t kGuitar = HK_INSTRUMENT_GUITAR;
+constexpr int32_t kDrums = HK_INSTRUMENT_DRUMS;
 
 /** Expands a 9-digit drawbar registration ("888000000") into parameter values (prefix of a preset). */
 constexpr std::array<PresetValue, 9> bars(const char (&r)[10]) {
@@ -75,6 +76,16 @@ constexpr auto kNylonClose = std::to_array<V>({{"guitar_type", 0}, {"guitar_nois
 constexpr auto kNylonPicked = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.55f}, {"arp_on", 1}, {"arp_mode", 0}, {"arp_rate", 3}, {"reverb_mix", 0.16f}, {"reverb_size", 0.35f}, {"volume", 2.5f}});
 constexpr auto kNylonPiezo = std::to_array<V>({{"guitar_type", 1}, {"guitar_mic", 0.15f}, {"guitar_touch", 0.55f}, {"guitar_resonance", 0.048f}, {"fx_chorus", 0.2f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.5f}, {"volume", 2}});
 constexpr auto kNylonStrummed = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.6f}, {"guitar_touch", 0.35f}, {"strum_time", 30}, {"reverb_mix", 0.14f}, {"reverb_size", 0.3f}});
+constexpr auto kDreadnought = std::to_array<V>({{"guitar_type", 4}, {"guitar_position", 0.45f}, {"guitar_touch", 0.6f}, {"guitar_resonance", 0.14f}, {"reverb_mix", 0.12f}});
+constexpr auto kDreadnoughtStrum = std::to_array<V>({{"guitar_type", 4}, {"guitar_position", 0.55f}, {"guitar_touch", 0.7f}, {"guitar_resonance", 0.14f}, {"strum_time", 22}, {"reverb_mix", 0.14f}});
+constexpr auto kAuditorium = std::to_array<V>({{"guitar_type", 5}, {"guitar_position", 0.4f}, {"guitar_touch", 0.55f}, {"guitar_resonance", 0.12f}, {"reverb_mix", 0.12f}});
+constexpr auto kAuditoriumFingers = std::to_array<V>({{"guitar_type", 5}, {"guitar_position", 0.5f}, {"guitar_touch", 0.35f}, {"guitar_noise", 0.09f}, {"guitar_resonance", 0.12f}, {"reverb_mix", 0.16f}});
+constexpr auto kArchtopComp = std::to_array<V>({{"guitar_type", 6}, {"guitar_position", 0.55f}, {"guitar_touch", 0.5f}, {"guitar_resonance", 0.03f}, {"reverb_mix", 0.1f}});
+constexpr auto kArchtopWarm = std::to_array<V>({{"guitar_type", 6}, {"guitar_position", 0.8f}, {"guitar_touch", 0.25f}, {"guitar_resonance", 0.03f}, {"guitar_air", 0.35f}, {"reverb_mix", 0.14f}});
+constexpr auto kSingleCoilClean = std::to_array<V>({{"guitar_type", 7}, {"guitar_position", 0.45f}, {"guitar_touch", 0.6f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.1f}});
+constexpr auto kSingleCoilFunk = std::to_array<V>({{"guitar_type", 7}, {"guitar_position", 0.2f}, {"guitar_touch", 0.75f}, {"guitar_stop", 0.04f}, {"guitar_resonance", 0.0f}, {"reverb_mix", 0.05f}});
+constexpr auto kHumbuckerBlues = std::to_array<V>({{"guitar_type", 8}, {"guitar_position", 0.4f}, {"guitar_touch", 0.6f}, {"guitar_drive", 0.25f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.14f}});
+constexpr auto kHumbuckerCrunch = std::to_array<V>({{"guitar_type", 8}, {"guitar_position", 0.3f}, {"guitar_touch", 0.75f}, {"guitar_drive", 0.6f}, {"guitar_resonance", 0.0f}, {"reverb_mix", 0.1f}});
 
 constexpr auto kUprightWalking = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.45f}, {"guitar_touch", 0.12f}, {"guitar_body", 0.9f}, {"guitar_knock", 0.55f}, {"guitar_noise", 0.06f}, {"guitar_resonance", 0.05f}, {"reverb_mix", 0.12f}});
 constexpr auto kUprightGut = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.55f}, {"guitar_touch", 0.05f}, {"guitar_decay", 0.7f}, {"guitar_body", 1}, {"guitar_knock", 0.65f}, {"guitar_bass_ring", 0.7f}, {"guitar_noise", 0.05f}, {"reverb_mix", 0.12f}});
@@ -84,6 +95,15 @@ constexpr auto kElectricFinger = std::to_array<V>({{"guitar_type", 3}, {"guitar_
 constexpr auto kElectricFlat = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.6f}, {"guitar_touch", 0.12f}, {"guitar_bass_ring", 0.75f}, {"guitar_bass_tone", 0.4f}, {"guitar_knock", 0.25f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
 constexpr auto kElectricPicked = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.2f}, {"guitar_touch", 0.7f}, {"guitar_noise", 0.1f}, {"guitar_bass_tone", 0.6f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
 constexpr auto kElectricDirect = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.35f}, {"guitar_touch", 0.3f}, {"guitar_mic", 0.15f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.0f}});
+
+constexpr auto kKitBrushes = std::to_array<V>({{"volume", 3.5f}, {"drum_kit", 0}, {"reverb_mix", 0.1f}});
+constexpr auto kKitClubBrushes = std::to_array<V>({{"volume", 3}, {"drum_kit", 0}, {"drum_ring", 1.3f}, {"drum_hardness", 0.35f}, {"reverb_mix", 0.22f}});
+constexpr auto kKitBebop = std::to_array<V>({{"volume", 3}, {"drum_kit", 1}, {"drum_hardness", 0.4f}, {"reverb_mix", 0.1f}});
+constexpr auto kKitStudio = std::to_array<V>({{"volume", 3.5f}, {"drum_kit", 2}, {"reverb_mix", 0.08f}});
+constexpr auto kKitRock = std::to_array<V>({{"volume", 2.5f}, {"drum_kit", 3}, {"drum_hardness", 0.75f}, {"reverb_mix", 0.18f}});
+constexpr auto kKitBigRoom = std::to_array<V>({{"volume", 1.5f}, {"drum_kit", 3}, {"drum_ring", 1.3f}, {"drum_hardness", 0.65f}, {"reverb_mix", 0.32f}});
+constexpr auto kKitFunk = std::to_array<V>({{"volume", 5}, {"drum_kit", 4}, {"drum_hardness", 0.7f}, {"drum_wires", 0.5f}, {"reverb_mix", 0.04f}});
+constexpr auto kKitVintage = std::to_array<V>({{"volume", 2}, {"drum_kit", 5}, {"drum_hardness", 0.3f}, {"reverb_mix", 0.14f}});
 constexpr auto kMidnightGrand = std::to_array<V>({{"hammer_hardness", 0.45f}, {"hammer_hardening", 0.7f}, {"velocity_curve", 1.15f}, {"eq_low", 3}, {"tone", 0.75f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
 // The same fit for felt: Felt Piano's treble is far quieter and darker than a sampled felt grand.
 constexpr auto kMidnightFelt = std::to_array<V>({{"case_wood", -0.4f}, {"board_fullness", 0.65f}, {"hammer_hardness", 0.4f}, {"hammer_hardening", 0.1f}, {"hammer_mass", 1.5f}, {"velocity_curve", 1.15f}, {"mechanical_noise", 0.65f}, {"hammer_knock", 0.55f}, {"damper_strength", 0.6f}, {"tone", -2}, {"eq_low", 3}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
@@ -1028,6 +1048,16 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Picked Nylon", "Guitars", "Hold a chord and the fingers pick through it.", "guitar,nylon,arp,picked", kGuitar, kNylonPicked),
     P("Stage Piezo Nylon", "Guitars", "A nylon guitar through its bridge pickup, as on a pop stage.", "guitar,nylon,piezo,stage,pop", kGuitar, kNylonPiezo),
     P("Strummed Spanish", "Guitars", "Each chord is brushed across the strings.", "guitar,nylon,strum", kGuitar, kNylonStrummed),
+    P("Dreadnought", "Guitars", "A big steel-string with deep bass and woody mids.", "guitar,steel,acoustic,folk,big", kGuitar, kDreadnought),
+    P("Strummed Dreadnought", "Guitars", "Each chord is brushed across steel strings.", "guitar,steel,acoustic,strum", kGuitar, kDreadnoughtStrum),
+    P("Grand Auditorium", "Guitars", "A clear, even steel-string that sits well in a band.", "guitar,steel,acoustic,clear", kGuitar, kAuditorium),
+    P("Fingerstyle Steel", "Guitars", "Fingertips on bronze strings, close and quiet.", "guitar,steel,acoustic,fingerstyle", kGuitar, kAuditoriumFingers),
+    P("Archtop Comp", "Guitars", "A hollow jazz guitar with a pickup at the neck.", "guitar,archtop,jazz,electric,comp", kGuitar, kArchtopComp),
+    P("Warm Archtop", "Guitars", "Round and dark, with the tone rolled back.", "guitar,archtop,jazz,electric,warm", kGuitar, kArchtopWarm),
+    P("Clean Single Coil", "Guitars", "A solid body with a bright, glassy pickup.", "guitar,electric,clean,pop,bright", kGuitar, kSingleCoilClean),
+    P("Funk Single Coil", "Guitars", "Bridge pickup and quick, muted fingers.", "guitar,electric,funk,clean,short", kGuitar, kSingleCoilFunk),
+    P("Blues Humbucker", "Guitars", "Neck pickup into an amp just starting to break up.", "guitar,electric,blues,warm,drive", kGuitar, kHumbuckerBlues),
+    P("Crunch Humbucker", "Guitars", "An amp pushed hard, for rock rhythm.", "guitar,electric,rock,drive,crunch", kGuitar, kHumbuckerCrunch),
 
     // ---- Basses ---------------------------------------------------------------------------------
     P("Upright Walking", "Basses", "A double bass under the fingers, made for a walking line.", "bass,double bass,upright,jazz,pizzicato,walking", kGuitar, kUprightWalking),
@@ -1038,6 +1068,16 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Flatwound Electric", "Basses", "Flat strings and the neck pickup: thuddy and old.", "bass,electric,flatwound,blues,soul,dark", kGuitar, kElectricFlat),
     P("Picked Electric", "Basses", "A pick near the bridge, for an edge that cuts.", "bass,electric,pick,rock,bright", kGuitar, kElectricPicked),
     P("Direct Electric", "Basses", "Straight into the desk, with no speaker in the way.", "bass,electric,direct,clean", kGuitar, kElectricDirect),
+
+    // ---- Drums ----------------------------------------------------------------------------------
+    P("Brush Kit", "Drums", "A small jazz kit played with wire brushes.", "drums,brushes,jazz,soft", kDrums, kKitBrushes),
+    P("Club Brushes", "Drums", "Brushes in a warm room, with long cymbals.", "drums,brushes,jazz,ballad,warm", kDrums, kKitClubBrushes),
+    P("Bebop Sticks", "Drums", "Small drums tuned high, and a ride that sings.", "drums,jazz,sticks,ride,swing", kDrums, kKitBebop),
+    P("Studio Kit", "Drums", "Close and even: fits nearly anything.", "drums,studio,pop,rock", kDrums, kKitStudio),
+    P("Rock Kit", "Drums", "Big drums, hit hard and left open.", "drums,rock,big,loud", kDrums, kKitRock),
+    P("Big Room Kit", "Drums", "A large kit in a large space.", "drums,rock,big,room,ambient", kDrums, kKitBigRoom),
+    P("Funk Kit", "Drums", "Tight, dry and punchy.", "drums,funk,soul,tight,dry", kDrums, kKitFunk),
+    P("Vintage Kit", "Drums", "Loose heads and soft felt, from an old session.", "drums,vintage,soul,blues,warm", kDrums, kKitVintage),
     P("French Musette", "Accordions", "Three reeds tuned wide apart: the bal-musette of Paris.", "accordion,folk,musette,french,waltz", kSynth, kGFrenchMusette),
     P("Paris Cafe", "Accordions", "Musette with a little bellows shake, in a small room.", "accordion,folk,musette,french", kSynth, kGParisCafe),
     P("Italian Folk", "Accordions", "Bright, wet and cheerful: full register.", "accordion,folk,italian,bright", kSynth, kGItalianFolk),

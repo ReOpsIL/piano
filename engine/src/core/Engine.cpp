@@ -256,6 +256,11 @@ void Engine::setBandSettings(const BandSettings& settings, float tempo) noexcept
     bandFeel_.store(std::clamp(settings.feel, 0.0f, 1.0f), std::memory_order_relaxed);
     bandSplit_.store(settings.splitMidi, std::memory_order_relaxed);
     bandFollow_.store(settings.followLeftHand, std::memory_order_relaxed);
+    bandMuted_.store(settings.muted, std::memory_order_relaxed);
+    bandLoopFirst_.store(settings.loopFirst, std::memory_order_relaxed);
+    bandLoopLast_.store(settings.loopLast, std::memory_order_relaxed);
+    bandCountIn_.store(std::clamp(settings.countIn, 0, 4), std::memory_order_relaxed);
+    bandChoruses_.store(std::max(settings.choruses, 0), std::memory_order_relaxed);
 }
 
 void Engine::playBand() {
@@ -263,13 +268,15 @@ void Engine::playBand() {
         setBandChart(bandProgressions()[0].chart, 0);
     }
     const BandStyle& style = bandStyles()[static_cast<size_t>(bandStyle_.load(std::memory_order_relaxed))];
-    for (const int32_t part : {static_cast<int32_t>(HK_PART_BAND_GUITAR), static_cast<int32_t>(HK_PART_BAND_BASS)}) {
+    const std::array<const char*, Band::kPlayers> sounds = {style.guitarPreset, style.bassPreset, style.drumPreset, style.keysPreset};
+    for (int32_t player = 0; player < Band::kPlayers; ++player) {
+        const int32_t part = kNumKeyboardParts + player;
         PartSettings s = partSettings(part);
         s.enabled = true;
         s.receivePedals = false;
         setPart(part, s);
         if (controls_[static_cast<size_t>(part)].presetIndex.load(std::memory_order_relaxed) < 0) {
-            applyPartPreset(part, findPreset(part == HK_PART_BAND_GUITAR ? style.guitarPreset : style.bassPreset));
+            applyPartPreset(part, findPreset(sounds[static_cast<size_t>(player)]));
         }
     }
     bandCommand_.store(kBandPlay, std::memory_order_release);
@@ -456,6 +463,11 @@ BandSettings Engine::readBandSettings() const noexcept {
     s.feel = bandFeel_.load(std::memory_order_relaxed);
     s.followLeftHand = bandFollow_.load(std::memory_order_relaxed);
     s.splitMidi = bandSplit_.load(std::memory_order_relaxed);
+    s.muted = bandMuted_.load(std::memory_order_relaxed);
+    s.loopFirst = bandLoopFirst_.load(std::memory_order_relaxed);
+    s.loopLast = bandLoopLast_.load(std::memory_order_relaxed);
+    s.countIn = bandCountIn_.load(std::memory_order_relaxed);
+    s.choruses = bandChoruses_.load(std::memory_order_relaxed);
     return s;
 }
 
@@ -502,6 +514,8 @@ void Engine::updatePlaying() noexcept {
     statBandEnding_.store(band_.ending(), std::memory_order_relaxed);
     statBandBar_.store(band_.bar(), std::memory_order_relaxed);
     statBandBeat_.store(band_.beat(), std::memory_order_relaxed);
+    statBandPass_.store(band_.pass(), std::memory_order_relaxed);
+    statBandCounting_.store(band_.countingIn(), std::memory_order_relaxed);
 
     for (size_t p = 0; p < routes_.size(); ++p) {
         PartRoute& route = routes_[p];

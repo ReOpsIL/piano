@@ -514,7 +514,7 @@ final class EngineController {
     /// Hands the band the running engine, which it sets up again if the engine is new.
     private func attachBand(to engine: EngineHandle) {
         let library = library
-        let isNew = band.attach(engine) { name in
+        let isNew = band.attach(engine, directory: store.directory) { name in
             library.items.first { $0.name == name }?.factoryIndex
         }
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
@@ -536,10 +536,13 @@ final class EngineController {
         let now = Date()
         let dt = min(now.timeIntervalSince(lastPoll), 0.1)
         lastPoll = now
+        // Before the visibility check: the band goes round, and changes key or tempo, behind any window.
+        if let engine = currentEngine {
+            attachBand(to: engine)
+            band.update(from: engine)
+        }
         guard NSApp.occlusionState.contains(.visible), let engine = currentEngine else { return }
         loop.update(from: engine.loopStatus())
-        attachBand(to: engine)
-        band.update(from: engine)
 
         let snapshot = engine.status()
         status.update(from: snapshot, now: now)
