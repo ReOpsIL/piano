@@ -72,6 +72,20 @@ public:
     int32_t slot() const noexcept { return slot_; }
     int32_t pass() const noexcept { return pass_; }
     bool countingIn() const noexcept { return countLeft_ > 0; }
+    /**
+     * The chord being played, for showing on the keys. Before the first chord, such as in a
+     * count-in, it is the chart's first. False if there is nothing to show.
+     */
+    bool shownChord(BandChord& out) const noexcept {
+        if (!playing_) return false;
+        if (chordSet_) {
+            out = chord_;
+            return true;
+        }
+        if (chart_ == nullptr || chart_->count == 0) return false;
+        out = leftSet_ ? leftChord_ : chart_->slots[0].chord;
+        return true;
+    }
 
 private:
     static constexpr int32_t kMaxEvents = 192;

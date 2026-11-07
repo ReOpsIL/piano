@@ -374,6 +374,14 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     engine->engine.setBandSettings(s, settings->tempo);
 }
 
+void hk_engine_band_set_balance(hk_engine* engine, float balance) {
+    if (engine != nullptr) engine->engine.setBandBalance(balance);
+}
+
+float hk_engine_band_get_balance(const hk_engine* engine) {
+    return engine != nullptr ? engine->engine.bandBalance() : 0.0f;
+}
+
 void hk_engine_band_play(hk_engine* engine) {
     if (engine != nullptr) engine->engine.playBand();
 }
@@ -395,6 +403,9 @@ void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out) {
     out->beat = engine->engine.bandBeat();
     out->pass = engine->engine.bandPass();
     out->counting_in = engine->engine.bandCountingIn();
+    out->chord_notes = engine->engine.bandChordNotes();
+    out->chord_root = engine->engine.bandChordRoot();
+    out->scale_notes = engine->engine.bandChordScale();
 }
 
 void hk_engine_report_device_overload(hk_engine* engine) {

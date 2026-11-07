@@ -462,6 +462,9 @@ typedef struct hk_band_status {
     int32_t beat;              /**< Beat of the bar, from 0. */
     int32_t pass;              /**< Times through the chart so far. */
     bool counting_in;
+    uint32_t chord_notes;      /**< The chord being played, a bit per pitch class from C (bit 0); 0 if none. */
+    int32_t chord_root;        /**< Its root, 0 (C) to 11, or -1. */
+    uint32_t scale_notes;      /**< The scale that fits it, as pitch classes; 0 if none. */
 } hk_band_status;
 
 int32_t hk_band_style_count(void);
@@ -486,6 +489,13 @@ void hk_engine_band_end(hk_engine* engine);
 /** Stops at once. Safe from any thread. */
 void hk_engine_band_stop(hk_engine* engine);
 void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out);
+/**
+ * Balance between the band and the keyboard parts, -1..1, 0 = as set. Above 0 the keyboard parts
+ * give way (by up to 30 dB at 1) while the band plays; below 0 the band gives way. Not part of any
+ * patch. Safe from any thread.
+ */
+void hk_engine_band_set_balance(hk_engine* engine, float balance);
+float hk_engine_band_get_balance(const hk_engine* engine);
 
 /** Turns the load guard on or off: near a deadline it fades the quietest voices instead of clicking. */
 void hk_engine_set_load_guard(hk_engine* engine, bool enabled);

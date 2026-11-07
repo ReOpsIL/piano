@@ -11,6 +11,7 @@
 
 #include "band/Band.h"
 #include "core/Engine.h"
+#include "core/MidiFile.h"
 #include "core/Presets.h"
 #include "hk_engine.h"
 
@@ -529,4 +530,121 @@ TEST_CASE("band: a chart that cannot be read changes nothing") {
     CHECK(!engine.setBandChart("C7 | wrong", 0));
     CHECK(engine.bandChart() == "D7 | G7");
     CHECK(engine.bandBars() == 2);
+}
+
+TEST_CASE("band: the balance turns the keys or the band down, and leaves both alone at the centre") {
+    // Each engine plays the same: a held note on the keys, with or without the band.
+    const auto play = [](float balance, bool band, uint32_t muted) {
+        hk::Engine engine(48000.0, 256);
+        CHECK(engine.setBandChart("Cmaj7", 0));
+        hk::BandSettings settings;
+        settings.style = styleIndex("Swing Comp");
+        settings.muted = muted;
+        engine.setBandSettings(settings, 120.0f);
+        engine.setBandBalance(balance);
+        if (band) engine.playBand();
+        energy(engine, 8);
+        if (muted == 0xF) engine.noteOn(72, 0.8f);
+        energy(engine, 40);  // past the glide
+        return energy(engine, 40);
+    };
+
+    // Keys alone, the band playing silently: above 0 the keys give way, by 30 dB at the end.
+    const double keys = play(0.0f, true, 0xF);
+    CHECK(keys > 1e-4);
+    const double keysDown = play(1.0f, true, 0xF) / keys;
+    CHECK(keysDown > 0.5e-3);
+    CHECK(keysDown < 2e-3);
+    CHECK(play(-1.0f, true, 0xF) == keys);
+    // With the band stopped, there is nothing to give way to.
+    CHECK(play(1.0f, false, 0xF) == play(0.0f, false, 0xF));
+
+    // The band alone: below 0 it gives way, above 0 it does not. The full band leans on the output
+    // limiter, so it measures a few dB less than the 30 dB it is turned down.
+    const double band = play(0.0f, true, 0);
+    CHECK(band > 1e-4);
+    CHECK(play(-1.0f, true, 0) / band < 5e-3);
+    CHECK(play(1.0f, true, 0) == band);
+}
+
+TEST_CASE("band: a take records exactly what is heard, band and keys together") {
+    hk::Engine engine(48000.0, 256);
+    CHECK(engine.setBandChart("Dm7 | G7 | Cmaj7 | Cmaj7", 0));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.countIn = 1;
+    engine.setBandSettings(settings, 120.0f);
+    engine.setBandBalance(0.3f);
+    engine.startCapture();
+    engine.playBand();
+
+    std::vector<float> heardL, heardR, takeL, takeR;
+    std::vector<float> l(256), r(256), cl(4096), cr(4096);
+    for (int32_t i = 0; i < 400; ++i) {
+        if (i == 150) engine.noteOn(72, 0.8f);
+        if (i == 250) engine.noteOff(72);
+        engine.render(l.data(), r.data(), 256);
+        heardL.insert(heardL.end(), l.begin(), l.end());
+        heardR.insert(heardR.end(), r.begin(), r.end());
+        for (int32_t n; (n = engine.capture().readAudio(cl.data(), cr.data(), 4096)) > 0;) {
+            takeL.insert(takeL.end(), cl.begin(), cl.begin() + n);
+            takeR.insert(takeR.end(), cr.begin(), cr.begin() + n);
+        }
+    }
+    engine.stopCapture();
+    CHECK(engine.capture().droppedFrames() == 0);
+    // The take runs in whole blocks, so it can be ahead of what the callback has handed out.
+    CHECK(takeL.size() >= heardL.size());
+    if (takeL.size() < heardL.size()) return;
+    double energy = 0.0;
+    bool same = true;
+    for (size_t n = 0; n < heardL.size(); ++n) {
+        same = same && takeL[n] == heardL[n] && takeR[n] == heardR[n];
+        energy += heardL[n] * heardL[n];
+    }
+    CHECK(energy > 1e-3);
+    CHECK(same);
+}
+
+TEST_CASE("band: a MIDI take keeps each player on its own channel, and playback here plays the keys") {
+    hk::Engine engine(48000.0, 256);
+    CHECK(engine.setBandChart("C7 | F7", 0));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    engine.setBandSettings(settings, 120.0f);
+    engine.startCapture();
+    engine.playBand();
+    std::vector<hk::TimedMidi> take, chunk(4096);
+    for (int32_t i = 0; i < 400; ++i) {
+        if (i == 100) engine.noteOn(72, 0.8f);
+        if (i == 200) engine.noteOff(72);
+        energy(engine, 1);
+        for (int32_t n; (n = engine.capture().readMidi(chunk.data(), 4096)) > 0;) take.insert(take.end(), chunk.begin(), chunk.begin() + n);
+    }
+    engine.stopCapture();
+
+    std::set<int> channels;
+    for (const hk::TimedMidi& m : take) {
+        if ((m.status & 0xF0) == 0x90) channels.insert(m.status & 0x0F);
+    }
+    CHECK(channels.count(0) == 1);  // the keys
+    CHECK(channels.count(1) == 1);  // guitar
+    CHECK(channels.count(2) == 1);  // bass
+    CHECK(channels.count(9) == 1);  // drums, as General MIDI has them
+    CHECK(channels.count(3) == 1);  // piano
+
+    // The file has the band in a track of its own. Played here, it is the keys alone.
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), 48000.0);
+    CHECK(file[9] == 1);   // format 1
+    CHECK(file[11] == 2);  // two tracks
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(hk::parseMidiFile(file.data(), file.size(), parsed));
+    int keysNotes = 0;
+    bool keysOnly = true;
+    for (const hk::TimedMessage& m : parsed) {
+        keysOnly = keysOnly && (m.status & 0x0F) == 0;
+        keysNotes += (m.status & 0xF0) == 0x90 ? 1 : 0;
+    }
+    CHECK(keysOnly);
+    CHECK(keysNotes == 1);
 }

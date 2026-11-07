@@ -125,6 +125,45 @@ uint32_t chordScale(ChordKind kind) noexcept {
     }
 }
 
+uint32_t rotateClasses(uint32_t steps, int32_t root) noexcept {
+    const auto r = static_cast<uint32_t>(((root % 12) + 12) % 12);
+    steps &= 0xFFFu;
+    return ((steps << r) | (steps >> (12u - r))) & 0xFFFu;
+}
+
+uint32_t chordClasses(const BandChord& chord) noexcept {
+    const auto bits = [](std::initializer_list<int32_t> steps) {
+        uint32_t mask = 0;
+        for (const int32_t step : steps) mask |= 1u << step;
+        return mask;
+    };
+    uint32_t steps = 0;
+    switch (chord.kind) {
+        case ChordKind::Major: steps = bits({0, 4, 7}); break;
+        case ChordKind::Minor: steps = bits({0, 3, 7}); break;
+        case ChordKind::Dom7: steps = bits({0, 4, 7, 10}); break;
+        case ChordKind::Maj7: steps = bits({0, 4, 7, 11}); break;
+        case ChordKind::Min7: steps = bits({0, 3, 7, 10}); break;
+        case ChordKind::Maj6: steps = bits({0, 4, 7, 9}); break;
+        case ChordKind::Min6: steps = bits({0, 3, 7, 9}); break;
+        case ChordKind::HalfDim: steps = bits({0, 3, 6, 10}); break;
+        case ChordKind::Dim7: steps = bits({0, 3, 6, 9}); break;
+        case ChordKind::Sus4: steps = bits({0, 5, 7}); break;
+        case ChordKind::Dom7Sus4: steps = bits({0, 5, 7, 10}); break;
+        case ChordKind::Aug: steps = bits({0, 4, 8}); break;
+        case ChordKind::MinMaj7: steps = bits({0, 3, 7, 11}); break;
+        case ChordKind::Dom9: steps = bits({0, 2, 4, 7, 10}); break;
+        case ChordKind::Dom13: steps = bits({0, 2, 4, 7, 9, 10}); break;
+        case ChordKind::Dom7b9: steps = bits({0, 1, 4, 7, 10}); break;
+        case ChordKind::Dom7s9: steps = bits({0, 3, 4, 7, 10}); break;
+        case ChordKind::Maj9: steps = bits({0, 2, 4, 7, 11}); break;
+        case ChordKind::Min9: steps = bits({0, 2, 3, 7, 10}); break;
+        case ChordKind::Count: break;
+    }
+    const auto bass = static_cast<uint32_t>(((chord.bass % 12) + 12) % 12);
+    return rotateClasses(steps, chord.root) | (1u << bass);
+}
+
 ChordKind chordKindOf(uint32_t classes, int32_t root) noexcept {
     const auto has = [&](int32_t interval) { return ((classes >> ((root + interval) % 12)) & 1u) != 0; };
     if (has(4)) {

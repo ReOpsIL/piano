@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <string_view>
 
 namespace hk {
 namespace {
@@ -15,6 +16,8 @@ namespace {
 constexpr uint16_t kTicksPerQuarter = 960;
 constexpr uint32_t kMicrosPerQuarter = 500000;  // 120 BPM
 constexpr uint8_t kMorphController = 16;
+/** The track a take keeps the band's notes in. Playback here leaves it out: the keys only. */
+constexpr std::string_view kBandTrackName = "Hammerklavier Band";
 
 void put16(std::vector<uint8_t>& out, uint32_t value) {
     out.push_back(static_cast<uint8_t>(value >> 8));
@@ -92,6 +95,7 @@ int dataBytes(uint8_t status) {
 bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<uint64_t, uint32_t>& tempos) {
     uint64_t tick = 0;
     uint8_t running = 0;
+    const size_t first = out.size();
     while (r.position < end && !r.failed) {
         tick += r.variableLength();
         uint8_t status = r.byte();
@@ -100,6 +104,12 @@ bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<ui
             const uint32_t size = r.variableLength();
             if (type == 0x51 && size == 3) {
                 tempos[tick] = r.be(3);
+            } else if (type == 0x03 && size == kBandTrackName.size() && r.length - r.position >= size &&
+                       std::string_view(reinterpret_cast<const char*>(r.data + r.position), size) == kBandTrackName) {
+                // A take's band: heard in the take's audio, and left to other programs here. The
+                // caller moves on to the next track.
+                out.resize(first);
+                return true;
             } else {
                 r.skip(size);
             }
@@ -129,36 +139,53 @@ bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<ui
 }  // namespace
 
 std::vector<uint8_t> encodeMidiFile(const TimedMidi* messages, size_t count, double sampleRate) {
-    std::vector<uint8_t> track = {0x00, 0xFF, 0x51, 3};  // at time 0, set tempo
-    track.push_back(static_cast<uint8_t>(kMicrosPerQuarter >> 16));
-    track.push_back(static_cast<uint8_t>(kMicrosPerQuarter >> 8));
-    track.push_back(static_cast<uint8_t>(kMicrosPerQuarter));
+    // The keys are on channel 1. The band, on the others, gets a track of its own, so the file
+    // stays format 0, as it always was, when there is no band in it.
+    const auto isBand = [](const TimedMidi& m) { return (m.status & 0x0F) != 0; };
+    const bool withBand = std::any_of(messages, messages + count, isBand);
 
     const double ticksPerSecond = kTicksPerQuarter * 1e6 / kMicrosPerQuarter;
-    uint64_t previous = 0;
-    for (size_t i = 0; i < count; ++i) {
-        const auto tick = static_cast<uint64_t>(std::llround(messages[i].frame / sampleRate * ticksPerSecond));
-        const uint64_t at = std::max(tick, previous);
-        putVariableLength(track, static_cast<uint32_t>(at - previous));
-        previous = at;
-        track.push_back(messages[i].status);
-        track.push_back(messages[i].data1);
-        track.push_back(messages[i].data2);
+    const auto writeTrack = [&](std::vector<uint8_t> track, bool band) {
+        uint64_t previous = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (withBand && isBand(messages[i]) != band) continue;
+            const auto tick = static_cast<uint64_t>(std::llround(messages[i].frame / sampleRate * ticksPerSecond));
+            const uint64_t at = std::max(tick, previous);
+            putVariableLength(track, static_cast<uint32_t>(at - previous));
+            previous = at;
+            track.push_back(messages[i].status);
+            track.push_back(messages[i].data1);
+            track.push_back(messages[i].data2);
+        }
+        putVariableLength(track, 0);
+        track.push_back(0xFF);
+        track.push_back(0x2F);
+        track.push_back(0);
+        return track;
+    };
+
+    std::vector<uint8_t> keys = {0x00, 0xFF, 0x51, 3};  // at time 0, set tempo
+    keys.push_back(static_cast<uint8_t>(kMicrosPerQuarter >> 16));
+    keys.push_back(static_cast<uint8_t>(kMicrosPerQuarter >> 8));
+    keys.push_back(static_cast<uint8_t>(kMicrosPerQuarter));
+    std::vector<std::vector<uint8_t>> tracks{writeTrack(keys, false)};
+    if (withBand) {
+        std::vector<uint8_t> band = {0x00, 0xFF, 0x03, static_cast<uint8_t>(kBandTrackName.size())};
+        band.insert(band.end(), kBandTrackName.begin(), kBandTrackName.end());
+        tracks.push_back(writeTrack(band, true));
     }
-    putVariableLength(track, 0);
-    track.push_back(0xFF);
-    track.push_back(0x2F);
-    track.push_back(0);
 
     std::vector<uint8_t> file;
     file.insert(file.end(), {'M', 'T', 'h', 'd'});
     put32(file, 6);
-    put16(file, 0);  // format 0
-    put16(file, 1);  // one track
+    put16(file, withBand ? 1 : 0);  // format 0, or 1 with the band beside the keys
+    put16(file, static_cast<uint32_t>(tracks.size()));
     put16(file, kTicksPerQuarter);
-    file.insert(file.end(), {'M', 'T', 'r', 'k'});
-    put32(file, static_cast<uint32_t>(track.size()));
-    file.insert(file.end(), track.begin(), track.end());
+    for (const std::vector<uint8_t>& track : tracks) {
+        file.insert(file.end(), {'M', 'T', 'r', 'k'});
+        put32(file, static_cast<uint32_t>(track.size()));
+        file.insert(file.end(), track.begin(), track.end());
+    }
     return file;
 }
 

@@ -66,7 +66,7 @@ Audio renderPhrase(const char* preset, const std::vector<std::pair<hk::ParamId, 
         ev.push_back({t + 0.04, 1, note, 0});
     }
     ev.push_back({3.6, 2, 0, 0.0f});
-    if (engine.params().get(hk::ParamId::Instrument) == HK_INSTRUMENT_DRUMS) {
+    if (engine.params().get(hk::ParamId::Instrument) == static_cast<float>(HK_INSTRUMENT_DRUMS)) {
         for (const int note : {36, 38, 42, 51, 49}) {  // the phrase is above the kit's main drums
             ev.push_back({3.7, 0, note, 0.8f});
             ev.push_back({3.8, 1, note, 0});

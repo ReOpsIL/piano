@@ -37,6 +37,14 @@ struct KeyboardView: View {
         let levels = controller.keyboard.levels
         let held = controller.keyboard.held
         let mouseNote = controller.mouseNote
+        let band = controller.band
+        // The chord and the scale each have their own switch, so either can show alone.
+        let playing = band.isPlaying && band.chordNotes != 0
+        let chord = playing && band.chordOnKeys ? band.chordNotes : 0
+        let root = playing && band.chordOnKeys ? band.chordRoot : -1
+        let scale = playing && band.scaleOnKeys ? band.scaleNotes : 0
+        let showsMarks = chord != 0 || scale != 0
+        func mark(_ note: Int) -> KeyMark { showsMarks ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none }
 
         func state(_ note: Int) -> (pressed: Bool, level: Float) {
             let index = note - KeyLayout.firstNote
@@ -48,14 +56,14 @@ struct KeyboardView: View {
 
         for key in layout.whiteKeys {
             let s = state(key.note)
-            KeyRenderer.drawWhite(key.rect, pressed: s.pressed, level: s.level, in: &context)
+            KeyRenderer.drawWhite(key.rect, pressed: s.pressed, level: s.level, mark: mark(key.note), in: &context)
         }
 
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: .black.opacity(0.55), radius: 2.5, x: 1, y: 2))
             for key in layout.blackKeys {
                 let s = state(key.note)
-                KeyRenderer.drawBlack(key.rect, pressed: s.pressed, level: s.level, in: &layer)
+                KeyRenderer.drawBlack(key.rect, pressed: s.pressed, level: s.level, mark: mark(key.note), in: &layer)
             }
         }
     }

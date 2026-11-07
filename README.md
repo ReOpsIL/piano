@@ -209,6 +209,8 @@ anywhere, including the stage view.
 - **My Charts** keeps your own charts on this Mac. Type one in and save it, or use **Import Charts**
   with a text file: each title on a line, its chords below, and a blank line between charts.
 - **Players**: each has a sound, a level and a light. Turn a light off to take that part yourself.
+- **Band vs Keys** balances the band against what you play, without touching your patches. Up favours
+  the band: your keyboard parts give way, by up to 30 dB, while it plays. Down turns the band down.
 - **Busy**, **Feel** and **Swing** set how much they play, how exact they are, and how late the
   off-beats fall.
 - **Left hand sets the chords**: while the band plays, the chord you hold below middle C replaces the
@@ -227,8 +229,15 @@ different. The guitar plays real grips, chosen by where the hand already is, the
 voicings that move as little as they can, the bass works out a new walking line from the chords each
 time, and the drummer plays a fill into the top of the chart. Press Play again to finish on a last
 chord at the next bar, and once more to stop at once. The band has parts of its own, so changing the
-sound you play on leaves it alone, and it keeps its own tempo. It reaches a recorded take as audio,
-but not the MIDI file.
+sound you play on leaves it alone, and it keeps its own tempo.
+
+**Chord on keys** lights the chord the band is on across the keyboard, in blue so it never reads as a
+sounding key: the root strongest, with a white dot, and the other chord notes softer. **Scale** puts a
+small dot on the notes of a scale that fits the chord. Each has its own switch, so either can show alone.
+
+A take records the band with you. The audio is exactly what you hear. The MIDI file keeps your keys on
+channel 1 and the band in a track of its own: guitar on 2, bass on 3, piano on 4 and drums on 10, so
+another program can give each its own sound. Playing a take back here plays your keys only.
 
 The charts are generic forms, traditional tunes and music long out of copyright. Nothing comes from
 any song book. Tunes still in copyright are yours to add to My Charts, for your own use.
@@ -291,7 +300,9 @@ Tuning page has seven historical temperaments, and Output has a three-band maste
 
 The transport sits at the end of the page tabs. Choose any of WAV (32-bit float), AAC and MIDI,
 then press record. Takes are saved in `~/Music/Hammerklavier`, each with a `.hkpatch` file holding
-the sound it was played on, because a MIDI file records only the performance.
+the sound it was played on, because a MIDI file records only the performance. The audio is the
+engine's final output, so it holds everything you hear: every part, the band, the room and the
+master volume.
 
 The last take is ready to play at once, through whatever sound is selected, so one performance can
 be tried on any preset. **Open Take…** in the `…` menu loads a saved take or any other MIDI file,

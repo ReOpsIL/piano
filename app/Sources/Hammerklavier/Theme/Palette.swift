@@ -55,6 +55,11 @@ enum Palette {
 
     // MARK: Keyboard
 
+    /// The band's chord on the keys: cool, so it never reads as the amber of a sounding key.
+    static let chordRoot = Color(red: 0.25, green: 0.62, blue: 1.00)
+    static let chordTone = Color(red: 0.45, green: 0.78, blue: 1.00)
+    static let scaleTone = Color(red: 0.55, green: 0.70, blue: 0.85)
+
     static let ivoryTop = Color(red: 0.975, green: 0.955, blue: 0.915)
     static let ivoryBottom = Color(red: 0.885, green: 0.855, blue: 0.800)
     static let ivoryPressedTop = Color(red: 0.880, green: 0.850, blue: 0.795)

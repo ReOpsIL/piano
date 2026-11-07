@@ -443,12 +443,30 @@ public:
         const int32_t key = midi - HK_FIRST_KEY;
         if (route.part != nullptr && route.live && key >= 0 && key < kNumKeys) {
             engine_.startKey(route, engine_.controls_[p], key, velocity);
+            const auto v = static_cast<uint8_t>(std::clamp(std::lround(velocity * 127.0f), 1L, 127L));
+            engine_.capture_.addMidi(static_cast<uint8_t>(0x90 | channel(player)), static_cast<uint8_t>(midi), v);
         }
     }
     void noteOff(int32_t player, int32_t midi) noexcept override {
         PartRoute& route = engine_.routes_[static_cast<size_t>(kNumKeyboardParts + player)];
         const int32_t key = midi - HK_FIRST_KEY;
-        if (route.part != nullptr && route.live && key >= 0 && key < kNumKeys) engine_.stopKey(route, key);
+        if (route.part != nullptr && route.live && key >= 0 && key < kNumKeys) {
+            engine_.stopKey(route, key);
+            engine_.capture_.addMidi(static_cast<uint8_t>(0x80 | channel(player)), static_cast<uint8_t>(midi), 0);
+        }
+    }
+
+    /**
+     * A take keeps the keys on channel 1 and each player on one of its own, drums on 10 as General
+     * MIDI expects, so another program can give each its own instrument.
+     */
+    static uint8_t channel(int32_t player) noexcept {
+        switch (player) {
+            case Band::kGuitar: return 1;
+            case Band::kBass: return 2;
+            case Band::kDrums: return 9;
+            default: return 3;
+        }
     }
 
 private:
@@ -516,6 +534,13 @@ void Engine::updatePlaying() noexcept {
     statBandBeat_.store(band_.beat(), std::memory_order_relaxed);
     statBandPass_.store(band_.pass(), std::memory_order_relaxed);
     statBandCounting_.store(band_.countingIn(), std::memory_order_relaxed);
+    {
+        BandChord chord;
+        const bool shown = band_.shownChord(chord);
+        statBandChordNotes_.store(shown ? chordClasses(chord) : 0u, std::memory_order_relaxed);
+        statBandChordScale_.store(shown ? rotateClasses(chordScale(chord.kind), chord.root) : 0u, std::memory_order_relaxed);
+        statBandChordRoot_.store(shown ? chord.root : -1, std::memory_order_relaxed);
+    }
 
     for (size_t p = 0; p < routes_.size(); ++p) {
         PartRoute& route = routes_[p];
@@ -767,6 +792,23 @@ void Engine::mixParts() noexcept {
     // the middle, so the default position leaves a stacked patch as it was designed.
     const float morph = morph_.load(std::memory_order_relaxed);
     const float mainMorph = routes_[HK_PART_COUPLED].live ? std::min(1.0f, 2.0f * (1.0f - morph)) : 1.0f;
+
+    // The band balance. The keyboard parts give way only while the band plays, so stopping it
+    // brings them back. Each bus glides over about 30 ms and lands exactly on unity, so a balance
+    // at the centre leaves the mix untouched.
+    {
+        const float balance = bandBalance_.load(std::memory_order_relaxed);
+        const auto down = [](float amount) { return std::pow(10.0f, -kBandBalanceRangeDb * amount / 20.0f); };
+        const float keysTarget = balance > 0.0f && band_.playing() ? down(balance) : 1.0f;
+        const float bandTarget = balance < 0.0f ? down(-balance) : 1.0f;
+        const float glide = 1.0f - std::exp(-static_cast<float>(kBlockSize) / (0.03f * static_cast<float>(fs_)));
+        const auto approach = [glide](float& bus, float target) {
+            bus += (target - bus) * glide;
+            if (std::abs(bus - target) < 1e-4f) bus = target;
+        };
+        approach(keysBus_, keysTarget);
+        approach(bandBus_, bandTarget);
+    }
     const float coupledMorph = std::min(1.0f, 2.0f * morph);
 
     renderCount_ = 0;
@@ -819,6 +861,7 @@ void Engine::mixParts() noexcept {
         const float levelDb = control.levelDb.load(std::memory_order_relaxed);
         float gain = levelDb == 0.0f ? 1.0f : std::pow(10.0f, levelDb / 20.0f);
         if (isMain) gain *= mainMorph;
+        gain *= p < kNumKeyboardParts ? keysBus_ : bandBus_;
         if (p == HK_PART_COUPLED) gain *= coupledMorph;
         const float pan = control.pan.load(std::memory_order_relaxed);
         const float targetL = gain * std::min(1.0f, 1.0f - pan);  // balance: centre stays at unity

@@ -60,7 +60,8 @@ namespace hk {
 inline constexpr int32_t kScopeCapacity = 8192;
 /** Number of keyboard parts (hk_part). */
 inline constexpr int32_t kNumParts = 8;
-inline constexpr int32_t kNumKeyboardParts = 4;  ///< The rest belong to the band; keys never reach them.
+inline constexpr int32_t kNumKeyboardParts = 4;
+inline constexpr float kBandBalanceRangeDb = 30.0f;  ///< How far the band balance turns either side down.  ///< The rest belong to the band; keys never reach them.
 /** Default Morph position: Main and Coupled both at full level. */
 inline constexpr float kMorphBoth = 0.5f;
 
@@ -233,6 +234,21 @@ public:
     int32_t bandBars() const noexcept { return bandBars_.load(std::memory_order_relaxed); }
     int32_t bandPass() const noexcept { return statBandPass_.load(std::memory_order_relaxed); }
     bool bandCountingIn() const noexcept { return statBandCounting_.load(std::memory_order_relaxed); }
+    /**
+     * Balance between the band and the keyboard parts, -1..1. Above 0 it turns the keyboard parts
+     * down, by up to kBandBalanceRangeDb, while the band plays; below 0 it turns the band down. It
+     * belongs to the mix, not to any patch, so a change of patch keeps it.
+     */
+    void setBandBalance(float balance) noexcept {
+        bandBalance_.store(std::clamp(balance, -1.0f, 1.0f), std::memory_order_relaxed);
+    }
+    float bandBalance() const noexcept { return bandBalance_.load(std::memory_order_relaxed); }
+    /** The band's chord as a bit per pitch class from C, or 0 with nothing playing. */
+    uint32_t bandChordNotes() const noexcept { return statBandChordNotes_.load(std::memory_order_relaxed); }
+    /** Its root, 0 (C) to 11, or -1. */
+    int32_t bandChordRoot() const noexcept { return statBandChordRoot_.load(std::memory_order_relaxed); }
+    /** The scale a soloist would reach for over it, as pitch classes from C, or 0. */
+    uint32_t bandChordScale() const noexcept { return statBandChordScale_.load(std::memory_order_relaxed); }
 
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
@@ -369,6 +385,10 @@ private:
     std::atomic<bool> statBandCounting_{false};
     std::atomic<uint32_t> bandMuted_{0};
     std::atomic<int32_t> bandLoopFirst_{-1}, bandLoopLast_{-1}, bandCountIn_{0}, bandChoruses_{0};
+    std::atomic<float> bandBalance_{0.0f};
+    std::atomic<uint32_t> statBandChordNotes_{0}, statBandChordScale_{0};
+    std::atomic<int32_t> statBandChordRoot_{-1};
+    float keysBus_ = 1.0f, bandBus_ = 1.0f;  ///< Audio thread: the balance, glided so a move never clicks.
     ObjectExchange<Sequence> sequenceExchange_;
     std::atomic<int64_t> sequenceFrames_{0};
     std::atomic<int32_t> playerCommand_{kPlayerNone};

@@ -104,6 +104,12 @@ final class BandModel {
         var choruses = 0
         var tempoClimb: Float = 0
         var keyCycle = BandKeyCycle.off
+        /// dB the band is favoured over the keyboard parts, -30..30. Optional, so older saves still load.
+        var balance: Float?
+        /// Whether the keyboard shows the chord. Optional, so older saves still load.
+        var chordOnKeys: Bool?
+        /// Whether it also shows the scale that fits the chord.
+        var scaleOnKeys: Bool?
     }
 
     private static let savedKey = "backingBand.v2"
@@ -132,6 +138,12 @@ final class BandModel {
     private(set) var bar = 0
     private(set) var beat = 0
     private(set) var pass = 0
+    /// The chord being played, a bit per pitch class from C; 0 with the band stopped.
+    private(set) var chordNotes: UInt32 = 0
+    /// Its root, 0 (C) to 11, or -1.
+    private(set) var chordRoot = -1
+    /// The scale that fits it, as pitch classes.
+    private(set) var scaleNotes: UInt32 = 0
     /// The chart as printed, one entry a bar.
     private(set) var bars: [String] = []
     /// Set when the last chart typed in could not be read.
@@ -295,6 +307,17 @@ final class BandModel {
         applySounds()
     }
 
+    /// dB the band is favoured over the keyboard parts: above 0 the keys give way while the band
+    /// plays, below 0 the band gives way. Patches are left as they are.
+    var balance: Float { saved.balance ?? 0 }
+    /// Shows the chord being played on the keyboard, root strongest.
+    var chordOnKeys: Bool { saved.chordOnKeys ?? true }
+    func setChordOnKeys(_ value: Bool) { saved.chordOnKeys = value }
+    /// Also marks the notes of the scale that fits the chord.
+    var scaleOnKeys: Bool { saved.scaleOnKeys ?? false }
+    func setScaleOnKeys(_ value: Bool) { saved.scaleOnKeys = value }
+    func setBalance(_ value: Float) { saved.balance = min(max(value, -30), 30); applySettings() }
+
     func setLevel(_ value: Float, of player: BandPlayer) {
         saved.levels[player.rawValue] = value
         applyLevels()
@@ -454,6 +477,9 @@ final class BandModel {
         }
         if isEnding != status.ending { isEnding = status.ending }
         if isCountingIn != status.counting_in { isCountingIn = status.counting_in }
+        if chordNotes != status.chord_notes { chordNotes = status.chord_notes }
+        if chordRoot != Int(status.chord_root) { chordRoot = Int(status.chord_root) }
+        if scaleNotes != status.scale_notes { scaleNotes = status.scale_notes }
         if bar != Int(status.bar) { bar = Int(status.bar) }
         if beat != Int(status.beat) { beat = Int(status.beat) }
         if pass != Int(status.pass) {
@@ -501,6 +527,7 @@ final class BandModel {
                                         loop_first: Int32(loop?.lowerBound ?? -1), loop_last: Int32(loop?.upperBound ?? -1),
                                         count_in: Int32(saved.countIn), choruses: Int32(saved.choruses))
         hk_engine_band_set_settings(engine.pointer, &settings)
+        hk_engine_band_set_balance(engine.pointer, balance / 30)
     }
 
     private func applySounds() {

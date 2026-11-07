@@ -43,6 +43,12 @@ ChordTones chordTones(ChordKind kind) noexcept;
 /** The scale a walking line moves through, as a bit per semitone above the root. */
 uint32_t chordScale(ChordKind kind) noexcept;
 
+/** A chord's own notes, as a bit per pitch class from C, with the bass of a slash chord. */
+uint32_t chordClasses(const BandChord& chord) noexcept;
+
+/** Rotates a mask of semitones above a root into a mask of pitch classes from C. */
+uint32_t rotateClasses(uint32_t steps, int32_t root) noexcept;
+
 /** Reads the kind of chord in a set of pitch classes (one bit each), given its root. */
 ChordKind chordKindOf(uint32_t classes, int32_t root) noexcept;
 

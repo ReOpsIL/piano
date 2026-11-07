@@ -20,6 +20,8 @@ struct BandPage: View {
                 ScrubField(label: "Tempo", text: "\(Int(band.tempo))", value: Double(band.tempo), range: 40...300,
                            step: 1, defaultValue: Double(band.style.tempo), nudge: 1) { band.setTempo(Float($0)) }
                     .frame(width: 150)
+                BandBalanceStrip(band: band)
+                    .frame(width: 260)
                 Spacer(minLength: 0)
                 if band.isPlaying {
                     Text(band.isCountingIn ? "COUNT-IN" : "CHORUS \(band.pass + 1)")
@@ -57,6 +59,20 @@ struct BandPage: View {
                 }
                 .toggleStyle(.checkbox)
                 .help("While the band plays, the chord held below middle C replaces the chart, and those keys do not sound.")
+                Toggle(isOn: Binding(get: { band.chordOnKeys }, set: { band.setChordOnKeys($0) })) {
+                    Text("Chord on keys")
+                        .font(Typography.knobLabel)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .toggleStyle(.checkbox)
+                .help("While the band plays, the keyboard lights the notes of the chord it is on, the root strongest.")
+                Toggle(isOn: Binding(get: { band.scaleOnKeys }, set: { band.setScaleOnKeys($0) })) {
+                    Text("Scale")
+                        .font(Typography.knobLabel)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .toggleStyle(.checkbox)
+                .help("While the band plays, marks with a small dot the notes of a scale that fits the chord it is on. With Chord on keys off, it shows the scale alone.")
                 Spacer(minLength: 0)
             }
 

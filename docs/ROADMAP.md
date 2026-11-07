@@ -178,8 +178,11 @@ from chord progressions, with the keyboard at most giving a simple left hand.
 - [x] **Chart library.** 76 charts with search, and My Charts for the player's own, with text import.
 - [x] **Practice.** Mute a player, go round marked bars, count-in, a set number of choruses, a tempo
       that climbs and keys that move.
-- [ ] **More of the band.** An intro, tags and endings by style, a band memory in set lists, the
-      band's notes in MIDI takes, slapped and fretless bass.
+- [x] **Band vs Keys.** One balance between the band and the keyboard parts, kept out of the patches.
+- [x] **Chord on keys.** The band's chord lit on the keyboard, root strongest, and optionally its scale.
+- [x] **The band in takes.** The audio is the final output; the MIDI file has the band in its own track.
+- [ ] **More of the band.** An intro, tags and endings by style, a band memory in set lists, playing
+      a take's band track back on the band, slapped and fretless bass.
 - [ ] **Import of other chart formats**, if a documented one is worth the work. Whatever is added, the
       charts stay the player's own and are never shipped: see the rule below.
 - **Content rule.** Decided with the user on 2026-11-07. Ship only generic forms, traditional tunes
