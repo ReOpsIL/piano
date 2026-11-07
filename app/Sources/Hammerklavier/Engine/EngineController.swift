@@ -125,11 +125,13 @@ final class EngineController {
     var isStageViewOpen = false
     /// True while waiting for a MIDI message to use as the set's step control.
     private(set) var isLearningStep = false
-    /// Macro positions, 0...1. The centre is the patch as saved.
-    var macroPositions = [Float](repeating: 0.5, count: MacroLibrary.count)
+    /// Macro positions by page name, 0...1. The centre is the patch as saved.
+    var macroPositions: [String: [Float]] = [:]
     @ObservationIgnored var macroDrag: MacroDrag?
     /// The macro under the pointer or being dragged, whose controls are lit on the page.
-    var litMacro: Int?
+    var litMacro: MacroSlot?
+    /// The player's sliders and saved sets of them.
+    var macroState = MacroSetState()
     /// Notes currently held with the mouse (drawn pressed immediately, before
     /// the engine reports them).
     private(set) var mouseNote: Int?
@@ -191,7 +193,8 @@ final class EngineController {
         restoredPatches = session?.parts ?? []
         morph = session?.morph ?? morph
         morphGlideTime = session?.morphGlideTime ?? morphGlideTime
-        if let macros = session?.macros, macros.count == MacroLibrary.count { macroPositions = macros }
+        macroState = store.loadMacroSets()
+        if let positions = session?.macroPages { macroPositions = positions }
         if let formats = session?.takeFormats { take.formats = formats }
         browser.attach(self)
         preview.attach(self)
@@ -611,8 +614,8 @@ final class EngineController {
                                        presetKind: main.loadedPreset?.kind,
                                        baseline: baselineValues,
                                        parts: currentPatches(), morph: morph,
-                                       morphGlideTime: morphGlideTime, macros: macroPositions,
-                                       takeFormats: take.formats))
+                                       morphGlideTime: morphGlideTime,
+                                       takeFormats: take.formats, macroPages: macroPositions))
     }
 
     /// Current values keyed by stable parameter id.

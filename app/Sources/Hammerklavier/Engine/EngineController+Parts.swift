@@ -40,6 +40,7 @@ extension EngineController {
         isModified = state.isModified
         baseline = state.baseline
         syncFromEngine()
+        centreMacros()
         if let loaded = loadedPreset { browser.followLoadedPreset(loaded) }
     }
 

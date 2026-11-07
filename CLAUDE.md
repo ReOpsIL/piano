@@ -126,8 +126,10 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     window-visibility check, so practice carries on behind other windows.
   - `Demos/`: `DemoPlayer` plays the recordings in `Resources/Demos`. `make_synth_demo.py` and
     `make_demos.py` in `tools/analysis/` render them; re-render after changing the patches they use.
-  - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the
-    stage view. Macros may only name controls that take effect live, not ones that rebuild a model.
+  - `Stage/`: macros and set lists. `MacroLibrary` holds each instrument's Default sliders, four per
+    sound page; the player's connections and named sets are in `MacroSets.json`. A slider may only
+    connect to a live knob on its own page, never one that rebuilds a model (`StageTests` checks the
+    defaults). `Views/Stage/` is the stage view and the macro strip.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.

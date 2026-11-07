@@ -19,6 +19,7 @@ struct Knob: View {
     var showsLabel = true
 
     @Environment(EngineController.self) private var controller
+    @Environment(MacroCanvas.self) private var canvas: MacroCanvas?
     @State private var isHovering = false
     @State private var isDragging = false
     /// Un-snapped normalised position while dragging.
@@ -42,14 +43,23 @@ struct Knob: View {
             dial
                 .frame(width: diameter, height: diameter)
                 .overlay {
-                    // Lit while a macro that moves this control is under the pointer.
+                    // Lit while a macro that moves this control is under the pointer, brighter
+                    // while a connection is dragged over it, and faint while one could be.
                     Circle()
-                        .strokeBorder(Palette.accent.opacity(isLit ? 0.75 : 0), lineWidth: 1.5)
+                        .strokeBorder(ringColor, style: StrokeStyle(lineWidth: 1.5, dash: ringIsDashed ? [3, 3] : []))
                         .padding(-5)
-                        .glow(radius: 6, opacity: isLit ? 0.6 : 0)
+                        .glow(radius: 6, opacity: isLit || isDropTarget ? 0.6 : 0)
                         .allowsHitTesting(false)
                 }
                 .animation(.easeOut(duration: 0.2), value: isLit)
+                .animation(.easeOut(duration: 0.12), value: isDropTarget)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(MacroCanvas.space)) } action: { frame in
+                    // A layout measured but not shown reports no usable frame; keep the shown one.
+                    guard frame.width > 0, frame.minX.isFinite, frame.minY.isFinite else { return }
+                    canvas?.knobFrames[descriptor.id] = frame
+                }
+                .onAppear { canvas?.knobAppeared(descriptor.id) }
+                .onDisappear { canvas?.knobDisappeared(descriptor.id) }
                 .contentShape(Circle())
                 .gesture(dragGesture)
                 .onHover(perform: hover)
@@ -85,7 +95,20 @@ struct Knob: View {
     /// True while a macro that moves this control is hovered or dragged.
     private var isLit: Bool { controller.litMacroTargets.contains(descriptor.id) }
     /// The value shows while the knob is handled, or moved by a macro.
-    private var showsValue: Bool { isActive || isLit }
+    private var showsValue: Bool { isActive || isLit || isDropTarget }
+    /// True while a connection dragged from a macro is over this knob.
+    private var isDropTarget: Bool { canvas?.dropTarget == descriptor.id }
+    /// True while a connection is being dragged that could join this knob.
+    private var acceptsConnection: Bool {
+        guard let drag = canvas?.drag else { return false }
+        return !descriptor.requiresRebuild && ParameterPage.of(group: descriptor.group) == drag.slot.page
+    }
+    private var ringIsDashed: Bool { !isLit && !isDropTarget && acceptsConnection }
+    private var ringColor: Color {
+        if isDropTarget { return Palette.accentHot }
+        if isLit { return Palette.accent.opacity(0.75) }
+        return acceptsConnection ? Palette.textTertiary : .clear
+    }
 
     // MARK: Drawing
 

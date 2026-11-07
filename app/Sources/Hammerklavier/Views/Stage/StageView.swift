@@ -18,7 +18,11 @@ struct StageView: View {
                     Spacer(minLength: 8)
                     NowPlaying()
                     Spacer(minLength: 8)
-                    MacroRow(height: 64)
+                    VStack(spacing: 10) {
+                        ForEach(controller.macroPages) { page in
+                            MacroStrip(page: page, isEditable: false, trackHeight: 26)
+                        }
+                    }
                     MorphStrip()
                         .frame(height: 44)
                 }

@@ -83,7 +83,9 @@ struct ParameterArea: View {
         VStack(spacing: 10) {
             ParameterPagePicker()
             if page.showsMacros {
-                MacroStrip()
+                // Its own view per page, so each page's handles report where they are.
+                MacroStrip(page: page)
+                    .id(page)
             }
             // The spectrum takes the room the cards leave. It is off unless asked for, but the
             // Effects & Room page has it whenever it fits: that is where the EQ and tone controls
@@ -113,7 +115,13 @@ struct ParameterArea: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: controller.advancedGroups)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        // The sliders' connections are drawn over the page, from each slider to its knobs.
+        .overlay { MacroLinkLines(page: page) }
+        .coordinateSpace(.named(MacroCanvas.space))
+        .environment(macroCanvas)
     }
+
+    @State private var macroCanvas = MacroCanvas()
 
     private var spectrum: some View {
         SpectrumView()

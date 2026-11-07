@@ -18,7 +18,10 @@ A new feature belongs here if it passes all three:
 
 1. **It works from a patch.** A player gets the benefit by choosing a sound, with nothing to set up.
 2. **It is a control, not a system.** A knob, a switch or a small card, with a name a player knows.
-   Routing is fixed. Rarely used settings go behind Advanced.
+   Routing is fixed. Rarely used settings go behind Advanced. The one exception, agreed on
+   2026-11-07: the macro sliders, which the player may connect to knobs on the same page. They
+   stay four per page, knobs only, with no LFOs or other sources, and come with a Default set so
+   they work with nothing set up.
 3. **It helps on stage.** It needs no wheels, no second pedal and no menu diving mid-song. The
    setup is an ES120 with one on/off pedal.
 
@@ -113,7 +116,9 @@ Done 2026-11-06, apart from listening, which needs you.
 - [x] **Set lists.** Songs and patches in order, stepped by arrow keys, a learned MIDI note or
       controller, or two quick pedal taps if you turn that on.
 - [x] **Stage view.** ⇧⌘S: patch, next patch and chord in large type.
-- [x] **Macros.** Four per instrument, on their own page and the stage view.
+- [x] **Macros.** Four sliders on each sound page, above its cards, and all of them on the stage
+      view. The player connects a slider to knobs on its page by dragging, renames it, and saves
+      the sliders of an instrument as a named set (2026-11-07).
 
 # Stage 2: a one-player band
 

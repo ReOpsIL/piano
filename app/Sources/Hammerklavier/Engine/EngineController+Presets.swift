@@ -81,7 +81,7 @@ extension EngineController {
                 restoreLayers(of: preset)
             }
             finishLoading(item, recordsRecent: recordsRecent)
-            centreMacros(to: preset.macros)
+            centreMacros()
         }
     }
 
@@ -222,7 +222,7 @@ extension EngineController {
         let patches = currentPatches()
         let isLayered = patches.contains { $0.part != .main } || model(of: .main).layout != PartLayout.wholeKeyboard
         let preset = UserPreset(name: name, parameters: mainValues(), basedOn: origin == name ? nil : origin,
-                                parts: isLayered ? patches : nil, morph: isLayered ? morph : nil, macros: macroPositions)
+                                parts: isLayered ? patches : nil, morph: isLayered ? morph : nil)
         if let index = userPresets.firstIndex(where: { $0.name == name }) {
             userPresets[index] = preset
         } else {

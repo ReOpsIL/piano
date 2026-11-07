@@ -16,7 +16,8 @@ struct UserPreset: Codable, Identifiable, Hashable, Sendable {
     var parts: [PartPatch]?
     /// Main/Coupled balance of a layered patch.
     var morph: Float?
-    /// Where the macros stood when it was saved. The values they moved are in `parameters`.
+    /// Where the four macros stood, in files from before each page had its own. Read and ignored:
+    /// a patch loads with its sliders centred, the values they moved being in `parameters`.
     var macros: [Float]?
 
     var id: String { name }
@@ -40,8 +41,11 @@ struct SessionState: Codable, Sendable {
     var parts: [PartPatch]?
     var morph: Float?
     var morphGlideTime: Double?
+    /// The four macros, in files from before each page had its own. Ignored.
     var macros: [Float]?
     var takeFormats: TakeFormats?
+    /// Where each page's sliders stand, by page name.
+    var macroPages: [String: [Float]]?
 }
 
 /// Library favourites and recently used presets.
@@ -90,6 +94,7 @@ struct PresetStore: Sendable {
     private var sessionURL: URL { directory.appendingPathComponent("Session.json") }
     private var libraryURL: URL { directory.appendingPathComponent("Library.json") }
     private var setListsURL: URL { directory.appendingPathComponent("SetLists.json") }
+    private var macroSetsURL: URL { directory.appendingPathComponent("MacroSets.json") }
 
     func loadUserPresets() -> [UserPreset] {
         (read([UserPreset].self, from: presetsURL) ?? []).map { preset in
@@ -130,6 +135,14 @@ struct PresetStore: Sendable {
 
     func saveSetLists(_ state: SetListState) {
         write(state, to: setListsURL)
+    }
+
+    func loadMacroSets() -> MacroSetState {
+        read(MacroSetState.self, from: macroSetsURL) ?? MacroSetState()
+    }
+
+    func saveMacroSets(_ state: MacroSetState) {
+        write(state, to: macroSetsURL)
     }
 
     /// Action noises became opt-in with the case controls. Files older than those hold the old

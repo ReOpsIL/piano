@@ -68,19 +68,57 @@ final class SetListTests: XCTestCase {
 }
 
 final class MacroTests: XCTestCase {
-    func testEveryMacroNamesARealLiveParameter() {
+    /// Every default slider connects to live knobs on its own page, where its lines can be drawn.
+    func testEveryDefaultMacroNamesALiveKnobOnItsPage() {
         let descriptors = Dictionary(uniqueKeysWithValues: ParameterDescriptor.loadAll().map { ($0.id, $0) })
         for instrument in Instrument.allCases {
-            let macros = MacroLibrary.macros(for: instrument)
-            XCTAssertEqual(macros.count, MacroLibrary.count, "\(instrument)")
-            for macro in macros {
-                for target in macro.targets {
-                    let descriptor = descriptors[target.id]
-                    XCTAssertNotNil(descriptor, "\(macro.name) names \(target.id)")
-                    XCTAssertEqual(descriptor?.requiresRebuild, false, "\(target.id) would rebuild a model while playing")
+            let banks = MacroLibrary.defaultBanks(for: instrument)
+            for page in MacroLibrary.pages(for: instrument) {
+                let macros = banks[page]
+                XCTAssertEqual(macros.count, MacroLibrary.count, "\(instrument) \(page)")
+                for macro in macros {
+                    XCTAssertFalse(macro.targets.isEmpty, "\(instrument) \(page) \(macro.name) moves nothing")
+                    for target in macro.targets {
+                        guard let descriptor = descriptors[target.id] else {
+                            XCTFail("\(macro.name) names \(target.id)")
+                            continue
+                        }
+                        XCTAssertFalse(descriptor.requiresRebuild, "\(target.id) would rebuild a model while playing")
+                        XCTAssertEqual(descriptor.kind, .knob, "\(target.id) is not a knob")
+                        XCTAssertTrue(instrument.isIncluded(in: descriptor.instruments), "\(target.id) is not on \(instrument)")
+                        XCTAssertEqual(ParameterPage.of(group: descriptor.group), page,
+                                       "\(macro.name) on \(page) moves \(target.id), on another page")
+                    }
                 }
             }
         }
+    }
+
+    /// The pages with sliders: Sound and Effects & Room always, Body or Mod & Voices when the
+    /// instrument has that page.
+    func testMacroPages() {
+        XCTAssertEqual(MacroLibrary.pages(for: .acoustic), [.sound, .body, .effects])
+        XCTAssertEqual(MacroLibrary.pages(for: .synth), [.sound, .motion, .effects])
+        XCTAssertEqual(MacroLibrary.pages(for: .organ), [.sound, .effects])
+    }
+
+    /// A page with no saved sliders reads as four empty ones, and a saved set survives a round trip.
+    func testBanksFillInAndSetsRoundTrip() throws {
+        let empty = MacroBanks(pages: [:])
+        XCTAssertEqual(empty[.sound].map(\.name), ["Macro 1", "Macro 2", "Macro 3", "Macro 4"])
+        var banks = MacroLibrary.defaultBanks(for: .electric)
+        var bank = banks[.sound]
+        bank[3] = MacroDefinition(name: "Bark", targets: [MacroTarget(id: "ep_drive", amount: -0.4)])
+        banks[.sound] = bank
+        let state = MacroSetState(sets: [MacroSet(name: "Gig", instrument: Instrument.electric.rawValue, banks: banks,
+                                                  positions: ["Sound": [0.5, 0.7, 0.5, 0.2]])],
+                                  working: [Instrument.electric.rawValue: banks],
+                                  active: [Instrument.electric.rawValue: "Gig"])
+        let decoded = try JSONDecoder().decode(MacroSetState.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(decoded.sets, state.sets)
+        XCTAssertEqual(decoded.working, state.working)
+        XCTAssertEqual(decoded.active, state.active)
+        XCTAssertEqual(decoded.sets.first?.banks[.sound][3].targets.first?.amount, -0.4)
     }
 }
 

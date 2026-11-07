@@ -1,97 +1,160 @@
 import Foundation
 
-/// One parameter a macro moves. `amount` is how far along the control's own range it travels
-/// between the centre of the macro and either end.
-struct MacroTarget: Sendable {
-    let id: String
-    let amount: Double
+/// One knob a macro moves. `amount` is how far along the knob's own range it travels between the
+/// centre of the macro and either end, negative to turn it the other way.
+struct MacroTarget: Codable, Sendable, Hashable {
+    var id: String
+    var amount: Double
+
+    /// The travel of a new connection: a quarter of the knob's range each way.
+    static let defaultAmount = 0.25
 }
 
-/// A knob that matters: several parameters moved together, named for what you hear.
-struct MacroDefinition: Sendable {
-    let name: String
-    let help: String
-    let targets: [MacroTarget]
+/// A slider that moves several knobs together, named by the player for what it does.
+struct MacroDefinition: Codable, Sendable, Hashable {
+    var name: String
+    var help: String = ""
+    var targets: [MacroTarget]
+
+    static func empty(_ number: Int) -> MacroDefinition {
+        MacroDefinition(name: "Macro \(number)", targets: [])
+    }
 }
 
-/// The four macros of each instrument. The centre of a macro is the patch as it was saved, so a
+/// Which page and which of its four sliders.
+struct MacroSlot: Hashable, Sendable {
+    let page: ParameterPage
+    let index: Int
+}
+
+/// The sliders of one instrument: four on each of its sound pages, keyed by page name.
+/// Each slider may only connect to knobs on its own page, so the connections can be seen.
+struct MacroBanks: Codable, Sendable, Hashable {
+    var pages: [String: [MacroDefinition]]
+
+    subscript(page: ParameterPage) -> [MacroDefinition] {
+        get {
+            let bank = pages[page.rawValue] ?? []
+            return (0..<MacroLibrary.count).map { bank.indices.contains($0) ? bank[$0] : .empty($0 + 1) }
+        }
+        set { pages[page.rawValue] = newValue }
+    }
+}
+
+/// A named set of sliders, saved by the player: the connections, the names, and where each
+/// slider stood. Loading one moves the knobs of the current patch by those positions, so the same
+/// set works on any patch of its instrument.
+struct MacroSet: Codable, Sendable, Hashable, Identifiable {
+    var name: String
+    /// `Instrument.rawValue`: a set's knobs belong to one instrument.
+    var instrument: Int
+    var banks: MacroBanks
+    /// Slider positions by page name, 0...1 with 0.5 the patch as it is.
+    var positions: [String: [Float]]
+
+    var id: String { "\(instrument)/\(name)" }
+}
+
+/// Everything about macros that outlives a patch, saved in `MacroSets.json`.
+struct MacroSetState: Codable, Sendable {
+    var sets: [MacroSet] = []
+    /// The sliders in use for each instrument (by raw value), edits included.
+    var working: [Int: MacroBanks] = [:]
+    /// The name of the set last loaded or saved for each instrument; absent for Default.
+    var active: [Int: String] = [:]
+}
+
+/// The four sliders of each sound page. The centre of a slider is the patch as it was saved, so a
 /// macro is an offset from any sound rather than a setting of its own, and works on every patch
-/// with nothing to set up. Each instrument's fourth is Space, which works the same everywhere.
+/// with nothing to set up. These are each instrument's Default set; the player can rename them,
+/// connect them to other knobs, and save sets of their own.
 ///
 /// Controls that rebuild the acoustic model are left out: a macro has to answer while you play.
 enum MacroLibrary {
     static let count = 4
 
-    private static let space = MacroDefinition(
-        name: "Space", help: "From dry and close to far away in the room.",
-        targets: [MacroTarget(id: "reverb_mix", amount: 0.35), MacroTarget(id: "reverb_size", amount: 0.2)])
+    /// The pages that carry sliders: the sound, its body or modulation, and the effects.
+    static func pages(for instrument: Instrument) -> [ParameterPage] {
+        ParameterPage.available(for: instrument).filter(\.showsMacros)
+    }
 
-    static func macros(for instrument: Instrument) -> [MacroDefinition] {
+    static func defaultBanks(for instrument: Instrument) -> MacroBanks {
+        var banks = MacroBanks(pages: [:])
+        for page in pages(for: instrument) {
+            let bank = defaults(for: instrument, page: page)
+            banks[page] = (0..<count).map { bank.indices.contains($0) ? bank[$0] : .empty($0 + 1) }
+        }
+        return banks
+    }
+
+    private static func macro(_ name: String, _ help: String, _ targets: (String, Double)...) -> MacroDefinition {
+        MacroDefinition(name: name, help: help, targets: targets.map { MacroTarget(id: $0.0, amount: $0.1) })
+    }
+
+    private static func defaults(for instrument: Instrument, page: ParameterPage) -> [MacroDefinition] {
+        switch page {
+        case .effects:
+            [macro("Space", "From dry and close to far away in the room.", ("reverb_mix", 0.35), ("reverb_size", 0.2)),
+             macro("Width", "From narrow to wide across the stereo field.", ("stereo_width", 0.4)),
+             macro("Bright", "From dark to bright, after everything else.", ("tone", 0.3)),
+             macro("Echo", "More echo, and more repeats of it.", ("fx_delay", 0.4), ("fx_delay_feedback", 0.2))]
+        case .body:
+            [macro("Body", "How much of the board and the wooden box you hear.", ("case_level", 0.4), ("sympathetic", 0.25)),
+             macro("Board", "The weight of the soundboard under the note.", ("soundboard_body", 0.35)),
+             macro("Distance", "From close to the strings to across the room.", ("mic_distance", 0.4)),
+             macro("Wood", "How long and how warm the case rings.", ("case_ring", 0.3), ("case_wood", 0.3))]
+        case .motion:
+            [macro("Movement", "The LFO, on the filter and the pitch.", ("synth_lfo_filter", 0.3), ("synth_vibrato", 0.2)),
+             macro("Speed", "How fast the LFO moves.", ("synth_lfo_rate", 0.3)),
+             macro("Glide", "How far notes slide into each other.", ("synth_glide", 0.4)),
+             macro("Spread", "Voices across the stereo field, and a little drift.", ("synth_pan_spread", 0.4), ("synth_vintage", 0.2))]
+        default:
+            soundDefaults(for: instrument)
+        }
+    }
+
+    private static func soundDefaults(for instrument: Instrument) -> [MacroDefinition] {
         switch instrument {
         case .acoustic:
-            [MacroDefinition(name: "Tone", help: "Softer felt and a darker sound, or harder and brighter.",
-                             targets: [MacroTarget(id: "hammer_hardness", amount: 0.35), MacroTarget(id: "tone", amount: 0.15)]),
-             MacroDefinition(name: "Body", help: "How much of the board and the wooden box you hear.",
-                             targets: [MacroTarget(id: "case_level", amount: 0.4), MacroTarget(id: "sympathetic", amount: 0.25)]),
-             MacroDefinition(name: "Width", help: "From narrow to wide across the stereo field.",
-                             targets: [MacroTarget(id: "stereo_width", amount: 0.4)]),
-             space]
+            [macro("Tone", "Softer felt and a darker sound, or harder and brighter.", ("hammer_hardness", 0.35), ("hammer_hardening", 0.15)),
+             macro("Weight", "Lighter, quicker hammers or heavier, rounder ones.", ("hammer_mass", 0.3)),
+             macro("Dampers", "How firmly the dampers stop a released note.", ("damper_strength", 0.35), ("damper_time", -0.2)),
+             macro("Mechanics", "The sound of the action: thumps and knocks.", ("mechanical_noise", 0.4), ("hammer_knock", 0.3))]
         case .electric:
-            [MacroDefinition(name: "Tone", help: "A softer tip and less treble, or a harder, brighter bark.",
-                             targets: [MacroTarget(id: "ep_treble", amount: 0.3), MacroTarget(id: "ep_hardness", amount: 0.3)]),
-             MacroDefinition(name: "Drive", help: "How hard the amplifier is pushed.",
-                             targets: [MacroTarget(id: "ep_drive", amount: 0.5)]),
-             MacroDefinition(name: "Movement", help: "Tremolo and chorus.",
-                             targets: [MacroTarget(id: "ep_tremolo_depth", amount: 0.5), MacroTarget(id: "fx_chorus", amount: 0.4)]),
-             space]
+            [macro("Tone", "A softer tip and less treble, or a harder, brighter bark.", ("ep_treble", 0.3), ("ep_hardness", 0.3)),
+             macro("Drive", "How hard the amplifier is pushed.", ("ep_drive", 0.5)),
+             macro("Movement", "The tremolo.", ("ep_tremolo_depth", 0.5)),
+             macro("Bell", "The bell of the tine against its body.", ("ep_bell", 0.35), ("ep_decay", 0.15))]
         case .organ:
-            [MacroDefinition(name: "Tone", help: "From round to cutting.",
-                             targets: [MacroTarget(id: "organ_tone", amount: 0.4)]),
-             MacroDefinition(name: "Drive", help: "How hard the preamp is pushed.",
-                             targets: [MacroTarget(id: "organ_drive", amount: 0.5)]),
-             MacroDefinition(name: "Movement", help: "How much of the rotary speaker you hear.",
-                             targets: [MacroTarget(id: "rotary_mix", amount: 0.4)]),
-             space]
+            [macro("Tone", "From round to cutting.", ("organ_tone", 0.4)),
+             macro("Drive", "How hard the preamp is pushed.", ("organ_drive", 0.5)),
+             macro("Movement", "How much of the rotary speaker you hear.", ("rotary_mix", 0.4)),
+             macro("Click", "Key click and leakage, the old-console grit.", ("key_click", 0.4), ("leakage", 0.3))]
         case .synth:
-            [MacroDefinition(name: "Tone", help: "Closes or opens the filter.",
-                             targets: [MacroTarget(id: "synth_cutoff", amount: 0.3), MacroTarget(id: "synth_resonance", amount: 0.12)]),
-             MacroDefinition(name: "Shape", help: "From tight and short to slow and long.",
-                             targets: [MacroTarget(id: "synth_attack", amount: 0.3), MacroTarget(id: "synth_release", amount: 0.3)]),
-             MacroDefinition(name: "Movement", help: "The LFO, on the filter and the pitch.",
-                             targets: [MacroTarget(id: "synth_lfo_filter", amount: 0.3), MacroTarget(id: "synth_vibrato", amount: 0.2)]),
-             space]
+            [macro("Tone", "Closes or opens the filter.", ("synth_cutoff", 0.3), ("synth_resonance", 0.12)),
+             macro("Shape", "From tight and short to slow and long.", ("synth_attack", 0.3), ("synth_release", 0.3)),
+             macro("Thickness", "Detune and unison.", ("synth_detune", 0.3), ("synth_unison", 0.3)),
+             macro("Drive", "The filter pushed harder.", ("synth_drive", 0.4))]
         case .particles:
-            [MacroDefinition(name: "Density", help: "From separate glints to a solid texture.",
-                             targets: [MacroTarget(id: "particle_density", amount: 0.3)]),
-             MacroDefinition(name: "Shimmer", help: "How often grains jump up an octave or two.",
-                             targets: [MacroTarget(id: "particle_shimmer", amount: 0.4)]),
-             MacroDefinition(name: "Scatter", help: "How far the grains spread, in pitch and across the room.",
-                             targets: [MacroTarget(id: "particle_spread", amount: 0.3), MacroTarget(id: "particle_scatter", amount: 0.3)]),
-             space]
+            [macro("Density", "From separate glints to a solid texture.", ("particle_density", 0.3)),
+             macro("Shimmer", "How often grains jump up an octave or two.", ("particle_shimmer", 0.4)),
+             macro("Scatter", "How far the grains spread, in pitch and across the room.", ("particle_spread", 0.3), ("particle_scatter", 0.3)),
+             macro("Bloom", "How slowly each grain swells and fades.", ("particle_bloom", 0.3), ("particle_fade", 0.3))]
         case .drums:
-            [MacroDefinition(name: "Hardness", help: "From soft felt and wood to hard plastic.",
-                             targets: [MacroTarget(id: "drum_hardness", amount: 0.4)]),
-             MacroDefinition(name: "Ring", help: "How long the drums and cymbals ring.",
-                             targets: [MacroTarget(id: "drum_ring", amount: 0.3)]),
-             MacroDefinition(name: "Pitch", help: "How tight the heads are.",
-                             targets: [MacroTarget(id: "drum_tune", amount: 0.3)]),
-             space]
+            [macro("Hardness", "From soft felt and wood to hard plastic.", ("drum_hardness", 0.4)),
+             macro("Ring", "How long the drums and cymbals ring.", ("drum_ring", 0.3)),
+             macro("Pitch", "How tight the heads are.", ("drum_tune", 0.3)),
+             macro("Cymbals", "The cymbals against the drums.", ("drum_cymbal_level", 0.3))]
         case .guitar:
-            [MacroDefinition(name: "Tone", help: "From soft flesh near the neck to a sharp nail by the bridge.",
-                             targets: [MacroTarget(id: "guitar_touch", amount: 0.3), MacroTarget(id: "guitar_position", amount: -0.25)]),
-             MacroDefinition(name: "Ring", help: "How long the strings ring.",
-                             targets: [MacroTarget(id: "guitar_decay", amount: 0.3)]),
-             MacroDefinition(name: "Body", help: "More of the wooden box, against the bare strings.",
-                             targets: [MacroTarget(id: "guitar_body", amount: 0.3), MacroTarget(id: "guitar_resonance", amount: 0.3)]),
-             space]
+            [macro("Tone", "From soft flesh near the neck to a sharp nail by the bridge.", ("guitar_touch", 0.3), ("guitar_position", -0.25)),
+             macro("Ring", "How long the strings ring.", ("guitar_decay", 0.3)),
+             macro("Body", "More of the wooden box, against the bare strings.", ("guitar_body", 0.3), ("guitar_resonance", 0.3)),
+             macro("Air", "The room around the guitar, and the mic further off.", ("guitar_air", 0.3), ("guitar_mic", 0.2))]
         case .modal:
-            [MacroDefinition(name: "Tone", help: "From a soft mallet to a hard one.",
-                             targets: [MacroTarget(id: "modal_hardness", amount: 0.35)]),
-             MacroDefinition(name: "Ring", help: "How long the notes ring.",
-                             targets: [MacroTarget(id: "modal_decay", amount: 0.3)]),
-             MacroDefinition(name: "Movement", help: "The turning discs of a vibraphone.",
-                             targets: [MacroTarget(id: "modal_tremolo", amount: 0.5)]),
-             space]
+            [macro("Tone", "From a soft mallet to a hard one.", ("modal_hardness", 0.35)),
+             macro("Ring", "How long the notes ring.", ("modal_decay", 0.3)),
+             macro("Movement", "The turning discs of a vibraphone.", ("modal_tremolo", 0.5)),
+             macro("Resonator", "How much the tubes under the bars sing.", ("modal_body", 0.35))]
         }
     }
 }
@@ -99,6 +162,7 @@ enum MacroLibrary {
 /// Where a macro drag began. Starting from a snapshot means a parameter that hits the end of its
 /// range comes back as the macro returns, instead of having lost the overshoot.
 struct MacroDrag {
+    let slot: MacroSlot
     let startPosition: Float
     let start: [(parameter: ParameterState, position: Double, amount: Double)]
 }
