@@ -198,6 +198,7 @@ private struct MacroFader: View {
     @State private var isDragging = false
     @State private var isHovering = false
     @State private var isEditing = false
+    @State private var isNameHovering = false
     @State private var steps = ScrollSteps()
 
     /// Travel of one wheel notch: twenty notches from one end to the other.
@@ -243,14 +244,43 @@ private struct MacroFader: View {
             .foregroundStyle(isEmpty ? Palette.textTertiary : isMoved || isLit ? Palette.accentHot : Palette.textSecondary)
             .lineLimit(1)
         if isEditable {
-            Button { isEditing = true } label: { label.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    MacroEditor(slot: slot)
-                        .environment(controller)
+            // A small tag: the name, how many knobs it moves, and a chevron, so it reads as
+            // something that opens. Outlined faintly at rest, brighter under the pointer.
+            let count = definition.targets.count
+            let isOpen = isNameHovering || isEditing
+            Button { isEditing = true } label: {
+                HStack(spacing: 5) {
+                    label
+                    HStack(spacing: 2) {
+                        Image(systemName: "link")
+                            .font(.system(size: 8, weight: .semibold))
+                        Text("\(count)")
+                            .font(Typography.caption)
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(count > 0 ? Palette.accent.opacity(0.85) : Palette.textTertiary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(isOpen ? Palette.accent : Palette.textTertiary)
                 }
-                .accessibilityLabel("Edit \(definition.name)")
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(isOpen ? Palette.well : Color.clear))
+                .overlay(Capsule().strokeBorder(isOpen ? Palette.accent.opacity(0.45) : Palette.hairline, lineWidth: 1))
+                .contentShape(Capsule())
+                .padding(.leading, -6)  // the name stays lined up with the track below
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .onHover { isNameHovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: isOpen)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                MacroEditor(slot: slot)
+                    .environment(controller)
+            }
+            .help(count == 0 ? "Rename this slider. Drag the ring to a knob to connect it."
+                  : "Rename this slider, or set how far it moves its \(count == 1 ? "knob" : "\(count) knobs") and disconnect them.")
+            .accessibilityLabel("Edit \(definition.name), \(count) \(count == 1 ? "knob" : "knobs") connected")
         } else {
             label
         }
