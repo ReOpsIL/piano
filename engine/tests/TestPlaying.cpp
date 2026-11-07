@@ -11,6 +11,7 @@
 #include "TestFramework.h"
 #include "core/ChordRoot.h"
 #include "core/Engine.h"
+#include "instruments/guitar/GuitarInstrument.h"
 #include "core/Looper.h"
 #include "core/Performer.h"
 #include "core/Presets.h"
@@ -581,6 +582,46 @@ TEST_CASE("particles: a Live cloud is made of the other parts, and holds when fr
     CHECK(frozen > 1e-9);
 }
 
+TEST_CASE("particles: a Live patch sounds alone, and reads only the other parts when they are on") {
+    const auto presets = hk::factoryPresets();
+    const auto indexOf = [&](const char* name) {
+        for (size_t i = 0; i < presets.size(); ++i) {
+            if (std::string(presets[i].name) == name) return static_cast<int32_t>(i);
+        }
+        return -1;
+    };
+    const auto cloudEnergy = [](hk::Engine& engine) {
+        std::vector<float> l(256), r(256);
+        for (int i = 0; i < 20; ++i) engine.render(l.data(), r.data(), 256);
+        engine.noteOn(60, 0.9f);
+        double total = 0.0;
+        for (int i = 0; i < 400; ++i) {
+            engine.render(l.data(), r.data(), 256);
+            for (const float x : l) total += x * x;
+        }
+        return total;
+    };
+    for (const char* name : {"Live Cloud", "Long Live Cloud", "Shattered Live", "Octave Live"}) {
+        hk::Engine engine(48000.0, 256);
+        engine.applyPreset(indexOf(name));
+        CHECK(cloudEnergy(engine) > 10.0);
+    }
+    {
+        // Freezing a lone cloud holds nothing, so it must not take the sound away.
+        hk::Engine engine(48000.0, 256);
+        engine.applyPreset(indexOf("Long Live Cloud"));
+        engine.partParams(HK_PART_MAIN)->set(hk::ParamId::ParticleFreeze, 1.0f);
+        CHECK(cloudEnergy(engine) > 10.0);
+    }
+    {
+        // With a part on but silent there is nothing to read, and no bell may stand in for it.
+        hk::Engine engine(48000.0, 256);
+        engine.applyPreset(indexOf("Frozen Grand"));
+        engine.partParams(HK_PART_MAIN)->set(hk::ParamId::Volume, -60.0f);
+        CHECK(cloudEnergy(engine) < 1.0);
+    }
+}
+
 TEST_CASE("particles: Freeze holds the buffer, and Memory changes what a cloud reads") {
     using P = hk::ParamId;
     const auto render = [](float freeze, float region) {
@@ -728,4 +769,194 @@ TEST_CASE("microphones: further away is darker and narrower") {
     const auto [farWidth, farBright] = measure(1.0f);
     CHECK(closeWidth > farWidth);
     CHECK(closeBright > farBright);
+}
+
+// ---- Guitar ---------------------------------------------------------------------------------------
+
+namespace hk {
+
+/** A guitar with its own parameters, rendered by itself. */
+struct GuitarInstrumentHarness {
+    ParameterStore params;
+    GuitarInstrument instrument;
+
+    explicit GuitarInstrumentHarness(const std::vector<std::pair<ParamId, float>>& settings)
+        : instrument(applied(params, settings), 48000.0) {}
+
+    static const ParameterStore& applied(ParameterStore& store, const std::vector<std::pair<ParamId, float>>& settings) {
+        for (const auto& [id, value] : settings) store.set(id, value);
+        return store;
+    }
+
+    std::vector<float> render(float seconds) {
+        std::vector<float> out;
+        std::array<float, kBlockSize> left{}, right{};
+        for (auto block = static_cast<int32_t>(seconds * 48000.0f) / kBlockSize; block > 0; --block) {
+            instrument.render(left.data(), right.data());
+            out.insert(out.end(), left.begin(), left.end());
+        }
+        return out;
+    }
+};
+
+}  // namespace hk
+
+namespace {
+
+constexpr int32_t kE2 = 40 - 21, kE3 = 52 - 21, kE4 = 64 - 21;
+
+std::vector<float> guitar(const std::vector<std::pair<hk::ParamId, float>>& settings, int32_t key, float seconds, float velocity = 0.7f) {
+    hk::GuitarInstrumentHarness harness(settings);
+    harness.instrument.noteOn(key, velocity);
+    return harness.render(seconds);
+}
+
+double centroidOf(const std::vector<float>& x) {
+    // Mean rate of change against level: higher for brighter sound, and needs no FFT.
+    double sum = 0.0, slope = 0.0;
+    for (size_t i = 1; i < x.size(); ++i) {
+        sum += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+        const double d = static_cast<double>(x[i] - x[i - 1]);
+        slope += d * d;
+    }
+    return std::sqrt(slope / std::max(sum, 1e-12));
+}
+
+double rmsBetween(const std::vector<float>& x, size_t from, size_t to) {
+    double sum = 0.0;
+    for (size_t i = from; i < std::min(to, x.size()); ++i) sum += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+    return std::sqrt(sum / std::max<size_t>(1, std::min(to, x.size()) - from));
+}
+
+}  // namespace
+
+TEST_CASE("guitar: each note goes on a string a player would use") {
+    using G = hk::GuitarInstrument;
+    std::array<bool, G::kStrings> free{};
+    CHECK(G::chooseString(40, free) == 0);  // low E is only on the low string
+    CHECK(G::chooseString(45, free) == 1);  // open A, not the fifth fret of the low string
+    CHECK(G::chooseString(64, free) == 5);  // open top E
+
+    std::array<bool, G::kStrings> topTaken{};
+    topTaken[5] = true;
+    CHECK(G::chooseString(64, topTaken) == 4);  // the same pitch at the fifth fret of the B string
+}
+
+TEST_CASE("guitar: a pluck speaks, rings and is finite") {
+    const std::vector<float> x = guitar({}, kE3, 2.0f);
+    float peak = 0.0f;
+    bool finite = true;
+    for (float sample : x) {
+        finite = finite && std::isfinite(sample);
+        peak = std::max(peak, std::abs(sample));
+    }
+    CHECK(finite);
+    CHECK(peak > 0.01f);
+    CHECK(peak < 1.5f);
+    CHECK(rmsBetween(x, 0, 24000) > 3.0 * rmsBetween(x, 72000, 96000));  // it decays
+    CHECK(rmsBetween(x, 72000, 96000) > 1e-5);                           // and is still ringing
+}
+
+TEST_CASE("guitar: a nail is brighter than the flesh of a finger") {
+    const std::vector<float> flesh = guitar({{hk::ParamId::GuitarTouch, 0.0f}}, kE3, 0.3f);
+    const std::vector<float> nail = guitar({{hk::ParamId::GuitarTouch, 1.0f}}, kE3, 0.3f);
+    CHECK(centroidOf(nail) > 1.2 * centroidOf(flesh));
+}
+
+TEST_CASE("guitar: plucking by the bridge is brighter than over the neck") {
+    const std::vector<float> bridge = guitar({{hk::ParamId::GuitarPosition, 0.0f}}, kE3, 0.3f);
+    const std::vector<float> neck = guitar({{hk::ParamId::GuitarPosition, 1.0f}}, kE3, 0.3f);
+    CHECK(centroidOf(bridge) > 1.1 * centroidOf(neck));
+}
+
+TEST_CASE("guitar: a new note on the same string stops the last one") {
+    hk::GuitarInstrumentHarness harness({});
+    harness.instrument.noteOn(kE2, 0.7f);
+    harness.render(0.2f);
+    const int32_t before = harness.instrument.activeVoices();
+    harness.instrument.noteOn(kE2 + 1, 0.7f);  // F2 can only be on the low string too
+    harness.render(0.2f);
+    CHECK(before == 1);
+    CHECK(harness.instrument.activeVoices() == 1);
+}
+
+TEST_CASE("guitar: a chord holds one note on each of six strings") {
+    hk::GuitarInstrumentHarness harness({});
+    for (int32_t midi : {40, 47, 52, 56, 59, 64}) harness.instrument.noteOn(midi - 21, 0.6f);
+    harness.render(0.1f);
+    CHECK(harness.instrument.activeVoices() == 6);
+}
+
+TEST_CASE("guitar: lifting a finger stops the note") {
+    hk::GuitarInstrumentHarness harness({});
+    harness.instrument.noteOn(kE3, 0.7f);
+    harness.render(0.2f);
+    harness.instrument.noteOff(kE3);
+    const std::vector<float> after = harness.render(0.6f);
+    CHECK(rmsBetween(after, 0, 2400) > 10.0 * rmsBetween(after, 19200, 28800));
+}
+
+TEST_CASE("guitar: low notes ring longer than high ones") {
+    const auto tail = [](int32_t key) {
+        const std::vector<float> x = guitar({}, key, 2.0f);
+        return rmsBetween(x, 86400, 96000) / rmsBetween(x, 480, 4800);
+    };
+    CHECK(tail(kE2) > tail(kE4 + 12));
+}
+
+TEST_CASE("guitar: Off leaves open strings silent, and Resonance wakes them") {
+    const std::vector<float> dry = guitar({{hk::ParamId::GuitarResonance, 0.0f}}, kE3, 1.0f);
+    const std::vector<float> wet = guitar({{hk::ParamId::GuitarResonance, 1.0f}}, kE3, 1.0f);
+    double difference = 0.0;
+    for (size_t i = 0; i < dry.size(); ++i) difference += std::abs(static_cast<double>(dry[i] - wet[i]));
+    CHECK(difference > 1.0);
+}
+
+TEST_CASE("guitar: a microphone hears a different mix at each side, and a piezo does not") {
+    const auto correlation = [](float mic) {
+        hk::GuitarInstrumentHarness harness({{hk::ParamId::GuitarMic, mic}});
+        harness.instrument.noteOn(kE4, 0.7f);
+        std::array<float, hk::kBlockSize> left{}, right{};
+        double both = 0.0, l2 = 0.0, r2 = 0.0;
+        float lastL = 0.0f, lastR = 0.0f;
+        for (int32_t block = 0; block < 600; ++block) {
+            harness.instrument.render(left.data(), right.data());
+            for (size_t n = 0; n < left.size(); ++n) {
+                // The difference between samples keeps the highs, where the sides should part.
+                const double a = static_cast<double>(left[n] - lastL), b = static_cast<double>(right[n] - lastR);
+                lastL = left[n];
+                lastR = right[n];
+                both += a * b;
+                l2 += a * a;
+                r2 += b * b;
+            }
+        }
+        return both / std::sqrt(std::max(l2 * r2, 1e-24));
+    };
+    CHECK(correlation(0.0f) > 0.95);
+    CHECK(correlation(1.0f) < 0.6);
+}
+
+TEST_CASE("guitar: every factory patch plays") {
+    for (const char* name : {"Spanish Cedar", "Spanish Spruce", "Dolce Nylon", "Ponticello Nylon", "Flamenco Nail",
+                             "Concert Hall Guitar", "Bossa Nylon", "Close Mic Nylon", "Picked Nylon", "Strummed Spanish",
+                             "Stage Piezo Nylon"}) {
+        hk::Engine engine(48000.0, hk::kBlockSize);
+        const auto presets = hk::factoryPresets();
+        int32_t index = -1;
+        for (size_t i = 0; i < presets.size(); ++i) {
+            if (std::string(presets[i].name) == name) index = static_cast<int32_t>(i);
+        }
+        CHECK(index >= 0);
+        CHECK(engine.applyPreset(index));
+        engine.noteOn(60, 0.7f);
+        std::vector<float> left(hk::kBlockSize), right(hk::kBlockSize);
+        double power = 0.0;
+        for (int32_t block = 0; block < 900; ++block) {
+            engine.render(left.data(), right.data(), hk::kBlockSize);
+            for (float sample : left) power += static_cast<double>(sample) * static_cast<double>(sample);
+        }
+        if (power <= 1e-4) std::printf("    silent %s\n", name);
+        CHECK(power > 1e-4);
+    }
 }

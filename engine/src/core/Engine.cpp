@@ -633,24 +633,32 @@ void Engine::mixParts() noexcept {
         const PartRoute& route = routes_[p];
         if (route.part != nullptr && (route.live || route.ringing)) renderOrder_[static_cast<size_t>(renderCount_++)] = static_cast<int32_t>(p);
     }
+
+    // The live buffer takes everything but Particles, which would otherwise feed on itself. This
+    // comes before the parts render because a Live cloud with no other part to read plays its own
+    // grains. Frozen, it keeps to what it was doing, so it holds what was there.
+    bool frozen = false;
+    bool fed = false;
+    liveWanted_ = false;
+    for (int32_t i = 0; i < renderCount_; ++i) {
+        const PartRoute& route = routes_[static_cast<size_t>(renderOrder_[static_cast<size_t>(i)])];
+        const Part& part = *route.part;
+        if (part.activeInstrument() != HK_INSTRUMENT_PARTICLES) {
+            fed = fed || route.live;
+            continue;
+        }
+        if (part.params().get(ParamId::ParticleSource) < static_cast<float>(kLiveParticleSource)) continue;
+        liveWanted_ = true;
+        frozen = frozen || part.params().get(ParamId::ParticleFreeze) >= 0.5f;
+    }
+    if (!frozen) live_.fed = fed;
+
     if (parallelCallback_ && renderCount_ >= 2) {
         workers_.run(renderCount_);
     } else {
         for (int32_t i = 0; i < renderCount_; ++i) renderPart(i);
     }
 
-    // The live buffer takes everything but Particles, which would otherwise feed on itself.
-    bool frozen = false;
-    liveWanted_ = false;
-    for (int32_t i = 0; i < renderCount_; ++i) {
-        const Part& part = *routes_[static_cast<size_t>(renderOrder_[static_cast<size_t>(i)])].part;
-        if (part.activeInstrument() != HK_INSTRUMENT_PARTICLES ||
-            part.params().get(ParamId::ParticleSource) < static_cast<float>(kLiveParticleSource)) {
-            continue;
-        }
-        liveWanted_ = true;
-        frozen = frozen || part.params().get(ParamId::ParticleFreeze) >= 0.5f;
-    }
     if (liveWanted_) {
         std::fill_n(liveL_.data(), B, 0.0f);
         std::fill_n(liveR_.data(), B, 0.0f);

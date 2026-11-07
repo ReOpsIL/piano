@@ -244,6 +244,20 @@ enum class ParamId : int32_t {
     AmbienceSwell,
     AmbienceSwellTime,
     AmbienceFollow,
+    GuitarType,
+    GuitarPosition,
+    GuitarTouch,
+    GuitarDecay,
+    GuitarBody,
+    GuitarResonance,
+    GuitarNoise,
+    GuitarMic,
+    GuitarBassTone,
+    GuitarBassRing,
+    GuitarKnock,
+    GuitarAir,
+    GuitarStretch,
+    GuitarStop,
 
     Count
 };
@@ -265,7 +279,8 @@ inline constexpr uint32_t kMaskOrgan = 1u << 2;
 inline constexpr uint32_t kMaskSynth = 1u << 3;
 inline constexpr uint32_t kMaskParticles = 1u << 4;
 inline constexpr uint32_t kMaskModal = 1u << 5;
-inline constexpr uint32_t kMaskAll = kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles | kMaskModal;
+inline constexpr uint32_t kMaskGuitar = 1u << 6;
+inline constexpr uint32_t kMaskAll = kMaskGuitar | kMaskAcoustic | kMaskElectric | kMaskOrgan | kMaskSynth | kMaskParticles | kMaskModal;
 
 /** Display group (mirrors hk_group_info). */
 struct GroupSpec {
@@ -290,7 +305,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 32;
+inline constexpr size_t kNumGroups = 35;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;

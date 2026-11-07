@@ -37,6 +37,7 @@ struct LiveBuffer {
 
     std::vector<float> samples;
     uint64_t position = 0;
+    bool fed = false;  ///< Another part is playing into it. Set before the parts render.
 };
 
 }  // namespace hk

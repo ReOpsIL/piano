@@ -32,6 +32,7 @@ constexpr uint32_t O = kMaskOrgan;
 constexpr uint32_t Y = kMaskSynth;
 constexpr uint32_t P = kMaskParticles;
 constexpr uint32_t M = kMaskModal;
+constexpr uint32_t G = kMaskGuitar;
 constexpr const char* kSceneNames = "Off|Rain|Wind|Ocean|Room|Vinyl|Storm|Stream|Fire|Forest|Night|Cave|City|Cafe|"
     "Roof Rain|Waterfall|Beach|Harbour|Snowstorm|Far Thunder|Jungle|Pond|Chimes|Temple|Train|Cabin|Clock|Radio|"
     "Underwater|Space|Audience";
@@ -42,7 +43,7 @@ constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Mechanism", E}, {"Pickup", E}, {"Amp", E}, {"Effects", ALL},
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P}, {"Mallet", M},
-    {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
+    {"Guitar", G}, {"Guitar Strings", G}, {"Guitar Body", G}, {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -66,7 +67,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.6f, 1.6f, 1.0f, kRebuild, S::KeyModel, A},
     {"velocity_curve", "Velocity Curve", "Keyboard", "",
      "Response curve from key velocity to loudness. Below 1 is more sensitive, above 1 needs harder playing.",
-     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P | M},
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A | E | Y | P | M | G},
 
     // ---- Strings (acoustic) ----------------------------------------------------------------
     {"inharmonicity", "Inharmonicity", "Strings", "x",
@@ -148,8 +149,8 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Instrument selection (hidden; set by presets) ---------------------------------------
     {"instrument", "Instrument", "Output", "",
      "Active instrument engine.",
-     0.0f, 5.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
-     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles|Mallets"},
+     0.0f, 6.0f, 0.0f, kChoice | kHidden, S::Live, ALL,
+     "Acoustic Piano|Electric Piano|Tonewheel Organ|Synthesizer|Particles|Mallets|Guitar"},
 
     // ---- Acoustic additions --------------------------------------------------------------------
     {"piano_size", "Piano Size", "Scale", "m",
@@ -286,11 +287,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
     {"temperament", "Temperament", "Tuning", "",
      "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
-     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M,
+     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M | G,
      "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
     {"temperament_key", "Key", "Tuning", "",
      "The key the temperament is centred on: its sweetest key.",
-     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M,
+     0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M | G,
      "C|D♭|D|E♭|E|F|F♯|G|A♭|A|B♭|B"},
 
     // ---- Acoustic: advanced model values -------------------------------------------------------
@@ -382,7 +383,7 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.5f, 0, S::Live, ALL},
 
     // ---- Particles ---------------------------------------------------------------------------------
-    {"particle_source", "Source", "Particles", "", "What each grain is made of.",
+    {"particle_source", "Source", "Particles", "", "What each grain is made of. Live reads the other parts, and plays bells when no other part is on.",
      0.0f, 5.0f, 1.0f, kChoice, S::Live, P, "Sine|Bell|Glass|Reed|Air|Live"},
     {"particle_density", "Density", "Particles", "/s", "Grains per second, per note: from separate glints to a solid texture.",
      1.0f, 200.0f, 30.0f, kLog, S::Live, P},
@@ -570,6 +571,36 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      2.0f, 30.0f, 8.0f, kLog, S::Live, ALL},
     {"ambience_follow", "Follow", "Surroundings", "", "The scene grows while you play and fades when you stop: the opposite of Duck.",
      0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
+
+    // ---- Guitar ------------------------------------------------------------------------------------
+    {"guitar_type", "Guitar", "Guitar", "", "The guitar. Cedar tops are warm and quick to speak. Spruce is clearer and carries further.",
+     0.0f, 1.0f, 0.0f, kChoice, S::Live, G, "Cedar Classical|Spruce Classical"},
+    {"guitar_position", "Hand", "Guitar", "", "Where the hand plucks: metallic near the bridge, sweet towards the neck.",
+     0.0f, 1.0f, 0.45f, 0, S::Live, G},
+    {"guitar_touch", "Touch", "Guitar", "", "From the soft flesh of the thumb, with almost no highs, to a sharp nail.",
+     0.0f, 1.0f, 0.45f, 0, S::Live, G},
+    {"guitar_decay", "Ring", "Guitar", "x", "How long the strings ring.",
+     0.4f, 2.5f, 1.0f, kLog, S::Live, G},
+    {"guitar_body", "Body", "Guitar Body", "", "How much of the wooden box you hear, against the bare strings.",
+     0.0f, 1.0f, 0.8f, 0, S::Live, G},
+    {"guitar_resonance", "Resonance", "Guitar Strings", "", "Open strings ringing in sympathy with the notes played.",
+     0.0f, 1.0f, 0.1f, 0, S::Live, G},
+    {"guitar_noise", "Finger Noise", "Guitar Strings", "", "The sound of the finger on the string.",
+     0.0f, 1.0f, 0.07f, 0, S::Live, G},
+    {"guitar_mic", "Mic", "Guitar Body", "", "From a hard bridge pickup to a microphone in the room.",
+     0.0f, 1.0f, 1.0f, 0, S::Live, G},
+    {"guitar_bass_tone", "Bass Tone", "Guitar Strings", "", "How bright the three wound bass strings are when plucked: soft thumb to crisp.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, G},
+    {"guitar_bass_ring", "Bass Ring", "Guitar Strings", "", "How long the bass strings' upper partials last. Too much sounds like a spring.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, G},
+    {"guitar_knock", "Knock", "Guitar Body", "", "The knock of the wooden top at each pluck.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, G},
+    {"guitar_air", "Air", "Guitar Body", "", "The highs radiated by the top: warm and close, or open and clear.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, G},
+    {"guitar_stretch", "Stretch", "Guitar Strings", "", "How sharp a hard pluck starts before the string settles.",
+     0.0f, 1.0f, 0.5f, 0, S::Live, G},
+    {"guitar_stop", "Finger Stop", "Guitar Strings", "s", "How quickly a lifted finger stops the note.",
+     0.03f, 0.5f, 0.09f, kLog, S::Live, G},
 }};
 // clang-format on
 

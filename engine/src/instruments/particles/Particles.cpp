@@ -33,6 +33,7 @@ constexpr std::array<Harmonics, 4> kHarmonics = {{
 constexpr int32_t kAirSource = 4;
 constexpr double kLiveReferenceHz = 261.626;  ///< Middle C plays live sound back at its own pitch.
 constexpr float kLiveGain = 6.0f;             ///< Live sound is quieter than the full-scale tables.
+constexpr int32_t kAloneSource = 1;           ///< What a Live cloud is made of with no other part: bells.
 
 }  // namespace
 
@@ -122,7 +123,8 @@ void Particles::spawn(const Cloud& cloud, float gain) noexcept {
     const float spreadCents = params_.get(ParamId::ParticleSpread);
     double ratio = centsToRatio(spreadCents * rng_.bipolar());
     if (rng_.uniform() < params_.get(ParamId::ParticleShimmer)) ratio *= rng_.uniform() < 0.3 ? 4.0 : 2.0;
-    const auto source = static_cast<int32_t>(params_.get(ParamId::ParticleSource));
+    auto source = static_cast<int32_t>(params_.get(ParamId::ParticleSource));
+    if (source == kLiveSource && live_ != nullptr && !live_->fed) source = kAloneSource;  // or it would be silent
     const bool fromLive = source == kLiveSource && live_ != nullptr;
     const double increment = fromLive ? cloud.hz * ratio / kLiveReferenceHz : cloud.hz * ratio / fs_ * kTableSize;
     if (!fromLive && increment >= kMaxIncrement * kTableSize) return;

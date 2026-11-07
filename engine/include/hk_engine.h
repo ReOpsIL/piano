@@ -56,11 +56,12 @@ typedef enum hk_instrument {
     HK_INSTRUMENT_SYNTH = 3,    /**< Subtractive synthesizer. */
     HK_INSTRUMENT_PARTICLES = 4,/**< Granular clouds. */
     HK_INSTRUMENT_MODAL = 5,    /**< Mallets, bells and plucked strings. */
-    HK_INSTRUMENT_COUNT = 6
+    HK_INSTRUMENT_GUITAR = 6,   /**< Plucked guitars, modelled string by string. */
+    HK_INSTRUMENT_COUNT = 7
 } hk_instrument;
 
 /** Bit mask with every instrument set. */
-#define HK_INSTRUMENT_MASK_ALL 0x3Fu
+#define HK_INSTRUMENT_MASK_ALL 0x7Fu
 
 /** Piano pedals. */
 typedef enum hk_pedal {

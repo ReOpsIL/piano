@@ -14,11 +14,12 @@ save it, but you should never have to.
 | **Electric pianos**: tine (Rhodes-style) and reed (Wurlitzer-style) | Tine/tonebar or reed modes, a neoprene or felt hammer, non-linear magnetic or electrostatic pickups, an amplifier with drive, tone stack and stereo tremolo, and the classic effects: phaser, chorus, tape echo, rotary speaker |
 | **Organs**: tonewheel, transistor combo and pipe | 91 gear-ratio-tuned generators, nine drawbars with foldback, bouncing key contacts, single-trigger percussion, scanner vibrato and chorus, leakage, a tube preamp, a rotary speaker with inertia |
 | **Synthesizer** | Two band-limited oscillators with pulse width and sync, sub and noise, up to five panned unison voices, a drive stage, 2-pole, 4-pole, band, high and notch filters, Poly Mod, two envelopes, an LFO with five shapes and a delay, Mono and Legato with glide, Vintage and Pan Spread |
-| **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them |
+| **Particles** | A granular instrument: each held note is a cloud of grains with their own pitch, pan and timing. It can read its grains from what the other parts just played, and Freeze holds them. With no other part on, those patches play bell grains |
+| **Guitars** | Six modelled strings in two polarisations, each sounding one note as on a real neck, with a resonant wooden body, the pluck's position and touch, and open strings in sympathy |
 | **Mallets and plucked strings** | Banks of decaying modes for vibes, marimba, xylophone, glockenspiel, celesta, kalimba, tubular bell, harp, clavinet, dulcimer and cimbalom |
 
-The library has **528 presets in 17 categories**, and the instruments expose about
-200 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
+The library has **539 presets in 18 categories**, and the instruments expose about
+210 parameters. Ambient scenes, recording and four layered parts sit on top of those. The acoustic engine belongs to the same family as Pianoteq:
 modal synthesis of stiff, coupled strings, excited by a non-linear hammer and
 radiated through a simulated soundboard.
 
@@ -96,6 +97,27 @@ pianos. Each control is a physical change, not an EQ, and every value is saved w
 | Case | **Wood** | Soft wood absorbs and sounds dark. Hard maple is stiffer and holds its upper modes longer |
 | Microphones | **Distance** | From close and bright to out in the hall |
 | Microphones | **Angle** | Towards the bass side or the treble side |
+
+## The guitar controls
+
+The guitars have their own cards on the Sound page. Each value is saved with a patch.
+
+| Card | Control | What it does |
+|---|---|---|
+| Guitar | **Guitar** | Cedar or spruce classical |
+| Guitar | **Hand** | Where the string is plucked: metallic by the bridge, sweet towards the neck |
+| Guitar | **Touch** | From the soft flesh of the thumb, with almost no highs, to a sharp nail |
+| Guitar | **Ring** | How long the strings ring |
+| Guitar Strings | **Resonance** | Open strings ringing in sympathy |
+| Guitar Strings | **Finger Noise** | The finger on the string |
+| Guitar Strings | **Bass Tone** | How bright the three wound strings are when plucked |
+| Guitar Strings | **Bass Ring** | How long their upper partials last. Too much sounds like a spring |
+| Guitar Strings | **Stretch** | How sharp a hard pluck starts before the string settles |
+| Guitar Strings | **Finger Stop** | How quickly a lifted finger stops the note |
+| Guitar Body | **Body** | How much of the wooden box you hear |
+| Guitar Body | **Mic** | From a hard bridge pickup to a microphone in the room |
+| Guitar Body | **Knock** | The knock of the top at each pluck |
+| Guitar Body | **Air** | The highs radiated by the top |
 
 ## Shared output and performance
 
@@ -248,7 +270,7 @@ Click the preset name in the header, or press ⌘L, to open the library.
 
 Categories: Grand Pianos (34), Uprights & Vintage (16), Felt & Creative (18), Early Keyboards (10),
 Electric Pianos (49), Tonewheel Organs (38), Combo & Pipe Organs (18), Synthesizers (8), Poly Synths
-(47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Accordions (37), Particles (36),
+(47), Bass & Leads (39), Arps & Motion (24), Mallets & Plucked (38), Guitars (11), Accordions (37), Particles (36),
 Layers & Splits (81), Style Sets (33) and Studio Tools (2). Every preset is level-matched to within
 ±3 dB of the library median.
 

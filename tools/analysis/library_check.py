@@ -33,7 +33,6 @@ RENDER = os.path.join(ROOT, "build", "engine", "hk_render")
 PRESETS = os.path.join(ROOT, "engine", "src", "core", "Presets.cpp")
 SLOW_TAGS = {"pad", "ambient", "swell", "sweep", "evolving", "drone", "texture", "sparse", "particles", "live", "hold", "arp"}
 HOLDING_TAGS = SLOW_TAGS | {"ambience", "reverb", "hall", "cathedral", "echo", "bell", "tubular", "sustain", "film"}
-NEEDS_ANOTHER_PART = {"Live Cloud", "Long Live Cloud", "Shattered Live", "Octave Live"}
 
 
 def presets() -> list[tuple[str, str, set[str]]]:
@@ -85,8 +84,6 @@ def main() -> int:
             x, fs = load_channels(out)
             found = []
             peak = float(np.max(np.abs(x)))
-            if name in NEEDS_ANOTHER_PART:
-                continue
             if peak < 1e-4:
                 found.append("silent")
             if peak > 0.95:

@@ -41,6 +41,9 @@ enum SoundRandomizer {
             // Mallets
             "modal_hardness", "modal_position", "modal_decay", "modal_damping", "modal_body", "modal_noise",
             "modal_tremolo", "modal_tremolo_rate",
+            // Guitar
+            "guitar_position", "guitar_touch", "guitar_resonance", "guitar_noise", "guitar_bass_tone",
+            "guitar_bass_ring", "guitar_knock", "guitar_air", "guitar_stretch",
             // Effects and room
             "fx_phaser", "fx_phaser_rate", "fx_chorus", "fx_chorus_rate", "fx_delay_time", "reverb_size",
             "reverb_decay", "reverb_damping", "stereo_width",
@@ -52,6 +55,7 @@ enum SoundRandomizer {
             "hammer_mass", "strike_point", "unison_detune", "sustain", "string_hf_damping",
             "soundboard_resonance", "board_power", "ep_decay", "ep_pickup_proximity", "synth_detune",
             "synth_attack", "synth_release", "tone", "part_eq_low", "part_eq_mid", "part_eq_high",
+            "guitar_decay", "guitar_body", "guitar_stop",
         ] {
             table[id] = Reach(share: 0.1)
         }
@@ -68,7 +72,7 @@ enum SoundRandomizer {
     /// Choices and switches, each with its chance of changing on a roll.
     static let choices: [String: Double] = [
         "synth_wave1": 0.25, "synth_wave2": 0.25, "synth_lfo_shape": 0.2, "vibrato_mode": 0.3,
-        "perc_on": 0.2, "reverb_type": 0.15,
+        "perc_on": 0.2, "reverb_type": 0.15, "guitar_type": 0.2,
     ]
 
     /// The rolled value of every control that takes part, by position in `descriptors`.

@@ -9,6 +9,7 @@
 
 #include "instruments/electric/ElectricPiano.h"
 #include "instruments/organ/TonewheelOrgan.h"
+#include "instruments/guitar/GuitarInstrument.h"
 #include "instruments/modal/ModalInstrument.h"
 #include "instruments/particles/Particles.h"
 #include "instruments/piano/PianoInstrument.h"
@@ -37,6 +38,8 @@ Part::Part(double sampleRate) : fs_(sampleRate) {
 
     instruments_[HK_INSTRUMENT_MODAL] =
         std::make_unique<ModalInstrument>(instrumentParams_[HK_INSTRUMENT_MODAL], sampleRate);
+    instruments_[HK_INSTRUMENT_GUITAR] =
+        std::make_unique<GuitarInstrument>(instrumentParams_[HK_INSTRUMENT_GUITAR], sampleRate);
 
     rack_.prepare(sampleRate);
     for (AlignedBuffer* b : {&scratchL_, &scratchR_, &rackL_, &rackR_}) b->resize(kBlockSize);

@@ -37,6 +37,7 @@ constexpr int32_t kOrgan = HK_INSTRUMENT_ORGAN;
 constexpr int32_t kSynth = HK_INSTRUMENT_SYNTH;
 constexpr int32_t kModal = HK_INSTRUMENT_MODAL;
 constexpr int32_t kParticles = HK_INSTRUMENT_PARTICLES;
+constexpr int32_t kGuitar = HK_INSTRUMENT_GUITAR;
 
 /** Expands a 9-digit drawbar registration ("888000000") into parameter values (prefix of a preset). */
 constexpr std::array<PresetValue, 9> bars(const char (&r)[10]) {
@@ -62,6 +63,18 @@ constexpr std::array<PresetValue, 9 + N> organ(const char (&registration)[10], c
 constexpr std::array<V, 0> kConcert{};
 // Fitted against a sampled studio grand (docs/CALIBRATION.md): a wider dynamic range than the
 // concert grand, and a fuller bass.
+// ---- Guitars --------------------------------------------------------------------------------------
+constexpr auto kNylonCedar = std::to_array<V>({{"guitar_type", 0}, {"reverb_mix", 0.16f}, {"reverb_size", 0.35f}});
+constexpr auto kNylonSpruce = std::to_array<V>({{"guitar_type", 1}, {"guitar_touch", 0.55f}, {"reverb_mix", 0.16f}, {"reverb_size", 0.35f}});
+constexpr auto kNylonDolce = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.85f}, {"guitar_touch", 0.2f}, {"reverb_mix", 0.2f}, {"reverb_size", 0.4f}});
+constexpr auto kNylonPonticello = std::to_array<V>({{"guitar_type", 1}, {"guitar_position", 0.05f}, {"guitar_touch", 0.75f}, {"reverb_mix", 0.16f}});
+constexpr auto kNylonFlamenco = std::to_array<V>({{"guitar_type", 1}, {"guitar_position", 0.25f}, {"guitar_touch", 0.95f}, {"guitar_decay", 0.6f}, {"guitar_noise", 0.12f}, {"reverb_mix", 0.12f}, {"reverb_size", 0.25f}});
+constexpr auto kNylonHall = std::to_array<V>({{"guitar_type", 1}, {"guitar_resonance", 0.144f}, {"reverb_mix", 0.34f}, {"reverb_size", 0.7f}, {"reverb_decay", 2.4f}, {"reverb_predelay", 18}});
+constexpr auto kNylonBossa = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.65f}, {"guitar_touch", 0.1f}, {"guitar_decay", 0.75f}, {"guitar_noise", 0.04f}, {"reverb_mix", 0.1f}, {"reverb_size", 0.25f}});
+constexpr auto kNylonClose = std::to_array<V>({{"guitar_type", 0}, {"guitar_noise", 0.14f}, {"guitar_resonance", 0.144f}, {"stereo_width", 1.2f}, {"reverb_mix", 0.06f}, {"reverb_size", 0.2f}, {"volume", -1.5f}});
+constexpr auto kNylonPicked = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.55f}, {"arp_on", 1}, {"arp_mode", 0}, {"arp_rate", 3}, {"reverb_mix", 0.16f}, {"reverb_size", 0.35f}, {"volume", 2.5f}});
+constexpr auto kNylonPiezo = std::to_array<V>({{"guitar_type", 1}, {"guitar_mic", 0.15f}, {"guitar_touch", 0.55f}, {"guitar_resonance", 0.048f}, {"fx_chorus", 0.2f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.5f}, {"volume", 2}});
+constexpr auto kNylonStrummed = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.6f}, {"guitar_touch", 0.35f}, {"strum_time", 30}, {"reverb_mix", 0.14f}, {"reverb_size", 0.3f}});
 constexpr auto kMidnightGrand = std::to_array<V>({{"hammer_hardness", 0.45f}, {"hammer_hardening", 0.7f}, {"velocity_curve", 1.15f}, {"eq_low", 3}, {"tone", 0.75f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
 // The same fit for felt: Felt Piano's treble is far quieter and darker than a sampled felt grand.
 constexpr auto kMidnightFelt = std::to_array<V>({{"case_wood", -0.4f}, {"board_fullness", 0.65f}, {"hammer_hardness", 0.4f}, {"hammer_hardening", 0.1f}, {"hammer_mass", 1.5f}, {"velocity_curve", 1.15f}, {"mechanical_noise", 0.65f}, {"hammer_knock", 0.55f}, {"damper_strength", 0.6f}, {"tone", -2}, {"eq_low", 3}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
@@ -995,6 +1008,17 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Santur", "Mallets & Plucked", "Light hammers on paired wires.", "plucked,santur,persian,struck", kModal, kGSantur),
     P("Damped Cimbalom", "Mallets & Plucked", "Short, dark blows with the damper on.", "plucked,cimbalom,folk,short", kModal, kGDampedCimbalom),
 
+    P("Spanish Cedar", "Guitars", "A warm cedar-top classical guitar, played with the fingers.", "guitar,nylon,classical,warm,spanish", kGuitar, kNylonCedar),
+    P("Spanish Spruce", "Guitars", "A clear spruce-top classical guitar that carries.", "guitar,nylon,classical,bright,spanish", kGuitar, kNylonSpruce),
+    P("Dolce Nylon", "Guitars", "Played over the sound hole with soft flesh: sweet and round.", "guitar,nylon,soft,warm", kGuitar, kNylonDolce),
+    P("Ponticello Nylon", "Guitars", "Right by the bridge with the nail: thin and metallic.", "guitar,nylon,bright,thin", kGuitar, kNylonPonticello),
+    P("Flamenco Nail", "Guitars", "Hard nails, short notes and plenty of attack.", "guitar,nylon,flamenco,bright,short", kGuitar, kNylonFlamenco),
+    P("Concert Hall Guitar", "Guitars", "A recital guitar in a long, clear room.", "guitar,nylon,hall,classical", kGuitar, kNylonHall),
+    P("Bossa Nylon", "Guitars", "Thumb and soft fingers, for quiet bossa.", "guitar,nylon,bossa,jazz,soft", kGuitar, kNylonBossa),
+    P("Close Mic Nylon", "Guitars", "Right up against the strings, every finger audible.", "guitar,nylon,close,intimate", kGuitar, kNylonClose),
+    P("Picked Nylon", "Guitars", "Hold a chord and the fingers pick through it.", "guitar,nylon,arp,picked", kGuitar, kNylonPicked),
+    P("Stage Piezo Nylon", "Guitars", "A nylon guitar through its bridge pickup, as on a pop stage.", "guitar,nylon,piezo,stage,pop", kGuitar, kNylonPiezo),
+    P("Strummed Spanish", "Guitars", "Each chord is brushed across the strings.", "guitar,nylon,strum", kGuitar, kNylonStrummed),
     P("French Musette", "Accordions", "Three reeds tuned wide apart: the bal-musette of Paris.", "accordion,folk,musette,french,waltz", kSynth, kGFrenchMusette),
     P("Paris Cafe", "Accordions", "Musette with a little bellows shake, in a small room.", "accordion,folk,musette,french", kSynth, kGParisCafe),
     P("Italian Folk", "Accordions", "Bright, wet and cheerful: full register.", "accordion,folk,italian,bright", kSynth, kGItalianFolk),
@@ -1052,7 +1076,7 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Scattered Bells", "Particles", "Bell grains flung across a whole octave each way, with echo.", "particles,granular,bell,random,texture", kParticles, kPartScatter),
     P("Moon Glass", "Particles", "The longest grains: glass tones that hang for seconds.", "particles,granular,glass,ambient,slow", kParticles, kPartMoonGlass),
     P("Candlelight", "Particles", "Small, dry and close: a quiet flicker of sine.", "particles,granular,sine,intimate,dry", kParticles, kPartCandle),
-    P("Live Cloud", "Particles", "A cloud made of what the other parts just played.", "particles,granular,live,freeze,ambient", kParticles, kPartLive),
+    P("Live Cloud", "Particles", "A cloud of what the other parts just played; bells when alone.", "particles,granular,live,freeze,ambient", kParticles, kPartLive),
     P("Rain on Glass", "Particles", "Fast glass droplets.", "particles,granular,glass,rain", kParticles, kGRainonGlass),
     P("Warm Dust", "Particles", "Soft sine grains floating about.", "particles,granular,sine,warm", kParticles, kGWarmDust),
     P("Bell Mist", "Particles", "Long bell grains overlapping into a chord.", "particles,granular,bell,pad", kParticles, kGBellMist),
@@ -1065,9 +1089,9 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Dust Storm", "Particles", "Everywhere at once.", "particles,granular,reed,dense", kParticles, kGDustStorm),
     P("Echo Motes", "Particles", "Few grains, many echoes in time.", "particles,granular,echo,sparse", kParticles, kGEchoMotes),
     P("Plate Cloud", "Particles", "Bell grains on a long plate.", "particles,granular,bell,plate", kParticles, kGPlateCloud),
-    P("Long Live Cloud", "Particles", "Reads further back through what the other parts played.", "particles,granular,live,freeze,slow", kParticles, kGLongLiveCloud),
-    P("Shattered Live", "Particles", "Short grains of the other parts, thrown about.", "particles,granular,live,texture", kParticles, kGShatteredLive),
-    P("Octave Live", "Particles", "The other parts, climbing an octave.", "particles,granular,live,shimmer", kParticles, kGOctaveLive),
+    P("Long Live Cloud", "Particles", "Reads further back through the other parts; slow bells when alone.", "particles,granular,live,freeze,slow", kParticles, kGLongLiveCloud),
+    P("Shattered Live", "Particles", "Short grains of the other parts, or of bells when alone.", "particles,granular,live,texture", kParticles, kGShatteredLive),
+    P("Octave Live", "Particles", "The other parts climbing an octave, or bells when alone.", "particles,granular,live,shimmer", kParticles, kGOctaveLive),
     L("Grand & Warm Pad", "A concert grand with a soft pad underneath. Morph blends them.", "layer,piano,pad", kAcoustic, "Concert Grand", kNoChange, kAddPad),
     L("Hall & Strings", "Concert hall piano with a string ensemble.", "layer,piano,strings", kAcoustic, "Concert Hall", kNoChange, kAddStrings),
     L("Grand & Choir", "Piano with a breathy choir.", "layer,piano,choir", kAcoustic, "Concert Grand", kNoChange, kAddChoir),

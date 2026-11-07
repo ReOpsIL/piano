@@ -149,13 +149,32 @@ Done 2026-11-06, apart from the test by ear against Pianoteq.
 
 Done 2026-11-06, apart from listening, which needs you.
 
-- [x] **Library growth.** 528 patches in 17 categories. Each recipe is written by hand around a
+- [x] **Library growth.** 539 patches in 18 categories. Each recipe is written by hand around a
       musical idea, with Accordions (folk and jazz registers) and Style Sets (ballad, gospel, 80s
       pop, film, jazz) as new categories.
 - [x] **Automatic review.** `tools/analysis/library_check.py` catches silence, clipping, offset,
       stuck tails, slow speaking and near-identical patches.
 - [ ] **Category reviews by ear.** Play through and keep, repair or remove. Macros work on every
       patch already, because they are offsets from it.
+
+# Stage 6: guitars and the backing band
+
+Decided with the user on 2026-11-06. Guitars are modelled, not sampled, and named by kind rather
+than by maker. They are mainly for backing tracks in jazz and blues, played by an automatic engine
+from chord progressions, with the keyboard at most giving a simple left hand.
+
+- [x] **Guitar engine.** Six strings, each sounding one note, with two polarisations, a wooden body
+      and open strings in sympathy (`GuitarInstrument`). Fitted against a sampled nylon guitar.
+- [x] **Spanish classical.** Cedar and spruce tops, in the new Guitars category.
+- [ ] **Steel acoustics.** Dreadnought (big bass and woody mids) and Grand Auditorium (clear, even).
+- [ ] **Electric guitars.** Single-coil and humbucker, with pickups and amps, clean to overdriven.
+- [ ] **Bass guitars.** Fingered, picked, slapped and fretless.
+- [ ] **Double bass.** Pizzicato for jazz, with the body and thump of a contrabass.
+- [ ] **Backing engine.** Chord progressions played by patterns: strum, pluck and picking, then
+      walking bass, for jazz and blues, on the shared tempo. It stays a player and not a sequencer:
+      you choose a style and chords, with no tracks or piano rolls. A left hand can steer it.
+- [ ] **Fit with reference libraries.** If a guitar library is added to Kontakt, record it with
+      `tools/aurender` and fit the guitars to it, as with the pianos.
 
 # Next stage
 

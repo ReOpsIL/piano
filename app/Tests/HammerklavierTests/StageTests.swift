@@ -245,6 +245,12 @@ final class SoundRandomizerTests: XCTestCase {
         }
     }
 
+    func testARollMovesTheGuitarsOwnControls() {
+        let moved = roll(.guitar).filter { $0.value != defaults[$0.key] }.map { descriptors[$0.key].id }
+        XCTAssertGreaterThan(moved.filter { $0.hasPrefix("guitar_") }.count, 5)
+        XCTAssertFalse(moved.contains("guitar_mic"))  // a piezo is a different instrument, not a variation
+    }
+
     func testAnotherPartLeavesTheSharedRoomAlone() {
         XCTAssertTrue(roll(.acoustic, shared: false).keys.allSatisfy { !descriptors[$0].isShared })
     }

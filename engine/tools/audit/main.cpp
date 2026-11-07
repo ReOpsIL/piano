@@ -52,13 +52,14 @@ struct InstrumentContext {
     const char* name;
     const char* preset;
 };
-constexpr std::array<InstrumentContext, 6> kInstruments = {{
+constexpr std::array<InstrumentContext, 7> kInstruments = {{
     {hk::kMaskAcoustic, "acoustic", "Concert Grand"},
     {hk::kMaskElectric, "electric", "Tine Stage"},
     {hk::kMaskOrgan, "organ", "Gospel"},
     {hk::kMaskSynth, "synth", "Unison Lead"},
     {hk::kMaskParticles, "particles", "Frozen Bells"},
     {hk::kMaskModal, "modal", "Vibraphone"},
+    {hk::kMaskGuitar, "guitar", "Spanish Cedar"},
 }};
 
 /** State a control needs before it can do anything. */

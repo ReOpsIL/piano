@@ -383,6 +383,36 @@ Not reachable from a patch, and left open:
   Hardening barely changes that.
 - **Register-specific decay.** Sustain acts on every key, so the fast A2-G#3 stays.
 
+## The classical guitar
+
+The guitar's starting values come from the published acoustics: an air mode near 100 Hz, the top's
+main mode near 200 Hz, and nylon's rising loss with frequency. They were then checked against a
+sampled nylon guitar (the General MIDI set built into macOS, through `tools/aurender`, program 24),
+one take on each of eight notes from E2 to E5. That is a modest reference, and a better one should
+replace it when a guitar library is available.
+
+| Note | Fall by 2 s, reference | Fall by 2 s, model | Centroid, reference | Centroid, model |
+|---|---|---|---|---|
+| E2 | 19.3 dB | 20.9 dB | 112 Hz | 145 Hz |
+| D3 | 18.9 dB | 20.0 dB | 215 Hz | 238 Hz |
+| E4 | 20.2 dB | 20.7 dB | 479 Hz | 546 Hz |
+| E5 | 26.7 dB | 25.3 dB | 937 Hz | 814 Hz |
+
+The first version sent the bridge force straight to the output above 1.4 kHz, which the user heard
+as a piezo pickup. That is what a piezo reads. A microphone hears the top instead, and the top
+breaks up into many regions, so each ear gets a different mix. A dense bank of resonances with
+unrelated left and right gains now does that, and the Mic control still reaches the piezo sound.
+Energy by band stays within about 2 dB of the reference up to 3 kHz. From 3 to 6 kHz it is 7 dB
+lower, which is deliberate: the reference is a bright sample, and a softer top is what took the
+piezo quack away.
+
+The user then heard the bass strings as "spring and piezo", with too little wood. Wound strings now
+lose their upper partials faster and have a softer contact, the body's resonances below 700 Hz are
+twice as strong and broader, and each pluck knocks the top harder. In the first quarter second, the
+share of a bass note above 800 Hz fell from -18 to about -26 dB, against -19 to -23 on the reference,
+so the bass is now a little darker than the reference by choice. In the tail the reference is a
+looped sample and is no guide.
+
 ## Known limitations
 
 - Single-note analysis of the extreme treble (B7, C8) is unreliable: there are only 1–2

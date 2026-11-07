@@ -2,10 +2,10 @@
 
 Guidance for working in this repository. Hammerklavier is a physical-modelling keyboard
 instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front end. The engine
-hosts six instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
+hosts seven instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
 electric piano (tine or reed), an organ (tonewheel with rotary speaker, transistor or pipe), a
-subtractive synthesizer, a granular instrument, and a modal instrument for mallets, bells and
-plucked strings. Four keyboard parts can play them at once.
+subtractive synthesizer, a granular instrument, a modal instrument for mallets, bells and
+plucked strings, and a modelled guitar. Four keyboard parts can play them at once.
 Presets come from a factory library.
 
 **Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land. Its
@@ -62,8 +62,10 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `synth/`: `SynthVoice` (polyBLEP oscillators, sync, Poly Mod, multimode zero-delay filter,
     envelopes), `Synthesizer` (LFO, voice modes, glide, stealing). Modulation routing is fixed.
   - `particles/`: `Particles` (granular clouds from a fixed grain pool; the Live source reads
-    `LiveBuffer`, what the other parts just played).
+    `LiveBuffer`, what the other parts just played, and plays bells when no other part is on).
   - `modal/`: `ModalInstrument` (banks of decaying modes, with a table of models).
+  - `guitar/`: `GuitarInstrument` (six strings placed by fret, two polarisations, a resonant body).
+    New guitars are new entries of its Type control, with their own strings and body.
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
     Morph, the room, the output stage and monitoring.

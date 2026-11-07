@@ -49,7 +49,6 @@ LEAD_LINE = ["--seq", "0.0:60:0.6:0.45,0.5:64:0.6:0.45,1.0:67:0.6:0.45,1.5:72:0.
 
 
 # Silent on its own by design: it is a cloud of whatever the other parts play.
-NEEDS_ANOTHER_PART = {"Live Cloud", "Long Live Cloud", "Shattered Live", "Octave Live"}
 
 
 BASSES = {"Rubber Bass", "Round Mono", "Soft Sub", "Square Bass", "Acid Line", "Reso Square", "Slap Machine"}
@@ -77,8 +76,6 @@ def main() -> int:
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, (name, category) in enumerate(preset_names()):
-            if name in NEEDS_ANOTHER_PART:
-                continue
             out = os.path.join(tmp, f"p{i}.wav")
             subprocess.run([RENDER, "--out", out, "--preset", str(i), *phrase_for(name, category)],
                            check=True, capture_output=True)

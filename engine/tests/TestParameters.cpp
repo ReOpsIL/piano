@@ -178,6 +178,7 @@ Context contextFor(hk::ParamId id, const hk::ParamSpec& spec) {
     if (id == P::AmbienceKey) return {"Concert Grand", {{P::AmbienceScene, 22.0f}, {P::AmbienceMotion, 1.0f}}};
     if (id == P::AmbienceSwellTime) return {"Concert Grand", {{P::AmbienceScene, 1.0f}, {P::AmbienceSwell, 0.8f}}};
     if (id == P::PartReverbSend || id == P::ReverbType) return {"Concert Hall", {}};
+    if (spec.instruments == hk::kMaskGuitar) return {"Spanish Cedar", {}};
     if (spec.instruments == hk::kMaskModal) {
         if (id == P::ModalDamping) return {"Vibraphone", {{P::ModalDecay, 3.0f}}};
         if (id == P::ModalTremoloRate) return {"Vibraphone", {{P::ModalTremolo, 0.8f}}};

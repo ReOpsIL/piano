@@ -219,6 +219,11 @@ func render(saved: SavedState) {
 
     let events = noteEvents(notes: notes, velocity: velocity, hold: hold, gap: gap, rate: rate, start: 0)
     let totalFrames = Int((Double(notes.count) * (hold + gap)) * rate)
+    if let program = UInt8(option("program") ?? "") {  // a General MIDI instrument, for players that have them
+        let bytes: [UInt8] = [0xC0, program]
+        bytes.withUnsafeBufferPointer { send(AUEventSampleTimeImmediate, 0, 2, $0.baseAddress!) }
+        _ = try? engine.renderOffline(blockFrames, to: buffer)
+    }
     var next = 0, position = 0
     let began = Date()
     var peak: Float = 0
