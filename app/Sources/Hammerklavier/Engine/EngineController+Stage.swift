@@ -8,6 +8,12 @@ extension EngineController {
     /// The macros of the instrument being edited.
     var macros: [MacroDefinition] { MacroLibrary.macros(for: instrument) }
 
+    /// The parameters the lit macro moves, so their knobs can show it.
+    var litMacroTargets: Set<String> {
+        guard let index = litMacro, macros.indices.contains(index) else { return [] }
+        return Set(macros[index].targets.map(\.id))
+    }
+
     /// Remembers where the parameters stand as a drag on macro `index` begins.
     func beginMacro(_ index: Int) {
         let definition = macros[index]

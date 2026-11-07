@@ -128,6 +128,8 @@ final class EngineController {
     /// Macro positions, 0...1. The centre is the patch as saved.
     var macroPositions = [Float](repeating: 0.5, count: MacroLibrary.count)
     @ObservationIgnored var macroDrag: MacroDrag?
+    /// The macro under the pointer or being dragged, whose controls are lit on the page.
+    var litMacro: Int?
     /// Notes currently held with the mouse (drawn pressed immediately, before
     /// the engine reports them).
     private(set) var mouseNote: Int?

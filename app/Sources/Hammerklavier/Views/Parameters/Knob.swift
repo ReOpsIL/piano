@@ -41,6 +41,15 @@ struct Knob: View {
         VStack(spacing: 5) {
             dial
                 .frame(width: diameter, height: diameter)
+                .overlay {
+                    // Lit while a macro that moves this control is under the pointer.
+                    Circle()
+                        .strokeBorder(Palette.accent.opacity(isLit ? 0.75 : 0), lineWidth: 1.5)
+                        .padding(-5)
+                        .glow(radius: 6, opacity: isLit ? 0.6 : 0)
+                        .allowsHitTesting(false)
+                }
+                .animation(.easeOut(duration: 0.2), value: isLit)
                 .contentShape(Circle())
                 .gesture(dragGesture)
                 .onHover(perform: hover)
@@ -50,17 +59,17 @@ struct Knob: View {
                 VStack(spacing: 1) {
                     Text(descriptor.name)
                         .font(Typography.knobLabel)
-                        .foregroundStyle(isActive ? Palette.textPrimary : Palette.textSecondary)
+                        .foregroundStyle(showsValue ? Palette.textPrimary : Palette.textSecondary)
                         .lineLimit(1)
                         .fixedSize()  // never shrunk: every label in a row is the same size
                     Text(ParameterFormatter.string(for: parameter.value, of: descriptor))
                         .font(Typography.knobValue)
                         .foregroundStyle(Palette.accent)
-                        .opacity(isActive ? 1 : 0)
+                        .opacity(showsValue ? 1 : 0)
                         .lineLimit(1)
                         .fixedSize()
                 }
-                .animation(.easeOut(duration: 0.15), value: isActive)
+                .animation(.easeOut(duration: 0.15), value: showsValue)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -73,6 +82,10 @@ struct Knob: View {
     }
 
     private var isActive: Bool { isHovering || isDragging }
+    /// True while a macro that moves this control is hovered or dragged.
+    private var isLit: Bool { controller.litMacroTargets.contains(descriptor.id) }
+    /// The value shows while the knob is handled, or moved by a macro.
+    private var showsValue: Bool { isActive || isLit }
 
     // MARK: Drawing
 

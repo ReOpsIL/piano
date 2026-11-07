@@ -3,7 +3,6 @@ import SwiftUI
 /// The pages of parameter cards. Only one shows at a time, so the keyboard and
 /// the parts stay in view however many controls an instrument has.
 enum ParameterPage: String, CaseIterable, Identifiable {
-    case macros = "Macros"
     case sound = "Sound"
     case body = "Body"
     case motion = "Mod & Voices"
@@ -14,6 +13,15 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     case keyboard = "Keyboard & Tuning"
 
     var id: String { rawValue }
+
+    /// The pages of the sound itself, which carry the macro strip: every control a macro moves
+    /// is on one of them, so the knobs it turns are in view.
+    var showsMacros: Bool {
+        switch self {
+        case .sound, .body, .motion, .effects: true
+        default: false
+        }
+    }
 
     /// The page a parameter group belongs to. Anything not listed is part of
     /// the instrument itself, so a new instrument's groups land on Sound.
@@ -74,25 +82,53 @@ struct ParameterArea: View {
         }
         VStack(spacing: 10) {
             ParameterPagePicker()
-            // A page taller than the space scrolls inside it, so the regions around it never move.
-            ViewThatFits(in: .vertical) {
-                pageContent(page: page, cards: cards)
-                ScrollView(.vertical) { pageContent(page: page, cards: cards) }
-                    .scrollIndicators(.automatic)
+            if page.showsMacros {
+                MacroStrip()
+            }
+            // The spectrum takes the room the cards leave. It is off unless asked for, but the
+            // Effects & Room page has it whenever it fits: that is where the EQ and tone controls
+            // are. There it gives way before the controls would have to scroll.
+            Group {
+                if showsSpectrum {
+                    VStack(spacing: 10) {
+                        fittedContent(page: page, cards: cards)
+                            .layoutPriority(1)  // the controls first; the spectrum gets what is left
+                        spectrum
+                    }
+                } else if page == .effects {
+                    ViewThatFits(in: .vertical) {
+                        VStack(spacing: 10) {
+                            pageContent(page: page, cards: cards)
+                                .layoutPriority(1)
+                            spectrum
+                        }
+                        fittedContent(page: page, cards: cards)
+                    }
+                } else {
+                    fittedContent(page: page, cards: cards)
+                }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: page)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: controller.advancedGroups)
-            .layoutPriority(1)  // the controls first; the spectrum gets what is left
-            // The spectrum takes the room the cards leave. It is off unless asked for, but the
-            // Effects & Room page always has it: that is where the EQ and tone controls are.
-            if showsSpectrum || page == .effects {
-                SpectrumView()
-                    .frame(minHeight: Self.spectrumMinHeight, maxHeight: Self.spectrumMaxHeight)
-                    .transition(.opacity)
-            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var spectrum: some View {
+        SpectrumView()
+            .frame(minHeight: Self.spectrumMinHeight, maxHeight: Self.spectrumMaxHeight)
+            .transition(.opacity)
+    }
+
+    /// The page, or the page in a scroll view if it is taller than the space, so the regions
+    /// around it never move.
+    private func fittedContent(page: ParameterPage, cards: [(String, [ParameterState], Bool)]) -> some View {
+        ViewThatFits(in: .vertical) {
+            pageContent(page: page, cards: cards)
+            ScrollView(.vertical) { pageContent(page: page, cards: cards) }
+                .scrollIndicators(.automatic)
+        }
     }
 
     @AppStorage("showsSpectrum") private var showsSpectrum = false
@@ -102,9 +138,7 @@ struct ParameterArea: View {
 
     @ViewBuilder
     private func pageContent(page: ParameterPage, cards: [(String, [ParameterState], Bool)]) -> some View {
-        if page == .macros {
-            MacroRow()
-        } else if page == .band {
+        if page == .band {
             BandPage()
         } else {
             CardFlowLayout(spacing: 12) {
@@ -171,7 +205,7 @@ private struct ParameterPagePicker: View {
     }
 }
 
-/// Shows or hides the spectrum under the cards. On Effects & Room it is always shown.
+/// Shows or hides the spectrum under the cards. On Effects & Room it shows when there is room.
 private struct SpectrumToggle: View {
     let isForced: Bool
     @AppStorage("showsSpectrum") private var showsSpectrum = false
@@ -187,7 +221,7 @@ private struct SpectrumToggle: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .help(isForced ? "The spectrum is always shown with the EQ. Click to keep it on other pages too."
+        .help(isForced ? "The spectrum shows with the EQ when there is room. Click to keep it on every page."
               : showsSpectrum ? "Hide the spectrum" : "Show the spectrum under the controls")
         .accessibilityLabel("Spectrum")
         .accessibilityValue(isShown ? "Shown" : "Hidden")

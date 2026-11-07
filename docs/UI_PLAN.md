@@ -153,6 +153,11 @@ page and the Band page's Tempo field drives the same value.
   options than a row of segments can, which is the rule the cards already follow.
 - The take formats (WAV, AAC, MIDI) moved into the takes menu, which made room for the tempo
   readout and the spectrum button.
+- The Macros tab is gone. Its four faders are a slim strip above the cards of Sound, Body,
+  Mod & Voices and Effects & Room, the pages that hold every control a macro moves. Hovering or
+  dragging a macro rings the knobs it moves and shows their values, so you see them turn. The
+  stage view keeps the large faders. On Effects & Room the spectrum gives way before the
+  controls would scroll.
 
 ## Decisions (2026-11-07)
 

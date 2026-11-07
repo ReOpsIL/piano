@@ -34,7 +34,7 @@ swiftc -O -o "$scratch/window" "$scratch/window.swift" 2>/dev/null
 
 # preset : name : pages ("library" and "stage" open those instead of a page)
 default_shots=(
-  "Concert Grand:piano:macros,sound,body,arp,effects,ambience,band,keyboard,library,stage"
+  "Concert Grand:piano:sound,body,arp,effects,ambience,band,keyboard,library,stage"
   "Tine Stage:ep:sound"
   "Jazz Percussion:organ:sound,arp"
   "Warm Pad:synth:sound,mod"
