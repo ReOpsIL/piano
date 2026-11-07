@@ -60,9 +60,17 @@ struct LibraryRow: View {
         .contentShape(shape)
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isSelected)
-        .accessibilityElement(children: .combine)
+        // One element named for the sound. Combining the children would make the star the
+        // row's action, so choosing a sound by accessibility starred it instead; the star is
+        // an action of its own.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.name)
+        .accessibilityValue([isLoaded ? "Playing" : nil, isFavorite ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint(item.description)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Click to audition, double-click to load and close")
+        .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+            controller.library.toggleFavorite(item.reference)
+        }
     }
 
     private var star: some View {

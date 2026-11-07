@@ -25,6 +25,7 @@ struct LibraryList: View {
                                        isFavorite: controller.library.isFavorite(item.reference))
                                 .id(item.reference)
                                 .onTapGesture { click(item) }
+                                .accessibilityAction { click(item) }
                         }
                     }
                 }

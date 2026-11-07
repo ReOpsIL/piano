@@ -27,7 +27,13 @@ final class LibraryBrowserModel {
     private(set) var isOpen = false
     /// Search text (bound to the search field).
     var query = "" {
-        didSet { if query != oldValue { selectFirstIfHidden() } }
+        didSet {
+            guard query != oldValue else { return }
+            // A search looks through the whole library: starting one inside a category
+            // would otherwise answer "nothing matches" for a sound in the next one.
+            if oldValue.isEmpty, !query.isEmpty, case .category = section { section = .all }
+            selectFirstIfHidden()
+        }
     }
     /// nil shows every instrument.
     var instrumentFilter: Instrument? {

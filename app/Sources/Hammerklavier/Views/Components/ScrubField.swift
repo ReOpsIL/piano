@@ -56,6 +56,7 @@ struct ScrubField: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(isHovering ? Palette.accent.opacity(0.3) : .clear, lineWidth: 1))
         .contentShape(Rectangle())
+        .blocksWindowDrag()
         .onHover(perform: hover)
         .onDisappear { hover(false) }
         .gesture(dragGesture)

@@ -104,7 +104,7 @@ extension EngineController {
         let untouched = engine.parameter(descriptor.index, part: other)
         let target = abs(original - descriptor.maxValue) > 1e-6 ? descriptor.maxValue : descriptor.minValue
 
-        setValue(target, for: parameter)
+        apply(target, to: parameter)
         await partQueueDrained()
 
         let received = engine.parameter(descriptor.index, part: owner)
@@ -115,7 +115,17 @@ extension EngineController {
             check(leaked == untouched, "\(label): leaked into \(other.title)")
         }
 
-        setValue(original, for: parameter)
+        apply(original, to: parameter)
         await partQueueDrained()
+    }
+
+    /// Sets a control the way the app does. The tempo has no knob: it is the band's, set through
+    /// `setTempo`, and a knob-style change would be put back by the band at the next re-read.
+    private func apply(_ value: Float, to parameter: ParameterState) {
+        if parameter.descriptor.id == "tempo" {
+            setTempo(value)
+        } else {
+            setValue(value, for: parameter)
+        }
     }
 }

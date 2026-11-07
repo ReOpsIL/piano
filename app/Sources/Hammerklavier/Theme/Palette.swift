@@ -28,7 +28,9 @@ enum Palette {
 
     static let textPrimary = Color(red: 0.93, green: 0.91, blue: 0.87)
     static let textSecondary = Color(red: 0.58, green: 0.56, blue: 0.52)
-    static let textTertiary = Color(red: 0.38, green: 0.37, blue: 0.35)
+    /// The faintest text, for captions, tags and hints. About 4.6 : 1 on the background, so
+    /// small captions stay readable from the playing position.
+    static let textTertiary = Color(red: 0.50, green: 0.49, blue: 0.46)
 
     // MARK: Accent
 

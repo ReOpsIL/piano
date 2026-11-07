@@ -68,8 +68,9 @@ struct LibraryTopBar: View {
     }
 }
 
-/// All / Acoustic / Electric / Organ filter, with a highlight that slides
-/// between chips.
+/// All and one chip per instrument, with a highlight that slides between them.
+/// Eight names do not fit beside the search field, so a chip shows its glyph,
+/// and its name only while it is chosen; the pointer shows the rest.
 struct InstrumentFilterChips: View {
     @Binding var selection: Instrument?
     @Namespace private var highlight
@@ -94,12 +95,16 @@ struct InstrumentFilterChips: View {
         } label: {
             HStack(spacing: 5) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 9, weight: .bold))
+                    Image(systemName: symbol).font(.system(size: 10, weight: .bold))
                 }
-                Text(title).font(.system(size: 11, weight: .semibold))
+                if symbol == nil || isOn {
+                    Text(title).font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .foregroundStyle(isOn ? Palette.accentHot : Palette.textSecondary)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, symbol == nil || isOn ? 11 : 9)
             .frame(height: 26)
             .background {
                 if isOn {
@@ -113,6 +118,8 @@ struct InstrumentFilterChips: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
+        .help(value == nil ? "Every instrument" : "Only \(title)")
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

@@ -36,7 +36,20 @@ enum LibrarySection: Hashable, Sendable {
         "Early Keyboards": "building.columns",
         "Electric Pianos": "bolt.fill",
         "Tonewheel Organs": "slider.vertical.3",
-        "Studio Tools": "waveform",
+        "Combo & Pipe Organs": "chart.bar.fill",
+        "Synthesizers": "waveform",
+        "Poly Synths": "square.stack.3d.up",
+        "Bass & Leads": "music.quarternote.3",
+        "Arps & Motion": "repeat",
+        "Mallets & Plucked": "tuningfork",
+        "Guitars": "guitars",
+        "Basses": "guitars.fill",
+        "Drums": "metronome",
+        "Reed Synths": "wind",
+        "Particles": "sparkle",
+        "Layers & Splits": "square.3.layers.3d",
+        "Style Sets": "music.note.list",
+        "Studio Tools": "wrench.and.screwdriver",
     ]
 
     /// True if the list for this section should be grouped under category headers.

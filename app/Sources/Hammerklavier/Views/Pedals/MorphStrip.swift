@@ -57,6 +57,7 @@ struct MorphStrip: View {
         .background(Capsule().fill(isHovering ? Palette.surfaceTop : Palette.surfaceBottom))
         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
         .opacity(isActive ? 1 : 0.55)
+        .blocksWindowDrag()
         .onHover(perform: hover)
         .help("Balance of Main and Coupled. Drag or scroll it, or press M to glide, and , or . to nudge.")
         .accessibilityElement(children: .ignore)

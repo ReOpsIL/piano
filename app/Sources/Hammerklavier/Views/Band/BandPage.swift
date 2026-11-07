@@ -2,12 +2,17 @@ import AppKit
 import SwiftUI
 
 /// The band: choose a style and a chart, press Play, and play over it.
+///
+/// Laid out in cards like every other page: what to play and Play itself, the chart, the
+/// players, and the feel and practice settings, which are set once and so stay folded away.
 struct BandPage: View {
     @Environment(EngineController.self) private var controller
+    @AppStorage("bandPracticeOpen") private var isPracticeOpen = false
 
     var body: some View {
         let band = controller.band
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            // What to play, and Play.
             HStack(alignment: .bottom, spacing: 10) {
                 BandPlayButton(band: band)
                 BandMenu(title: "Style", value: band.style.name, id: "band-style",
@@ -18,8 +23,9 @@ struct BandPage: View {
                          sections: [("", (0..<12).map { ($0, band.keyLabel($0)) })],
                          selected: band.key) { band.choose(key: $0) }
                 ScrubField(label: "Tempo", text: "\(Int(band.tempo))", value: Double(band.tempo), range: 40...300,
-                           step: 1, defaultValue: Double(band.style.tempo), nudge: 1, height: BandCapsule.height) { band.setTempo(Float($0)) }
+                           step: 1, defaultValue: Double(band.style.tempo), nudge: 1, height: BandCapsule.height) { controller.setTempo(Float($0)) }
                     .frame(width: 150)
+                    .help("The one tempo: the band and the arpeggiators share it.")
                 BandBalanceStrip(band: band)
                     .frame(width: 260)
                 Spacer(minLength: 0)
@@ -29,8 +35,10 @@ struct BandPage: View {
                         .foregroundStyle(Palette.led)
                 }
             }
+            .bandCard()
 
             BandChartView(band: band)
+                .bandCard()
 
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(BandPlayer.allCases) { player in
@@ -38,72 +46,116 @@ struct BandPage: View {
                 }
                 Spacer(minLength: 0)
             }
+            .bandCard(title: "players")
 
-            HStack(spacing: 8) {
-                ScrubField(label: "Busy", text: Self.percent(band.busy), value: Double(band.busy), range: 0...1,
-                           step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setBusy(Float($0)) }
-                    .frame(width: 136)
-                    .help("How much the band plays: sparse at the bottom, busy at the top.")
-                ScrubField(label: "Feel", text: Self.percent(band.feel), value: Double(band.feel), range: 0...1,
-                           step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setFeel(Float($0)) }
-                    .frame(width: 136)
-                    .help("How far timing and touch stray from exact.")
-                ScrubField(label: "Swing", text: Self.percent(band.swing), value: Double(band.swing),
-                           range: 0.5...0.75, step: 0.005, defaultValue: Double(band.style.swing), nudge: 0.01, height: BandCapsule.height) { band.setSwing(Float($0)) }
-                    .frame(width: 136)
-                    .help("How late the off-beats fall. A triplet swing is about 67%.")
-                Toggle(isOn: Binding(get: { band.followsLeftHand }, set: { band.setFollowsLeftHand($0) })) {
-                    Text("Left hand sets the chords")
-                        .font(Typography.knobLabel)
-                        .foregroundStyle(Palette.textSecondary)
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { isPracticeOpen.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .rotationEffect(.degrees(isPracticeOpen ? 90 : 0))
+                        Text("feel & practice")
+                            .groupLabelStyle()
+                        if !isPracticeOpen {
+                            Text(Self.practiceSummary(band))
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.textTertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Palette.textSecondary)
+                    .contentShape(Rectangle())
                 }
-                .toggleStyle(.checkbox)
-                .help("While the band plays, the chord held below middle C replaces the chart, and those keys do not sound.")
-                Toggle(isOn: Binding(get: { band.chordOnKeys }, set: { band.setChordOnKeys($0) })) {
-                    Text("Chord on keys")
-                        .font(Typography.knobLabel)
-                        .foregroundStyle(Palette.textSecondary)
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityLabel("Feel and practice")
+                .accessibilityValue(isPracticeOpen ? "Shown" : "Hidden")
+                if isPracticeOpen {
+                    practice(band)
+                        .transition(.opacity)
                 }
-                .toggleStyle(.checkbox)
-                .help("While the band plays, the keyboard lights the notes of the chord it is on, the root strongest.")
-                Toggle(isOn: Binding(get: { band.scaleOnKeys }, set: { band.setScaleOnKeys($0) })) {
-                    Text("Scale")
-                        .font(Typography.knobLabel)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                .toggleStyle(.checkbox)
-                .help("While the band plays, marks with a small dot the notes of a scale that fits the chord it is on. With Chord on keys off, it shows the scale alone.")
-                BandMenu(title: "", value: band.markRange.title, id: "band-mark-range", width: 130,
-                         sections: [("", BandMarkRange.allCases.map { ($0.rawValue, $0.title) })],
-                         selected: band.markRange.rawValue) { band.setMarkRange(BandMarkRange(rawValue: $0) ?? .oneOctave) }
-                    .disabled(!band.chordOnKeys && !band.scaleOnKeys)
-                    .opacity(band.chordOnKeys || band.scaleOnKeys ? 1 : 0.5)
-                    .help("Where the keyboard shows the chord and the scale: every octave, or one or two octaves from middle C.")
-                Spacer(minLength: 0)
             }
-
-            HStack(spacing: 8) {
-                ScrubField(label: "Count-In", text: band.countIn == 0 ? "Off" : "\(band.countIn) bar", value: Double(band.countIn),
-                           range: 0...4, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setCountIn(Int($0)) }
-                    .frame(width: 136)
-                ScrubField(label: "Choruses", text: band.choruses == 0 ? "On" : "\(band.choruses)", value: Double(band.choruses),
-                           range: 0...64, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setChoruses(Int($0)) }
-                    .frame(width: 136)
-                    .help("How many times round before it ends itself. At the bottom it goes on until you stop it.")
-                ScrubField(label: "Climb", text: band.tempoClimb == 0 ? "Off" : "+\(Int(band.tempoClimb))", value: Double(band.tempoClimb),
-                           range: 0...20, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setTempoClimb(Float($0)) }
-                    .frame(width: 136)
-                    .help("Beats per minute added each time round, to build up speed.")
-                BandMenu(title: "", value: "Keys: " + band.keyCycle.title, id: "band-cycle", width: 170,
-                         sections: [("", BandKeyCycle.allCases.map { ($0.rawValue, $0.title) })],
-                         selected: band.keyCycle.rawValue) { band.setKeyCycle(BandKeyCycle(rawValue: $0) ?? .off) }
-                    .help("Moves through the keys each time round, so a form gets played in all twelve.")
-                Spacer(minLength: 0)
-            }
+            .bandCard()
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .recessedWell(cornerRadius: 12)
+    }
+
+    @ViewBuilder
+    private func practice(_ band: BandModel) -> some View {
+        HStack(spacing: 8) {
+            ScrubField(label: "Busy", text: Self.percent(band.busy), value: Double(band.busy), range: 0...1,
+                       step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setBusy(Float($0)) }
+                .frame(width: 136)
+                .help("How much the band plays: sparse at the bottom, busy at the top.")
+            ScrubField(label: "Feel", text: Self.percent(band.feel), value: Double(band.feel), range: 0...1,
+                       step: 0.01, defaultValue: 0.5, nudge: 0.05, height: BandCapsule.height) { band.setFeel(Float($0)) }
+                .frame(width: 136)
+                .help("How far timing and touch stray from exact.")
+            ScrubField(label: "Swing", text: Self.percent(band.swing), value: Double(band.swing),
+                       range: 0.5...0.75, step: 0.005, defaultValue: Double(band.style.swing), nudge: 0.01, height: BandCapsule.height) { band.setSwing(Float($0)) }
+                .frame(width: 136)
+                .help("How late the off-beats fall. A triplet swing is about 67%.")
+            ScrubField(label: "Count-In", text: band.countIn == 0 ? "Off" : "\(band.countIn) bar", value: Double(band.countIn),
+                       range: 0...4, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setCountIn(Int($0)) }
+                .frame(width: 136)
+            ScrubField(label: "Choruses", text: band.choruses == 0 ? "On" : "\(band.choruses)", value: Double(band.choruses),
+                       range: 0...64, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setChoruses(Int($0)) }
+                .frame(width: 136)
+                .help("How many times round before it ends itself. At the bottom it goes on until you stop it.")
+            ScrubField(label: "Climb", text: band.tempoClimb == 0 ? "Off" : "+\(Int(band.tempoClimb))", value: Double(band.tempoClimb),
+                       range: 0...20, step: 1, defaultValue: 0, nudge: 1, height: BandCapsule.height) { band.setTempoClimb(Float($0)) }
+                .frame(width: 136)
+                .help("Beats per minute added each time round, to build up speed.")
+            Spacer(minLength: 0)
+        }
+        HStack(spacing: 8) {
+            BandMenu(title: "", value: "Keys: " + band.keyCycle.title, id: "band-cycle", width: 170,
+                     sections: [("", BandKeyCycle.allCases.map { ($0.rawValue, $0.title) })],
+                     selected: band.keyCycle.rawValue) { band.setKeyCycle(BandKeyCycle(rawValue: $0) ?? .off) }
+                .help("Moves through the keys each time round, so a form gets played in all twelve.")
+            Toggle(isOn: Binding(get: { band.followsLeftHand }, set: { band.setFollowsLeftHand($0) })) {
+                Text("Left hand sets the chords")
+                    .font(Typography.knobLabel)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .toggleStyle(.checkbox)
+            .help("While the band plays, the chord held below middle C replaces the chart, and those keys do not sound.")
+            Toggle(isOn: Binding(get: { band.chordOnKeys }, set: { band.setChordOnKeys($0) })) {
+                Text("Chord on keys")
+                    .font(Typography.knobLabel)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .toggleStyle(.checkbox)
+            .help("While the band plays, the keyboard lights the notes of the chord it is on, the root strongest.")
+            Toggle(isOn: Binding(get: { band.scaleOnKeys }, set: { band.setScaleOnKeys($0) })) {
+                Text("Scale")
+                    .font(Typography.knobLabel)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .toggleStyle(.checkbox)
+            .help("While the band plays, marks with a small dot the notes of a scale that fits the chord it is on. With Chord on keys off, it shows the scale alone.")
+            BandMenu(title: "", value: band.markRange.title, id: "band-mark-range", width: 130,
+                     sections: [("", BandMarkRange.allCases.map { ($0.rawValue, $0.title) })],
+                     selected: band.markRange.rawValue) { band.setMarkRange(BandMarkRange(rawValue: $0) ?? .oneOctave) }
+                .disabled(!band.chordOnKeys && !band.scaleOnKeys)
+                .opacity(band.chordOnKeys || band.scaleOnKeys ? 1 : 0.5)
+                .help("Where the keyboard shows the chord and the scale: every octave, or one or two octaves from middle C.")
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// What the folded card holds, in a line, so nothing set there is out of sight.
+    private static func practiceSummary(_ band: BandModel) -> String {
+        var parts = ["busy \(percent(band.busy))", "feel \(percent(band.feel))", "swing \(percent(band.swing))"]
+        if band.countIn > 0 { parts.append("count-in \(band.countIn)") }
+        if band.choruses > 0 { parts.append("\(band.choruses) choruses") }
+        if band.tempoClimb > 0 { parts.append("climb +\(Int(band.tempoClimb))") }
+        if band.keyCycle != .off { parts.append("keys \(band.keyCycle.title.lowercased())") }
+        if band.followsLeftHand { parts.append("left hand sets the chords") }
+        return parts.joined(separator: " · ")
     }
 
     private func sounds(for player: BandPlayer) -> [String] {
@@ -153,7 +205,7 @@ private struct BandPlayerStrip: View {
             .help(band.isMuted(player) ? "\(player.title) is out: press to bring it back." : "Take \(player.title.lowercased()) out, and play that part yourself.")
             .accessibilityLabel("\(player.title) \(band.isMuted(player) ? "out" : "in")")
 
-            BandMenu(title: player.title, value: isPlaying ? band.sound(of: player) : "Not in this style", id: "band-\(player.title)", width: 128,
+            BandMenu(title: player.title, value: isPlaying ? band.sound(of: player) : "Not in this style", id: "band-\(player.title)", width: 150,
                      sections: [("", Array(sounds.enumerated()).map { ($0.offset, $0.element) })],
                      selected: sounds.firstIndex(of: band.sound(of: player)) ?? -1) { band.setSound(sounds[$0], of: player) }
             let level = band.level(of: player)
@@ -385,5 +437,20 @@ private struct BandChartView: View {
     private func use() {
         band.setCustomChart(text)
         if band.chartProblem == nil { isEditing = false }
+    }
+}
+
+extension View {
+    /// A card of the Band page: the raised panel of the parameter cards, with an optional title.
+    func bandCard(title: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title {
+                Text(title).groupLabelStyle()
+            }
+            self
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .raisedPanel()
     }
 }

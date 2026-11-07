@@ -19,7 +19,7 @@ enum Typography {
     /// Small status readouts in the header (CPU, voices).
     static let readout = Font.system(size: 11, weight: .medium, design: .rounded).monospacedDigit()
     /// Captions under readouts.
-    static let caption = Font.system(size: 9, weight: .semibold).smallCaps()
+    static let caption = Font.system(size: 10, weight: .semibold).smallCaps()
 
     /// The preset name in the header.
     static let presetName = Font.system(size: 13, weight: .semibold, design: .rounded)

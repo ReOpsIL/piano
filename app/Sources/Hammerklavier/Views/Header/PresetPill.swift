@@ -40,7 +40,7 @@ struct PresetPill: View {
             }
             .padding(.leading, 6)
             .padding(.trailing, 14)
-            .frame(width: 232, height: 38)
+            .frame(width: 288, height: 38)  // room for the longest factory names
             .background(background)
             .contentShape(Capsule())
         }

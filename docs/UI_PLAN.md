@@ -82,7 +82,7 @@ with the `HK_*` hooks of `DebugLaunchOptions.swift` (preset, page, library, stag
 settings folder, captures its window by process id and quits it. It never touches a copy of the
 app that is already open. Shots go to `build/screenshots/`.
 
-### Step 1: fixes that need no decision (S–M)
+### Step 1: fixes that need no decision (S–M) — done
 
 - Contrast: `textTertiary` 0.38 → 0.50 (about 4.6 : 1). Captions 9 → 10 pt.
 - Library: instrument chips icon-only with tooltips (or names on a second row); an icon for every
@@ -98,7 +98,7 @@ app that is already open. Shots go to `build/screenshots/`.
 - Accessibility: labels on tabs, part cards and library rows; the row's action chooses the sound
   and the star is its own element.
 
-### Step 2: a fixed frame (M)
+### Step 2: a fixed frame (M) — done
 
 Divide the window into regions of fixed height, so nothing moves when the page changes:
 
@@ -113,13 +113,13 @@ Divide the window into regions of fixed height, so nothing moves when the page c
 
 The tab bar sits at the top of the workspace and never moves.
 
-### Step 3: one tempo (S) — modes dropped
+### Step 3: one tempo (S) — done; modes dropped
 
 Modes were proposed here and turned down (see Decisions). What remains: the band and the
 arpeggiators share the patch tempo, shown once in the transport; the Tempo card leaves the Arp
 page and the Band page's Tempo field drives the same value.
 
-### Step 4: cards that pack (M)
+### Step 4: cards that pack (M) — done
 
 - `CardFlowLayout` sizes each card to its content and lets cards share a row, instead of
   stretching one card to the full width. A card with one or two controls joins its neighbour
@@ -128,7 +128,7 @@ page and the Band page's Tempo field drives the same value.
   "◇ Rock" stepper and the capsule menus become one of those two.
 - Macros become four large knobs or faders with names and values, sized for the Play mode.
 
-### Step 5: the Band page in cards (M)
+### Step 5: the Band page in cards (M) — done
 
 - **Transport**: Play, Style, Chart, Key, Tempo, Balance.
 - **Chart**: the bars, and Edit chords.
@@ -143,6 +143,16 @@ page and the Band page's Tempo field drives the same value.
 - A run with VoiceOver over the tabs, part cards and library.
 - `hk_tests` is unaffected (no engine change), except if the tempo becomes one shared value
   (question 3).
+
+## What changed from the plan
+
+- The parts row keeps its two lines; with the spectrum gone the page has the room.
+- The visualiser is not a strip above the page but fills the space under the cards, so turning
+  it on never moves the tabs.
+- The "◇" stepper choices (Kit, Scene, guitar type) are left as they are: they hold more
+  options than a row of segments can, which is the rule the cards already follow.
+- The take formats (WAV, AAC, MIDI) moved into the takes menu, which made room for the tempo
+  readout and the spectrum button.
 
 ## Decisions (2026-11-07)
 

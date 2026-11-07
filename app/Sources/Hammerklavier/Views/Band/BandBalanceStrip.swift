@@ -49,6 +49,7 @@ struct BandBalanceStrip: View {
         .frame(height: BandCapsule.height)
         .background(Capsule().fill(isHovering ? Palette.surfaceTop : Palette.surfaceBottom))
         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+        .blocksWindowDrag()
         .onHover(perform: hover)
         .help("Balance of the band and what you play (\(Self.describe(band.balance))). Toward Band your keyboard parts give way while it plays; toward Keys the band gives way. Your patches are not changed. Double-click for the centre.")
         .accessibilityElement(children: .ignore)
