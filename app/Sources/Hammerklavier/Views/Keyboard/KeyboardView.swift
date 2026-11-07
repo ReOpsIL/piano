@@ -44,7 +44,10 @@ struct KeyboardView: View {
         let root = playing && band.chordOnKeys ? band.chordRoot : -1
         let scale = playing && band.scaleOnKeys ? band.scaleNotes : 0
         let showsMarks = chord != 0 || scale != 0
-        func mark(_ note: Int) -> KeyMark { showsMarks ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none }
+        let range = band.markRange.notes
+        func mark(_ note: Int) -> KeyMark {
+            showsMarks && range.contains(note) ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none
+        }
 
         func state(_ note: Int) -> (pressed: Bool, level: Float) {
             let index = note - KeyLayout.firstNote

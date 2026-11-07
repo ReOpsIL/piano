@@ -233,7 +233,8 @@ sound you play on leaves it alone, and it keeps its own tempo.
 
 **Chord on keys** lights the chord the band is on across the keyboard, in blue so it never reads as a
 sounding key: the root strongest, with a white dot, and the other chord notes softer. **Scale** puts a
-small dot on the notes of a scale that fits the chord. Each has its own switch, so either can show alone.
+small dot on the notes of a scale that fits the chord. Each has its own switch, so either can show alone. The menu beside them sets where they show: one octave from
+middle C (the default), two octaves, or every octave.
 
 A take records the band with you. The audio is exactly what you hear. The MIDI file keeps your keys on
 channel 1 and the band in a track of its own: guitar on 2, bass on 3, piano on 4 and drums on 10, so

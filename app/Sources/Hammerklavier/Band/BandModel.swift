@@ -63,6 +63,29 @@ enum BandPlayer: Int, CaseIterable, Identifiable, Sendable {
 }
 
 /// Moving through keys as the band goes round, so a form gets practised in all of them.
+/// How much of the keyboard shows the band's chord and scale. Marks on every octave are a lot to
+/// take in, so by default they sit in one octave from middle C, where a right hand plays.
+enum BandMarkRange: Int, CaseIterable {
+    case all, twoOctaves, oneOctave
+
+    var title: String {
+        switch self {
+        case .all: "All octaves"
+        case .twoOctaves: "Two octaves"
+        case .oneOctave: "One octave"
+        }
+    }
+
+    /// The MIDI notes that show marks.
+    var notes: ClosedRange<Int> {
+        switch self {
+        case .all: 0...127
+        case .twoOctaves: 60...83
+        case .oneOctave: 60...71
+        }
+    }
+}
+
 enum BandKeyCycle: Int, CaseIterable, Identifiable, Sendable, Codable {
     case off, semitones, fourths
 
@@ -110,6 +133,8 @@ final class BandModel {
         var chordOnKeys: Bool?
         /// Whether it also shows the scale that fits the chord.
         var scaleOnKeys: Bool?
+        /// How much of the keyboard shows them, as a `BandMarkRange`.
+        var markRange: Int?
     }
 
     private static let savedKey = "backingBand.v2"
@@ -316,6 +341,9 @@ final class BandModel {
     /// Also marks the notes of the scale that fits the chord.
     var scaleOnKeys: Bool { saved.scaleOnKeys ?? false }
     func setScaleOnKeys(_ value: Bool) { saved.scaleOnKeys = value }
+    /// How much of the keyboard shows the chord and the scale.
+    var markRange: BandMarkRange { saved.markRange.flatMap(BandMarkRange.init(rawValue:)) ?? .oneOctave }
+    func setMarkRange(_ value: BandMarkRange) { saved.markRange = value.rawValue }
     func setBalance(_ value: Float) { saved.balance = min(max(value, -30), 30); applySettings() }
 
     func setLevel(_ value: Float, of player: BandPlayer) {

@@ -73,6 +73,12 @@ struct BandPage: View {
                 }
                 .toggleStyle(.checkbox)
                 .help("While the band plays, marks with a small dot the notes of a scale that fits the chord it is on. With Chord on keys off, it shows the scale alone.")
+                BandMenu(title: "", value: band.markRange.title, id: "band-mark-range", width: 130,
+                         sections: [("", BandMarkRange.allCases.map { ($0.rawValue, $0.title) })],
+                         selected: band.markRange.rawValue) { band.setMarkRange(BandMarkRange(rawValue: $0) ?? .oneOctave) }
+                    .disabled(!band.chordOnKeys && !band.scaleOnKeys)
+                    .opacity(band.chordOnKeys || band.scaleOnKeys ? 1 : 0.5)
+                    .help("Where the keyboard shows the chord and the scale: every octave, or one or two octaves from middle C.")
                 Spacer(minLength: 0)
             }
 
