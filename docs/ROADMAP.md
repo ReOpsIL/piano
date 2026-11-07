@@ -201,6 +201,8 @@ work, M a few days, L a week or more.
       fundamentals and the case" in `CALIBRATION.md`, which lists what is still open.
 - [x] **Deep bass brightness.** The fit had made the bass hammers 28x too soft over an octave. See
       "The bass hammers" in `CALIBRATION.md`.
+- [ ] **Layout and graphics.** A fixed window frame, cards that pack, the Band page in cards, a
+      screenshot harness, and a list of small defects. Steps and open questions in `UI_PLAN.md`. (L)
 - [ ] **Small gaps.** Morph glide time has no control. The modified dot ignores parts. Parts that
       are off are forgotten at quit. (S)
 - [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
