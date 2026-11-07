@@ -115,6 +115,7 @@ final class EngineController {
     let computerKeyboard = ComputerKeyboard()
     let setLists: SetListModel
     let loop = LoopModel()
+    let band = BandModel()
     /// True while a Live cloud is holding what was played.
     private(set) var isFrozen = false
     /// The tempo control, shared by the whole patch.
@@ -505,8 +506,18 @@ final class EngineController {
 
     func allNotesOff() {
         preview.stop()
+        band.stop()
         computerKeyboard.releaseAll()
         currentEngine?.allNotesOff()
+    }
+
+    /// Hands the band the running engine, which it sets up again if the engine is new.
+    private func attachBand(to engine: EngineHandle) {
+        let library = library
+        let isNew = band.attach(engine) { name in
+            library.items.first { $0.name == name }?.factoryIndex
+        }
+        if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
     }
 
     // MARK: - Monitoring
@@ -527,6 +538,8 @@ final class EngineController {
         lastPoll = now
         guard NSApp.occlusionState.contains(.visible), let engine = currentEngine else { return }
         loop.update(from: engine.loopStatus())
+        attachBand(to: engine)
+        band.update(from: engine)
 
         let snapshot = engine.status()
         status.update(from: snapshot, now: now)

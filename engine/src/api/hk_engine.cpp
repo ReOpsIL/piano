@@ -321,6 +321,75 @@ void hk_engine_loop_get_status(const hk_engine* engine, hk_loop_status* out) {
     out->length_seconds = engine->engine.loopLengthSeconds();
 }
 
+int32_t hk_band_style_count(void) { return static_cast<int32_t>(hk::bandStyles().size()); }
+
+bool hk_band_get_style(int32_t index, hk_band_style_info* out) {
+    const auto styles = hk::bandStyles();
+    if (out == nullptr || index < 0 || index >= static_cast<int32_t>(styles.size())) return false;
+    const hk::BandStyle& s = styles[static_cast<size_t>(index)];
+    *out = {s.name, s.family, s.description, s.tempo, s.swing, s.beatsPerBar, s.bass != hk::BassLine::None,
+            s.guitarPreset, s.bassPreset, s.progression};
+    return true;
+}
+
+int32_t hk_band_progression_count(void) { return static_cast<int32_t>(hk::bandProgressions().size()); }
+
+bool hk_band_get_progression(int32_t index, hk_band_progression_info* out) {
+    const auto progressions = hk::bandProgressions();
+    if (out == nullptr || index < 0 || index >= static_cast<int32_t>(progressions.size())) return false;
+    const hk::BandProgression& p = progressions[static_cast<size_t>(index)];
+    *out = {p.name, p.family, p.chart};
+    return true;
+}
+
+bool hk_engine_band_set_chart(hk_engine* engine, const char* text, int32_t transpose) {
+    return engine != nullptr && text != nullptr && engine->engine.setBandChart(text, transpose);
+}
+
+int32_t hk_engine_band_get_chart(const hk_engine* engine, char* out, int32_t capacity) {
+    if (engine == nullptr) return 0;
+    const std::string text = engine->engine.bandChart();
+    if (out != nullptr && capacity > 0) {
+        const size_t copied = std::min(text.size(), static_cast<size_t>(capacity - 1));
+        std::copy_n(text.data(), copied, out);
+        out[copied] = '\0';
+    }
+    return static_cast<int32_t>(text.size());
+}
+
+void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* settings) {
+    if (engine == nullptr || settings == nullptr) return;
+    hk::BandSettings s;
+    s.style = settings->style;
+    s.swing = settings->swing;
+    s.busy = settings->busy;
+    s.feel = settings->feel;
+    s.followLeftHand = settings->follow_left_hand;
+    s.splitMidi = settings->split_midi;
+    engine->engine.setBandSettings(s, settings->tempo);
+}
+
+void hk_engine_band_play(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.playBand();
+}
+
+void hk_engine_band_end(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.endBand();
+}
+
+void hk_engine_band_stop(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.stopBand();
+}
+
+void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out) {
+    if (engine == nullptr || out == nullptr) return;
+    out->playing = engine->engine.bandPlaying();
+    out->ending = engine->engine.bandEnding();
+    out->bar = engine->engine.bandBar();
+    out->bars = engine->engine.bandBars();
+    out->beat = engine->engine.bandBeat();
+}
+
 void hk_engine_report_device_overload(hk_engine* engine) {
     if (engine != nullptr) engine->engine.reportDeviceOverload();
 }

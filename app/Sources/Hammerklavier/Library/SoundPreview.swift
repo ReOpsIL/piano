@@ -18,6 +18,7 @@ enum PreviewPhrase {
     ]
     private static let heldCategories: Set<String> = ["Particles", "Arps & Motion"]
     private static let linesCategory = "Bass & Leads"
+    private static let basses = "Basses"
 
     static func notes(for item: LibraryItem?) -> [PreviewNote] {
         guard let item else { return rising }
@@ -25,6 +26,7 @@ enum PreviewPhrase {
     }
 
     static func notes(category: String, tags: [String]) -> [PreviewNote] {
+        if category == basses { return bassLine }
         if category == linesCategory {
             return tags.contains("bass") ? bassLine : leadLine
         }

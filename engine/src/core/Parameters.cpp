@@ -573,8 +573,8 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.0f, 0, S::Live, ALL},
 
     // ---- Guitar ------------------------------------------------------------------------------------
-    {"guitar_type", "Guitar", "Guitar", "", "The guitar. Cedar tops are warm and quick to speak. Spruce is clearer and carries further.",
-     0.0f, 1.0f, 0.0f, kChoice, S::Live, G, "Cedar Classical|Spruce Classical"},
+    {"guitar_type", "Guitar", "Guitar", "", "The instrument. Cedar tops are warm and quick to speak. Spruce is clearer and carries further. The basses have four strings, a fourth apart.",
+     0.0f, 3.0f, 0.0f, kChoice, S::Live, G, "Cedar Classical|Spruce Classical|Double Bass|Electric Bass"},
     {"guitar_position", "Hand", "Guitar", "", "Where the hand plucks: metallic near the bridge, sweet towards the neck.",
      0.0f, 1.0f, 0.45f, 0, S::Live, G},
     {"guitar_touch", "Touch", "Guitar", "", "From the soft flesh of the thumb, with almost no highs, to a sharp nail.",

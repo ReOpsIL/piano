@@ -1,0 +1,142 @@
+/**
+ * @file Band.h
+ * @brief A backing band: one guitarist and one bass player, reading a chart.
+ *
+ * It is a player, not a sequencer. There are no tracks to fill in: it is told a style and a chart,
+ * and each pass comes out a little different, the way a real rhythm section does. A left hand can
+ * take over the chords at any time.
+ *
+ * Each step is worked out a moment before it is due, and a chord held by the left hand counts from
+ * the next step, so the band follows within a beat and a change of style waits for the next bar.
+ * Everything runs on the audio thread with fixed storage. Notes go out through a Sink to two parts
+ * of the engine that the keyboard does not reach, so changing the sound you play on leaves the band
+ * alone.
+ */
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include "band/BandChart.h"
+#include "band/BandStyles.h"
+#include "instruments/Instrument.h"
+
+namespace hk {
+
+struct BandSettings {
+    int32_t style = 0;
+    float swing = -1.0f;      ///< 0.5..0.75, or negative for the style's own.
+    float busy = 0.5f;        ///< 0 plays the sparse patterns, 1 the busy ones.
+    float feel = 0.5f;        ///< How far timing and touch stray from exact.
+    bool followLeftHand = false;
+    int32_t splitMidi = 59;   ///< Under Follow, the keys up to here steer the band.
+};
+
+class Band {
+public:
+    static constexpr int32_t kGuitar = 0, kBass = 1, kPlayers = 2;
+
+    /** Where the notes go. Notes are MIDI numbers. */
+    class Sink {
+    public:
+        virtual void noteOn(int32_t player, int32_t midi, float velocity) noexcept = 0;
+        virtual void noteOff(int32_t player, int32_t midi) noexcept = 0;
+
+    protected:
+        ~Sink() = default;
+    };
+
+    /** Starts from the top of the chart, with `beat` as the first downbeat. */
+    void start(double beat) noexcept;
+    /** Plays a last chord at the next bar, and stops. */
+    void end() noexcept { if (playing_) endWanted_ = true; }
+    /** Stops now. */
+    void stop(Sink& sink) noexcept;
+
+    /** One block. `beat` is the shared clock and `tempo` its speed in beats per minute. */
+    void tick(double beat, float tempo, const BandChart* chart, const BandSettings& settings, Sink& sink) noexcept;
+
+    /** A key below the split went down or up. */
+    void leftHand(int32_t key, bool down, const BandSettings& settings) noexcept;
+    /** Hands the chords back to the chart. */
+    void forgetLeftHand() noexcept;
+
+    bool playing() const noexcept { return playing_; }
+    bool ending() const noexcept { return endWanted_ || ending_; }
+    int32_t bar() const noexcept { return chartBar_; }
+    int32_t beat() const noexcept { return shownBeat_; }
+    int32_t slot() const noexcept { return slot_; }
+
+private:
+    static constexpr int32_t kMaxEvents = 192;
+    static constexpr double kLookahead = 0.12;  ///< Beats ahead a step is worked out, so it can land early.
+    static constexpr int32_t kNotes = 128;
+
+    enum class EventKind : uint8_t { On, Off, ReleaseAll };
+    struct Event {
+        double at = 0.0;
+        uint32_t id = 0;
+        float velocity = 0.0f;
+        int16_t midi = 0;
+        uint8_t player = 0;
+        EventKind kind = EventKind::On;
+    };
+
+    uint32_t random() noexcept;
+    float uniform() noexcept { return static_cast<float>(random() & 0xFFFFu) / 65535.0f; }
+    /** A pattern from `patterns`, leaning to the busy end as Busy rises. */
+    const char* pick(std::span<const char* const> patterns) noexcept;
+    /** Moves `cursor` to its next bar, and returns the characters of that bar. */
+    static int32_t nextBar(const char*& cursor, const char*& bar) noexcept;
+
+    void beginBar() noexcept;
+    void playStep() noexcept;
+    void endBar() noexcept;
+    double stepTime(int32_t step) const noexcept;
+    double late() noexcept;
+    void currentChords(float through, BandChord& chord, BandChord& next, double& beatsLeft) noexcept;
+
+    void push(const Event& event) noexcept;
+    void note(int32_t player, int32_t midi, float velocity, double at, double length) noexcept;
+    void releaseGuitar(double at) noexcept;
+    void comp(char token, double at, double nextHit) noexcept;
+    void strum(double at, int32_t first, int32_t last, bool down, float velocity, float spreadMs, double length) noexcept;
+    void pluck(int32_t string, double at, float velocity) noexcept;
+    void bassPattern(char token, double at, double length, const BandChord& chord, const BandChord& next) noexcept;
+    void walk(double at, const BandChord& chord, const BandChord& next, double beatsLeft, bool chordChanged) noexcept;
+    int32_t nearestBass(int32_t pitchClass, int32_t target) const noexcept;
+    void fire(double position, Sink& sink) noexcept;
+
+    const BandStyle* style_ = nullptr;
+    const BandChart* chart_ = nullptr;
+    BandSettings settings_{};
+    float tempo_ = 120.0f;
+    bool playing_ = false, endWanted_ = false, ending_ = false;
+
+    double origin_ = 0.0, barStart_ = 0.0, endAt_ = 0.0;
+    int32_t bar_ = 0, chartBar_ = 0, step_ = 0, shownBeat_ = 0, slot_ = 0;
+
+    const char* compCursor_ = nullptr;
+    const char* bassCursor_ = nullptr;
+    const char* compBar_ = nullptr;
+    const char* bassBar_ = nullptr;
+    int32_t compLength_ = 0, bassLength_ = 0;
+
+    BandChord chord_{};
+    bool chordSet_ = false;
+    GuitarVoicing voicing_{};
+    int32_t handFret_ = 5;
+    int32_t lastBass_ = 36, walkDirection_ = 1;
+
+    std::array<bool, kNumKeys> leftHeld_{};
+    BandChord leftChord_{};
+    bool leftSet_ = false;
+
+    std::array<Event, kMaxEvents> events_{};
+    int32_t eventCount_ = 0;
+    uint32_t nextId_ = 1;
+    std::array<std::array<uint32_t, kNotes>, kPlayers> owner_{};  ///< Which note holds a key down, or 0.
+    uint32_t random_ = 0x2F6E2B1u;
+};
+
+}  // namespace hk

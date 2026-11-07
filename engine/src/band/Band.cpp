@@ -1,0 +1,457 @@
+/**
+ * @file Band.cpp
+ * @brief Works out each step of the band: what the guitar's hand does, and what the bass walks to.
+ */
+#include "band/Band.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/ChordRoot.h"
+
+namespace hk {
+namespace {
+
+constexpr int32_t kBassLowest = 28;   ///< E1, a bass's open string.
+constexpr int32_t kBassHighest = 50;  ///< D3: a walking line keeps below the guitar.
+constexpr double kChopSeconds = 0.035;
+constexpr double kBassGate = 0.92;    ///< Notes join up, with just enough of a gap to hear them speak.
+
+bool isRest(char token) noexcept { return token == '.' || token == '\0'; }
+
+}  // namespace
+
+uint32_t Band::random() noexcept {
+    random_ ^= random_ << 13;
+    random_ ^= random_ >> 17;
+    random_ ^= random_ << 5;
+    return random_;
+}
+
+const char* Band::pick(std::span<const char* const> patterns) noexcept {
+    if (patterns.empty()) return nullptr;
+    const auto count = static_cast<float>(patterns.size());
+    // Centred on Busy, and spread so that a pass is never the same pattern over and over.
+    const float at = settings_.busy * (count - 1.0f) + (uniform() - 0.5f) * 1.6f;
+    const auto index = static_cast<size_t>(std::clamp(at + 0.5f, 0.0f, count - 1.0f));
+    return patterns[index];
+}
+
+int32_t Band::nextBar(const char*& cursor, const char*& bar) noexcept {
+    bar = cursor;
+    int32_t length = 0;
+    while (cursor[length] != '\0' && cursor[length] != '|') ++length;
+    cursor += length;
+    if (*cursor == '|') ++cursor;
+    return length;
+}
+
+void Band::start(double beat) noexcept {
+    playing_ = true;
+    endWanted_ = false;
+    ending_ = false;
+    origin_ = beat;
+    barStart_ = 0.0;
+    bar_ = 0;
+    chartBar_ = 0;
+    step_ = 0;
+    shownBeat_ = 0;
+    slot_ = 0;
+    style_ = nullptr;
+    compCursor_ = nullptr;
+    bassCursor_ = nullptr;
+    chordSet_ = false;
+    handFret_ = 5;
+    lastBass_ = 36;
+    eventCount_ = 0;
+    forgetLeftHand();
+}
+
+void Band::stop(Sink& sink) noexcept {
+    for (int32_t player = 0; player < kPlayers; ++player) {
+        for (int32_t midi = 0; midi < kNotes; ++midi) {
+            uint32_t& owner = owner_[static_cast<size_t>(player)][static_cast<size_t>(midi)];
+            if (owner != 0) sink.noteOff(player, midi);
+            owner = 0;
+        }
+    }
+    eventCount_ = 0;
+    playing_ = false;
+    endWanted_ = false;
+    ending_ = false;
+}
+
+void Band::forgetLeftHand() noexcept {
+    leftHeld_.fill(false);
+    leftSet_ = false;
+}
+
+void Band::leftHand(int32_t key, bool down, const BandSettings& settings) noexcept {
+    leftHeld_[static_cast<size_t>(key)] = down;
+    uint32_t classes = 0;
+    int32_t lowest = -1;
+    for (int32_t k = 0; k < kNumKeys; ++k) {
+        if (leftHeld_[static_cast<size_t>(k)]) {
+            classes |= 1u << ((k + 21) % 12);
+            if (lowest < 0) lowest = k;
+        }
+    }
+    if (lowest < 0) return;  // let go: the band stays on that chord
+    const int32_t root = chordRoot(classes, (lowest + 21) % 12);
+    leftChord_ = {root, root, chordKindOf(classes, root)};
+    // In the blues a single finger means a seventh chord, because every chord there is one.
+    const auto styles = bandStyles();
+    const size_t index = static_cast<size_t>(std::clamp(settings.style, 0, static_cast<int32_t>(styles.size()) - 1));
+    if (leftChord_.kind == ChordKind::Major && std::string_view(styles[index].family) == "Blues") {
+        leftChord_.kind = ChordKind::Dom7;
+    }
+    leftSet_ = true;
+}
+
+double Band::stepTime(int32_t step) const noexcept {
+    const int32_t steps = style_->stepsPerBeat;
+    const int32_t beat = step / steps;
+    const int32_t inBeat = step % steps;
+    const double swing = settings_.swing >= 0.0f ? settings_.swing : style_->swing;
+    double offset = static_cast<double>(inBeat) / steps;
+    if (steps == 2 && inBeat == 1) {
+        offset = swing;
+    } else if (steps == 4) {
+        offset = (inBeat / 2) * 0.5 + (inBeat % 2) * swing * 0.5;
+    }
+    return barStart_ + beat + offset;
+}
+
+double Band::late() noexcept {
+    // Up to 12 ms either way at full Feel. A person does not land to the sample, and neither should this.
+    const double seconds = 0.012 * static_cast<double>(settings_.feel) * (2.0 * static_cast<double>(uniform()) - 1.0);
+    return seconds * static_cast<double>(tempo_) / 60.0;
+}
+
+void Band::currentChords(float through, BandChord& chord, BandChord& next, double& beatsLeft) noexcept {
+    const int32_t chartBar = chart_->bars > 0 ? bar_ % chart_->bars : 0;
+    chartBar_ = chartBar;
+    int32_t found = 0;
+    for (int32_t s = 0; s < chart_->count; ++s) {
+        const BandChart::Slot& slot = chart_->slots[static_cast<size_t>(s)];
+        if (slot.bar > chartBar || (slot.bar == chartBar && slot.position > through + 1e-4f)) break;
+        found = s;
+    }
+    slot_ = found;
+    chord = chart_->slots[static_cast<size_t>(found)].chord;
+    const int32_t following = found + 1 < chart_->count ? found + 1 : 0;
+    const BandChart::Slot& after = chart_->slots[static_cast<size_t>(following)];
+    next = after.chord;
+    const double barsAway = found + 1 < chart_->count
+                                ? static_cast<double>(after.bar - chartBar) + static_cast<double>(after.position - through)
+                                : static_cast<double>(chart_->bars - chartBar) - static_cast<double>(through);
+    beatsLeft = barsAway * style_->beatsPerBar;
+    if (leftSet_) {
+        chord = leftChord_;
+        next = leftChord_;
+        beatsLeft = (1.0 - static_cast<double>(through)) * style_->beatsPerBar;
+    }
+}
+
+void Band::push(const Event& event) noexcept {
+    if (eventCount_ < kMaxEvents) events_[static_cast<size_t>(eventCount_++)] = event;
+}
+
+void Band::note(int32_t player, int32_t midi, float velocity, double at, double length) noexcept {
+    if (midi < 0 || midi >= kNotes) return;
+    const uint32_t id = nextId_++;
+    push({at, id, std::clamp(velocity, 0.05f, 1.0f), static_cast<int16_t>(midi), static_cast<uint8_t>(player), EventKind::On});
+    if (length > 0.0) push({at + length, id, 0.0f, static_cast<int16_t>(midi), static_cast<uint8_t>(player), EventKind::Off});
+}
+
+void Band::releaseGuitar(double at) noexcept {
+    push({at, 0, 0.0f, 0, static_cast<uint8_t>(kGuitar), EventKind::ReleaseAll});
+}
+
+void Band::strum(double at, int32_t first, int32_t last, bool down, float velocity, float spreadMs, double length) noexcept {
+    const double spread = static_cast<double>(spreadMs) * 1e-3 * static_cast<double>(tempo_) / 60.0;
+    double when = at;
+    const int32_t begin = down ? first : last;
+    const int32_t end = down ? last + 1 : first - 1;
+    const int32_t step = down ? 1 : -1;
+    for (int32_t s = begin; s != end; s += step) {
+        const int32_t midi = voicing_.notes[static_cast<size_t>(s)];
+        if (midi < 0) continue;
+        // The hand speeds up and loses weight across the strings.
+        note(kGuitar, midi, velocity * (0.9f + 0.2f * uniform()), when, length);
+        when += spread;
+        velocity *= 0.97f;
+    }
+}
+
+void Band::pluck(int32_t string, double at, float velocity) noexcept {
+    const int32_t midi = voicing_.notes[static_cast<size_t>(voicing_.soundingString(string))];
+    note(kGuitar, midi, velocity * (0.92f + 0.16f * uniform()), at, 0.0);
+}
+
+void Band::comp(char token, double at, double nextHit) noexcept {
+    const double beatSeconds = 60.0 / static_cast<double>(tempo_);
+    const double gate = style_->gateBeats > 0.0f ? static_cast<double>(style_->gateBeats) : 0.0;
+    const double chop = kChopSeconds / beatSeconds;
+    const float spread = style_->strumMs;
+    const int32_t top = GuitarVoicing::kStrings - 1;
+    // An up-strum only reaches the strings nearest the hand.
+    const int32_t upper = std::max(0, top - 3);
+
+    switch (token) {
+        case 'D': releaseGuitar(at); strum(at, 0, top, true, 0.74f, spread, gate); break;
+        case 'd': releaseGuitar(at); strum(at, 0, top, true, 0.55f, spread, gate); break;
+        case 'U': strum(at, upper, top, false, 0.6f, spread * 0.8f, gate); break;
+        case 'u': strum(at, upper, top, false, 0.44f, spread * 0.8f, gate); break;
+        case 'C': releaseGuitar(at); strum(at, 0, top, true, 0.66f, spread, gate); break;
+        case 'c': releaseGuitar(at); strum(at, 0, top, true, 0.5f, spread, gate); break;
+        case 'X': releaseGuitar(at); strum(at, 0, top, true, 0.6f, 2.0f, chop); break;
+        case 'x': releaseGuitar(at); strum(at, 0, top, true, 0.38f, 2.0f, chop); break;
+        case 'T':
+            note(kGuitar, voicing_.notes[static_cast<size_t>(voicing_.bassString)], 0.68f, at, gate);
+            break;
+        case 'A': note(kGuitar, voicing_.altBass, 0.62f, at, gate); break;
+        case 'P':
+            note(kGuitar, voicing_.notes[static_cast<size_t>(voicing_.bassString)], 0.7f, at, gate);
+            pluck(top, at, 0.62f);
+            break;
+        case 'e': case 'f': case 'g': {
+            const int32_t root = voicing_.notes[static_cast<size_t>(voicing_.bassString)];
+            const int32_t upperNote = root + (token == 'e' ? 7 : token == 'f' ? 9 : 10);
+            const double length = nextHit - at;
+            releaseGuitar(at);
+            note(kGuitar, root, 0.66f, at, length * 0.85);
+            note(kGuitar, upperNote, 0.6f, at + 0.003, length * 0.85);
+            break;
+        }
+        default:
+            if (token >= '1' && token <= '6') pluck('6' - token, at, 0.56f);
+            break;
+    }
+}
+
+int32_t Band::nearestBass(int32_t pitchClass, int32_t target) const noexcept {
+    int32_t best = kBassLowest + ((pitchClass - kBassLowest % 12 + 12) % 12);
+    for (int32_t note = best; note <= kBassHighest; note += 12) {
+        if (std::abs(note - target) < std::abs(best - target)) best = note;
+    }
+    return best;
+}
+
+void Band::bassPattern(char token, double at, double length, const BandChord& chord, const BandChord& next) noexcept {
+    const int32_t root = nearestBass(chord.bass, 34);
+    const ChordTones tones = chordTones(chord.kind);
+    int32_t midi = root;
+    switch (token) {
+        case 'R': break;
+        case 'F': midi = root + tones.fifth <= kBassHighest - 5 ? root + tones.fifth : root - (12 - tones.fifth); break;
+        case 'L': midi = root - (12 - tones.fifth) >= kBassLowest ? root - (12 - tones.fifth) : root + tones.fifth; break;
+        case 'O': midi = root + 12; break;
+        case '3': midi = root + tones.third; break;
+        case '5': midi = root + tones.fifth; break;
+        case '6': midi = root + 9; break;
+        case '7': midi = root + tones.seventh; break;
+        case 'a': midi = nearestBass(next.bass, root) - 1; break;
+        default: return;
+    }
+    const float accent = token == 'R' ? 0.72f : 0.62f;
+    note(kBass, midi, accent * (0.92f + 0.16f * uniform()), at, length * kBassGate);
+    lastBass_ = midi;
+}
+
+void Band::walk(double at, const BandChord& chord, const BandChord& next, double beatsLeft, bool chordChanged) noexcept {
+    const int32_t from = lastBass_;
+    int32_t midi = from;
+    if (chordChanged) {
+        midi = nearestBass(chord.bass, from);
+        if (midi == from) midi = midi + 12 <= kBassHighest ? midi + 12 : midi - 12 >= kBassLowest ? midi - 12 : midi;
+        walkDirection_ = midi < 38 ? 1 : -1;
+    } else if (beatsLeft <= 1.01) {
+        // The last beat points at the next root: from a semitone away, or from its fifth.
+        const int32_t target = nearestBass(next.bass, from);
+        const float choice = uniform();
+        if (choice < 0.55f) {
+            midi = from <= target ? target - 1 : target + 1;
+        } else if (choice < 0.8f) {
+            midi = from <= target ? target + 1 : target - 1;
+        } else {
+            midi = target + 7 <= kBassHighest ? target + 7 : target - 5;
+        }
+        if (midi == from) midi = from <= target ? target + 1 : target - 1;
+    } else {
+        // Strong beats want a chord tone, weak ones any note of the scale.
+        const ChordTones tones = chordTones(chord.kind);
+        const uint32_t scale = chordScale(chord.kind);
+        const bool strong = static_cast<int32_t>(std::lround(at - barStart_)) % 2 == 0;
+        if (from + walkDirection_ * 5 > kBassHighest) walkDirection_ = -1;
+        if (from + walkDirection_ * 5 < kBassLowest) walkDirection_ = 1;
+        for (int32_t distance = 1; distance <= 7; ++distance) {
+            const int32_t candidate = from + walkDirection_ * distance;
+            const int32_t interval = (candidate - chord.root + 120) % 12;
+            const bool isTone = interval == 0 || interval == tones.third || interval == tones.fifth || interval == tones.seventh;
+            const bool inScale = ((scale >> interval) & 1u) != 0;
+            if (strong ? isTone : inScale) {
+                midi = candidate;
+                break;
+            }
+        }
+    }
+    midi = std::clamp(midi, kBassLowest, kBassHighest);
+    const float accent = chordChanged ? 0.74f : 0.64f;
+    note(kBass, midi, accent * (0.92f + 0.16f * uniform()), at, kBassGate);
+    // Sometimes a ghost of the same note, on the last triplet of the beat, kicks the line along.
+    if (!chordChanged && uniform() < settings_.busy * 0.22f) {
+        note(kBass, midi, 0.34f, at + 2.0 / 3.0, 0.3);
+    }
+    lastBass_ = midi;
+}
+
+void Band::beginBar() noexcept {
+    const auto styles = bandStyles();
+    const size_t index = static_cast<size_t>(std::clamp(settings_.style, 0, static_cast<int32_t>(styles.size()) - 1));
+    if (style_ != &styles[index]) {
+        style_ = &styles[index];
+        compCursor_ = nullptr;
+        bassCursor_ = nullptr;
+        chordSet_ = false;  // the new style takes its own grip on the chord
+    }
+    if (compCursor_ == nullptr || *compCursor_ == '\0') compCursor_ = pick(style_->comp);
+    if (bassCursor_ == nullptr || *bassCursor_ == '\0') bassCursor_ = pick(style_->bassPatterns);
+    compLength_ = compCursor_ != nullptr ? nextBar(compCursor_, compBar_) : 0;
+    bassLength_ = bassCursor_ != nullptr ? nextBar(bassCursor_, bassBar_) : 0;
+
+    if (!endWanted_) return;
+    // The last chord: the first of the chart, which is home, and held across a slow hand.
+    endWanted_ = false;
+    ending_ = true;
+    leftSet_ = false;
+    const BandChord home = chart_->slots[0].chord;
+    voicing_ = voiceChord(home, style_->grips == GripFamily::Shell ? GripFamily::Jazz : style_->grips, handFret_);
+    const double at = barStart_ + late();
+    releaseGuitar(at);
+    strum(at, 0, GuitarVoicing::kStrings - 1, true, 0.7f, 26.0f, 0.0);
+    if (style_->bass != BassLine::None) note(kBass, nearestBass(home.bass, 34), 0.72f, at, style_->beatsPerBar * 1.4);
+    endAt_ = barStart_ + style_->beatsPerBar * 1.5;
+}
+
+void Band::playStep() noexcept {
+    if (step_ == 0) beginBar();
+    if (ending_) return;
+
+    const int32_t stepsPerBar = style_->beatsPerBar * style_->stepsPerBeat;
+    const float through = static_cast<float>(step_) / static_cast<float>(stepsPerBar);
+    BandChord chord, next;
+    double beatsLeft = 0.0;
+    currentChords(through, chord, next, beatsLeft);
+
+    const bool changed = !chordSet_ || !(chord == chord_);
+    const bool newBar = step_ == 0;
+    if (changed) {
+        chord_ = chord;
+        chordSet_ = true;
+        voicing_ = voiceChord(chord, style_->grips, handFret_);
+        handFret_ = voicing_.fret;
+    }
+
+    const double at = stepTime(step_);
+    const char compToken = step_ < compLength_ ? compBar_[step_] : '.';
+    // The old chord stops at the change, or it would ring on over the new bass.
+    if (changed && style_->gateBeats <= 0.0f) releaseGuitar(at);
+    if (!isRest(compToken)) {
+        double nextHit = barStart_ + style_->beatsPerBar;
+        for (int32_t s = step_ + 1; s < compLength_; ++s) {
+            if (!isRest(compBar_[s])) {
+                nextHit = stepTime(s);
+                break;
+            }
+        }
+        comp(compToken, at + std::max(0.0, late()), nextHit);
+    }
+
+    if (style_->bass == BassLine::Walking) {
+        if (step_ % style_->stepsPerBeat == 0) {
+            const bool beatOne = changed || (newBar && beatsLeft >= style_->beatsPerBar);
+            walk(at + late() * 0.5, chord, next, beatsLeft, beatOne);
+        }
+    } else if (style_->bass == BassLine::Pattern) {
+        const char token = step_ < bassLength_ ? bassBar_[step_] : '.';
+        if (!isRest(token)) {
+            int32_t s = step_ + 1;
+            while (s < bassLength_ && isRest(bassBar_[s])) ++s;
+            const double length = stepTime(s) - stepTime(step_);
+            bassPattern(token, at + late() * 0.5, length, chord, next);
+        }
+    }
+}
+
+void Band::endBar() noexcept {
+    barStart_ += style_->beatsPerBar;
+    ++bar_;
+    step_ = 0;
+}
+
+void Band::fire(double position, Sink& sink) noexcept {
+    int32_t kept = 0;
+    for (int32_t i = 0; i < eventCount_; ++i) {
+        const Event& event = events_[static_cast<size_t>(i)];
+        if (event.at > position) {
+            if (kept != i) events_[static_cast<size_t>(kept)] = event;
+            ++kept;
+            continue;
+        }
+        auto& owners = owner_[event.player];
+        const auto midi = static_cast<size_t>(event.midi);
+        switch (event.kind) {
+            case EventKind::On:
+                // A string is damped by the finger that plays it again.
+                if (owners[midi] != 0) sink.noteOff(event.player, event.midi);
+                sink.noteOn(event.player, event.midi, event.velocity);
+                owners[midi] = event.id;
+                break;
+            case EventKind::Off:
+                if (owners[midi] == event.id) {
+                    sink.noteOff(event.player, event.midi);
+                    owners[midi] = 0;
+                }
+                break;
+            case EventKind::ReleaseAll:
+                for (int32_t m = 0; m < kNotes; ++m) {
+                    if (owners[static_cast<size_t>(m)] != 0) {
+                        sink.noteOff(event.player, m);
+                        owners[static_cast<size_t>(m)] = 0;
+                    }
+                }
+                break;
+        }
+    }
+    eventCount_ = kept;
+}
+
+void Band::tick(double beat, float tempo, const BandChart* chart, const BandSettings& settings, Sink& sink) noexcept {
+    if (!playing_ || chart == nullptr || chart->count == 0) return;
+    chart_ = chart;
+    settings_ = settings;
+    tempo_ = std::max(tempo, 20.0f);
+    const double position = beat - origin_;
+
+    if (ending_ && position >= endAt_) {
+        stop(sink);
+        return;
+    }
+    while (!ending_) {
+        if (style_ == nullptr) {
+            playStep();
+        } else {
+            if (step_ >= style_->beatsPerBar * style_->stepsPerBeat) endBar();
+            if (stepTime(step_) > position + kLookahead) break;
+            playStep();
+        }
+        if (!ending_) ++step_;
+    }
+    if (style_ != nullptr && !ending_) {
+        shownBeat_ = std::clamp(static_cast<int32_t>(position - barStart_), 0, style_->beatsPerBar - 1);
+    }
+    fire(position, sink);
+}
+
+}  // namespace hk

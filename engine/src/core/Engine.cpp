@@ -61,6 +61,7 @@ Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
 
 Engine::~Engine() {
     delete sequence_;
+    delete bandChart_;
 }
 
 void Engine::rebuildNow() {
@@ -134,7 +135,8 @@ void Engine::resetParams() noexcept {
 }
 
 void Engine::resetLayout() noexcept {
-    for (size_t p = 0; p < controls_.size(); ++p) {
+    // The band's parts stay as they are, so a change of patch does not stop the band.
+    for (size_t p = 0; p < kNumKeyboardParts; ++p) {
         PartControl& c = controls_[p];
         c.enabled.store(p == HK_PART_MAIN, std::memory_order_relaxed);
         c.levelDb.store(0.0f, std::memory_order_relaxed);
@@ -231,6 +233,46 @@ bool Engine::applyPartPreset(int32_t part, int32_t index) {
     controls_[static_cast<size_t>(part)].presetIndex.store(index, std::memory_order_relaxed);
     if (part == HK_PART_MAIN) presetIndex_.store(index, std::memory_order_relaxed);
     return true;
+}
+
+bool Engine::setBandChart(std::string_view text, int32_t transpose) {
+    auto chart = std::make_unique<BandChart>();
+    if (!parseChart(text, transpose, *chart)) return false;
+    bandChartText_ = chartText(*chart);
+    bandBars_.store(chart->bars, std::memory_order_relaxed);
+    bandExchange_.publish(std::move(chart));
+    bandExchange_.collectGarbage();
+    return true;
+}
+
+std::string Engine::bandChart() const { return bandChartText_; }
+
+void Engine::setBandSettings(const BandSettings& settings, float tempo) noexcept {
+    const auto styles = bandStyles();
+    bandStyle_.store(std::clamp(settings.style, 0, static_cast<int32_t>(styles.size()) - 1), std::memory_order_relaxed);
+    if (std::isfinite(tempo)) bandTempo_.store(std::clamp(tempo, 40.0f, 300.0f), std::memory_order_relaxed);
+    bandSwing_.store(settings.swing, std::memory_order_relaxed);
+    bandBusy_.store(std::clamp(settings.busy, 0.0f, 1.0f), std::memory_order_relaxed);
+    bandFeel_.store(std::clamp(settings.feel, 0.0f, 1.0f), std::memory_order_relaxed);
+    bandSplit_.store(settings.splitMidi, std::memory_order_relaxed);
+    bandFollow_.store(settings.followLeftHand, std::memory_order_relaxed);
+}
+
+void Engine::playBand() {
+    if (bandBars_.load(std::memory_order_relaxed) == 0) {
+        setBandChart(bandProgressions()[0].chart, 0);
+    }
+    const BandStyle& style = bandStyles()[static_cast<size_t>(bandStyle_.load(std::memory_order_relaxed))];
+    for (const int32_t part : {static_cast<int32_t>(HK_PART_BAND_GUITAR), static_cast<int32_t>(HK_PART_BAND_BASS)}) {
+        PartSettings s = partSettings(part);
+        s.enabled = true;
+        s.receivePedals = false;
+        setPart(part, s);
+        if (controls_[static_cast<size_t>(part)].presetIndex.load(std::memory_order_relaxed) < 0) {
+            applyPartPreset(part, findPreset(part == HK_PART_BAND_GUITAR ? style.guitarPreset : style.bassPreset));
+        }
+    }
+    bandCommand_.store(kBandPlay, std::memory_order_release);
 }
 
 bool Engine::loadSequence(const uint8_t* bytes, size_t length) {
@@ -384,11 +426,82 @@ void Engine::configurePerformers() noexcept {
     }
 }
 
+/** Hands the band's notes to its two parts, past the performers and the looper. */
+class Engine::BandOutput final : public Band::Sink {
+public:
+    explicit BandOutput(Engine& engine) : engine_(engine) {}
+    void noteOn(int32_t player, int32_t midi, float velocity) noexcept override {
+        const auto p = static_cast<size_t>(kNumKeyboardParts + player);
+        PartRoute& route = engine_.routes_[p];
+        const int32_t key = midi - HK_FIRST_KEY;
+        if (route.part != nullptr && route.live && key >= 0 && key < kNumKeys) {
+            engine_.startKey(route, engine_.controls_[p], key, velocity);
+        }
+    }
+    void noteOff(int32_t player, int32_t midi) noexcept override {
+        PartRoute& route = engine_.routes_[static_cast<size_t>(kNumKeyboardParts + player)];
+        const int32_t key = midi - HK_FIRST_KEY;
+        if (route.part != nullptr && route.live && key >= 0 && key < kNumKeys) engine_.stopKey(route, key);
+    }
+
+private:
+    Engine& engine_;
+};
+
+BandSettings Engine::readBandSettings() const noexcept {
+    BandSettings s;
+    s.style = bandStyle_.load(std::memory_order_relaxed);
+    s.swing = bandSwing_.load(std::memory_order_relaxed);
+    s.busy = bandBusy_.load(std::memory_order_relaxed);
+    s.feel = bandFeel_.load(std::memory_order_relaxed);
+    s.followLeftHand = bandFollow_.load(std::memory_order_relaxed);
+    s.splitMidi = bandSplit_.load(std::memory_order_relaxed);
+    return s;
+}
+
+void Engine::updateBand(BandOutput& output) noexcept {
+    if (BandChart* chart = bandExchange_.acquire()) {
+        bandExchange_.retire(const_cast<BandChart*>(bandChart_));
+        bandChart_ = chart;
+    }
+    const int32_t command = bandCommand_.exchange(kBandNone, std::memory_order_acq_rel);
+    if (command == kBandPlay) {
+        // The band's first beat is now: the shared clock moves to it, so arpeggios land with the band.
+        beat_ = std::ceil(beat_);
+        band_.stop(output);
+        band_.start(beat_);
+    } else if (command == kBandEnd) {
+        band_.end();
+    } else if (command == kBandStop) {
+        band_.stop(output);
+    }
+    const bool following = bandFollow_.load(std::memory_order_relaxed);
+    if (bandFollowing_ && !following) band_.forgetLeftHand();
+    bandFollowing_ = following;
+}
+
 void Engine::updatePlaying() noexcept {
+    BandOutput bandOutput(*this);
+    const bool bandWasPlaying = band_.playing();
+    updateBand(bandOutput);
+
     const auto blockSeconds = static_cast<double>(kBlockSize) / fs_;
-    const float tempo = main_->params().get(ParamId::Tempo);
+    // While the band plays it keeps its own time, because a patch brings a tempo of its own.
+    const float tempo = band_.playing() ? bandTempo_.load(std::memory_order_relaxed) : main_->params().get(ParamId::Tempo);
+    band_.tick(beat_, tempo, bandChart_, readBandSettings(), bandOutput);
     beat_ += static_cast<double>(tempo) / 60.0 * blockSeconds;
     clockSeconds_ += blockSeconds;
+
+    if (bandWasPlaying && !band_.playing()) {
+        // Off, so a single part goes back to rendering alone. What rings, rings out.
+        for (int32_t p = kNumKeyboardParts; p < kNumParts; ++p) {
+            controls_[static_cast<size_t>(p)].enabled.store(false, std::memory_order_release);
+        }
+    }
+    statBandPlaying_.store(band_.playing(), std::memory_order_relaxed);
+    statBandEnding_.store(band_.ending(), std::memory_order_relaxed);
+    statBandBar_.store(band_.bar(), std::memory_order_relaxed);
+    statBandBeat_.store(band_.beat(), std::memory_order_relaxed);
 
     for (size_t p = 0; p < routes_.size(); ++p) {
         PartRoute& route = routes_[p];
@@ -511,14 +624,25 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
         case PerformanceEvent::Type::NoteOn:
             keyHeld_[e.index] = true;
             capture_.addMidi(0x90, static_cast<uint8_t>(e.index + HK_FIRST_KEY), std::max<uint8_t>(byte(e.value), 1));
-            for (size_t p = 0; p < routes_.size(); ++p) {
+            if (band_.playing() && bandFollow_.load(std::memory_order_relaxed) &&
+                e.index + HK_FIRST_KEY <= bandSplit_.load(std::memory_order_relaxed)) {
+                bandKeys_[e.index] = true;
+                band_.leftHand(e.index, true, readBandSettings());
+                break;
+            }
+            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
                 if (routes_[p].live) routeNoteOn(p, e.index, e.value);
             }
             break;
         case PerformanceEvent::Type::NoteOff:
             keyHeld_[e.index] = false;
             capture_.addMidi(0x80, static_cast<uint8_t>(e.index + HK_FIRST_KEY), 0);
-            for (size_t p = 0; p < routes_.size(); ++p) {
+            if (bandKeys_[e.index]) {
+                bandKeys_[e.index] = false;
+                band_.leftHand(e.index, false, readBandSettings());
+                break;
+            }
+            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
                 if (routes_[p].live) routeNoteOff(p, e.index);
             }
             break;
@@ -539,7 +663,10 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             keyHeld_.fill(false);
             pedals_.fill(0.0f);
             capture_.addMidi(0xB0, 123, 0);
-            for (PartRoute& route : routes_) {
+            bandKeys_.fill(false);
+            // A keyboard or a patch change can send this, and neither means the band should stop.
+            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
+                PartRoute& route = routes_[p];
                 if (route.part != nullptr) route.part->allNotesOff();
                 clearRoute(route);
             }

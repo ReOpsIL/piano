@@ -8,9 +8,9 @@ extension EngineController {
 
     // MARK: Preview
 
-    /// False while a phrase would end up in a recording or a loop.
+    /// False while a phrase would end up in a recording or a loop, or play across the band.
     var canPreview: Bool {
-        guard takeRecorder == nil, !take.isPlaying else { return false }
+        guard takeRecorder == nil, !take.isPlaying, !band.isPlaying else { return false }
         return ![HK_LOOP_ARMED, HK_LOOP_RECORDING, HK_LOOP_OVERDUBBING].contains(loop.state)
     }
 

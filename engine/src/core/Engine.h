@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 
 #include "core/Capture.h"
 #include "core/LockFreeQueue.h"
@@ -42,6 +44,8 @@
 #include "core/Parameters.h"
 #include "core/Part.h"
 #include "core/LiveBuffer.h"
+#include "band/Band.h"
+#include "band/BandChart.h"
 #include "core/Looper.h"
 #include "core/Performer.h"
 #include "core/RenderWorkers.h"
@@ -55,7 +59,8 @@ namespace hk {
 
 inline constexpr int32_t kScopeCapacity = 8192;
 /** Number of keyboard parts (hk_part). */
-inline constexpr int32_t kNumParts = 4;
+inline constexpr int32_t kNumParts = 6;
+inline constexpr int32_t kNumKeyboardParts = 4;  ///< The rest belong to the band; keys never reach them.
 /** Default Morph position: Main and Coupled both at full level. */
 inline constexpr float kMorphBoth = 0.5f;
 
@@ -209,6 +214,24 @@ public:
         return static_cast<double>(sequenceFrames_.load(std::memory_order_relaxed)) / fs_;
     }
 
+    // ---- The backing band ----------------------------------------------------------------------
+    /** Reads a chart, moved up by `transpose`. Returns false, changing nothing, if it cannot be read. */
+    bool setBandChart(std::string_view text, int32_t transpose);
+    /** The chart as printed, in its key. */
+    std::string bandChart() const;
+    void setBandSettings(const BandSettings& settings, float tempo) noexcept;
+    /** Starts the band now, on the shared clock. Its two parts take their style's sounds if they have none. */
+    void playBand();
+    /** Plays a last chord at the next bar, and stops. */
+    void endBand() noexcept { bandCommand_.store(kBandEnd, std::memory_order_release); }
+    /** Stops at once. */
+    void stopBand() noexcept { bandCommand_.store(kBandStop, std::memory_order_release); }
+    bool bandPlaying() const noexcept { return statBandPlaying_.load(std::memory_order_relaxed); }
+    bool bandEnding() const noexcept { return statBandEnding_.load(std::memory_order_relaxed); }
+    int32_t bandBar() const noexcept { return statBandBar_.load(std::memory_order_relaxed); }
+    int32_t bandBeat() const noexcept { return statBandBeat_.load(std::memory_order_relaxed); }
+    int32_t bandBars() const noexcept { return bandBars_.load(std::memory_order_relaxed); }
+
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
     int32_t readScope(float* out, int32_t count) const noexcept;
@@ -222,6 +245,8 @@ private:
     void onProgramChange(int32_t program) override { applyPreset(program); }
 
     static constexpr int32_t kPlayerNone = 0, kPlayerPlay = 1, kPlayerStop = 2;
+    static constexpr int32_t kBandNone = 0, kBandPlay = 1, kBandEnd = 2, kBandStop = 3;
+    class BandOutput;
 
     /** Everything the audio thread keeps for one part. */
     struct PartRoute {
@@ -266,6 +291,9 @@ private:
     float partSend(const Part& part) const noexcept;
     /** Reads each part's playing tools into its performer. */
     void configurePerformers() noexcept;
+    /** Carries out what the player asked of the band, and picks up a new chart. */
+    void updateBand(BandOutput& output) noexcept;
+    BandSettings readBandSettings() const noexcept;
     /** Advances the shared clock, the performers and the looper by one block. */
     void updatePlaying() noexcept;
     /** Reads a part's playing tools from its parameters. */
@@ -312,6 +340,10 @@ private:
     double beat_ = 0.0;       ///< The shared clock, in beats.
     double clockSeconds_ = 0.0;
     std::unique_ptr<Looper> looper_;
+    Band band_;
+    const BandChart* bandChart_ = nullptr;
+    std::array<bool, kNumKeys> bandKeys_{};  ///< Keys the left hand gave to the band, not the parts.
+    bool bandFollowing_ = false;
     LiveBuffer live_;         ///< What the parts played, for Particles.
     bool liveWanted_ = false; ///< Some part is reading it.
     AlignedBuffer liveL_, liveR_;
@@ -325,6 +357,13 @@ private:
     std::array<std::atomic<Part*>, kNumParts> parts_{};
     std::array<PartControl, kNumParts> controls_{};
     Capture capture_;
+    ObjectExchange<BandChart> bandExchange_;
+    std::string bandChartText_;  ///< Control thread only.
+    std::atomic<int32_t> bandCommand_{kBandNone}, bandBars_{0}, bandStyle_{0}, bandSplit_{59};
+    std::atomic<float> bandTempo_{120.0f}, bandSwing_{-1.0f}, bandBusy_{0.5f}, bandFeel_{0.5f};
+    std::atomic<bool> bandFollow_{false};
+    std::atomic<bool> statBandPlaying_{false}, statBandEnding_{false};
+    std::atomic<int32_t> statBandBar_{0}, statBandBeat_{0};
     ObjectExchange<Sequence> sequenceExchange_;
     std::atomic<int64_t> sequenceFrames_{0};
     std::atomic<int32_t> playerCommand_{kPlayerNone};

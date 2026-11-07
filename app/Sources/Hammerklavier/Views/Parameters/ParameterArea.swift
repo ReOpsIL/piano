@@ -10,6 +10,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     case arp = "Arp & Tempo"
     case effects = "Effects & Room"
     case ambience = "Ambience"
+    case band = "Band"
     case keyboard = "Keyboard & Tuning"
 
     var id: String { rawValue }
@@ -74,6 +75,8 @@ struct ParameterArea: View {
             Group {
                 if page == .macros {
                     MacroRow()
+                } else if page == .band {
+                    BandPage()
                 } else {
                     CardFlowLayout(spacing: 12) {
                         ForEach(cards, id: \.0) { name, parameters, hasAdvanced in
@@ -100,7 +103,7 @@ private struct ParameterPagePicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 14) {
             ForEach(ParameterPage.available(for: controller.instrument)) { page in
                 let isSelected = shownPage == page
                 Button {
@@ -109,6 +112,8 @@ private struct ParameterPagePicker: View {
                     Text(page.rawValue.lowercased())
                         .font(Typography.groupLabel)
                         .tracking(1.6)
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
                         .padding(.vertical, 3)
                         .overlay(alignment: .bottom) {

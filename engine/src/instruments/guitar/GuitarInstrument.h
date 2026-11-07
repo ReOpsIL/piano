@@ -54,8 +54,9 @@ public:
 
     static constexpr int32_t kStrings = 6;
     /** The string a note lands on, 0 (low E) to 5 (high E), given which strings are in use. */
-    static int32_t chooseString(int32_t midi, const std::array<bool, kStrings>& busy) noexcept;
+    static int32_t chooseString(int32_t midi, const std::array<bool, kStrings>& busy, int32_t type = 0) noexcept;
 
+    static constexpr int32_t kBodyTypeCount = 4;  ///< Cedar, spruce, double bass, electric bass.
     static constexpr int32_t kLowBodyModes = 14;  ///< Named resonances of the box and top.
     static constexpr int32_t kBodyModes = 62;     ///< With the dense radiation above them.
 
@@ -64,7 +65,6 @@ private:
     static constexpr int32_t kMaxModes = 2 * kMaxPartials;  ///< One for each polarisation.
     /** Every string, plus room for the notes they have just cut off to fade. */
     static constexpr int32_t kVoices = 10;
-    static constexpr int32_t kBodyTypes = 2;
     static constexpr int32_t kOpenPartials = 6;
     static constexpr int32_t kOpenModes = kStrings * kOpenPartials;
 
@@ -94,6 +94,8 @@ private:
     void cut(Voice& voice, float seconds) noexcept;
     double bodyPull(double hz) const noexcept;
     double tuned(int32_t midi) const noexcept;
+    /** Sets the open strings ringing in sympathy to those of an instrument. */
+    void tuneOpenStrings(size_t type) noexcept;
 
     const ParameterStore& params_;
     double fs_;
@@ -102,9 +104,10 @@ private:
     std::array<int32_t, kNumKeys> keyVoice_{};
     std::array<bool, kNumKeys> keyHeld_{};
     float pedal_ = 0.0f;
+    size_t openType_ = 0;
 
     alignas(64) std::array<float, kOpenModes + 4> openZr_{}, openZi_{}, openAr_{}, openAi_{};
-    std::array<std::array<BodyMode, kBodyModes>, kBodyTypes> body_{};
+    std::array<std::array<BodyMode, kBodyModes>, kBodyTypeCount> body_{};
     std::array<std::array<float, 2>, kBodyModes> bodyState_{};
     float bodyLevel_ = 0.0f;
     float bassLow_ = 0.0f;

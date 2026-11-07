@@ -119,7 +119,9 @@ typedef enum hk_part {
     HK_PART_LOWER = 1,   /**< Below the split. Default keys: up to B3. */
     HK_PART_COUPLED = 2, /**< Stacked on Main; Morph crossfades the two. */
     HK_PART_PEDAL = 3,   /**< Bass line. Default keys: up to B2, lowest note only, no pedals. */
-    HK_PART_COUNT = 4
+    HK_PART_BAND_GUITAR = 4, /**< Played by the band. Keys and patch changes do not reach it. */
+    HK_PART_BAND_BASS = 5,   /**< Played by the band. Keys and patch changes do not reach it. */
+    HK_PART_COUNT = 6
 } hk_part;
 
 /** How a part is played. Read it with hk_engine_get_part and change what you need. */
@@ -406,6 +408,69 @@ typedef struct hk_loop_status {
 /** Sends a command to the looper. Safe from any thread. */
 void hk_engine_loop_command(hk_engine* engine, hk_loop_command command);
 void hk_engine_loop_get_status(const hk_engine* engine, hk_loop_status* out);
+
+/* ---- The backing band ------------------------------------------------------------------------ */
+
+/** What a backing band plays by. Read a table with the functions below. */
+typedef struct hk_band_style_info {
+    const char* name;
+    const char* family;        /**< "Jazz", "Blues" or "Folk & Spanish". */
+    const char* description;
+    float tempo;               /**< Beats per minute it sits best at. */
+    float swing;               /**< 0.5 straight .. 0.67 a triplet swing. */
+    int32_t beats_per_bar;
+    bool has_bass;             /**< False when the guitar's thumb is the bass. */
+    const char* guitar_preset; /**< The factory patches it is usually heard with. */
+    const char* bass_preset;
+    const char* progression;   /**< The progression it is usually heard with. */
+} hk_band_style_info;
+
+typedef struct hk_band_progression_info {
+    const char* name;
+    const char* family;
+    const char* chart;         /**< In C or A minor. */
+} hk_band_progression_info;
+
+typedef struct hk_band_settings {
+    int32_t style;
+    float tempo;
+    float swing;               /**< 0.5..0.75, or negative for the style's own. */
+    float busy;                /**< 0 sparse .. 1 busy. */
+    float feel;                /**< 0 exact .. 1 loose. */
+    bool follow_left_hand;     /**< Keys up to split_midi set the chord instead of sounding. */
+    int32_t split_midi;
+} hk_band_settings;
+
+typedef struct hk_band_status {
+    bool playing;
+    bool ending;               /**< Heading for its last chord. */
+    int32_t bar;               /**< Bar of the chart, from 0. */
+    int32_t bars;              /**< Bars in the chart. */
+    int32_t beat;              /**< Beat of the bar, from 0. */
+} hk_band_status;
+
+int32_t hk_band_style_count(void);
+bool hk_band_get_style(int32_t index, hk_band_style_info* out);
+int32_t hk_band_progression_count(void);
+bool hk_band_get_progression(int32_t index, hk_band_progression_info* out);
+
+/**
+ * Gives the band a chart, such as "Dm7 G7 | Cmaj7 | Cmaj7", moved up by `transpose` semitones.
+ * Bars are split by |, and a . holds a chord for a slot. It takes over from the next step.
+ * @return False, changing nothing, if a chord cannot be read.
+ */
+bool hk_engine_band_set_chart(hk_engine* engine, const char* text, int32_t transpose);
+/** Copies the chart as printed, in its key, with a terminating zero. Returns the full length. */
+int32_t hk_engine_band_get_chart(const hk_engine* engine, char* out, int32_t capacity);
+/** A new style waits for the next bar; the rest apply straight away. Safe from any thread. */
+void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* settings);
+/** Starts now, on the shared clock. Control thread: it may build the band's parts. */
+void hk_engine_band_play(hk_engine* engine);
+/** Plays a last chord at the next bar, and stops. Safe from any thread. */
+void hk_engine_band_end(hk_engine* engine);
+/** Stops at once. Safe from any thread. */
+void hk_engine_band_stop(hk_engine* engine);
+void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out);
 
 /** Turns the load guard on or off: near a deadline it fades the quietest voices instead of clicking. */
 void hk_engine_set_load_guard(hk_engine* engine, bool enabled);

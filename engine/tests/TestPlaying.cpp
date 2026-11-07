@@ -937,6 +937,62 @@ TEST_CASE("guitar: a microphone hears a different mix at each side, and a piezo 
     CHECK(correlation(1.0f) < 0.6);
 }
 
+TEST_CASE("basses: they have four strings, a fourth apart, down to low E") {
+    using G = hk::GuitarInstrument;
+    const std::array<bool, G::kStrings> free{};
+    for (const int32_t type : {2, 3}) {
+        CHECK(G::chooseString(28, free, type) == 0);
+        CHECK(G::chooseString(33, free, type) == 1);
+        CHECK(G::chooseString(43, free, type) == 3);
+        CHECK(G::chooseString(55, free, type) == 3);  // high up the G string: there is no fifth string
+    }
+}
+
+TEST_CASE("basses: a low E sounds where it should, an octave under the guitar's") {
+    using P = hk::ParamId;
+    const auto strongest = [](const std::vector<std::pair<P, float>>& settings) {
+        // How much of the lowest note sits at its own fundamental, against the same note up an octave.
+        const std::vector<float> out = guitar(settings, 28 - 21, 1.0f);
+        const auto power = [&](double hz) {
+            double re = 0.0, im = 0.0;
+            for (size_t n = 0; n < out.size(); ++n) {
+                const double phase = 2.0 * 3.14159265358979 * hz * static_cast<double>(n) / 48000.0;
+                re += static_cast<double>(out[n]) * std::cos(phase);
+                im += static_cast<double>(out[n]) * std::sin(phase);
+            }
+            return re * re + im * im;
+        };
+        return power(41.2) > 0.01 * power(82.4) ? power(41.2) : 0.0;
+    };
+    CHECK(strongest({{P::GuitarType, 2.0f}}) > 0.0);
+    CHECK(strongest({{P::GuitarType, 3.0f}}) > 0.0);
+    // The same key on a guitar has no such note, so it sounds an octave or two up.
+    CHECK(strongest({{P::GuitarType, 0.0f}}) == 0.0);
+}
+
+TEST_CASE("basses: an electric rings on after a double bass has gone") {
+    using P = hk::ParamId;
+    const auto tail = [](float type) {
+        const std::vector<float> out = guitar({{P::GuitarType, type}}, 33 - 21, 3.0f);
+        double last = 0.0, first = 0.0;
+        for (size_t n = 0; n < out.size(); ++n) (n < 24000 ? first : last) += static_cast<double>(out[n]) * out[n];
+        return last / first;
+    };
+    CHECK(tail(3.0f) > tail(2.0f));
+}
+
+TEST_CASE("basses: changing instrument under a ringing string stays clean") {
+    using P = hk::ParamId;
+    hk::GuitarInstrumentHarness harness({{P::GuitarType, 0.0f}});
+    harness.instrument.noteOn(52 - 21, 0.8f);
+    harness.render(0.1f);
+    harness.params.set(P::GuitarType, 2.0f);
+    harness.instrument.noteOn(28 - 21, 0.8f);
+    bool finite = true;
+    for (const float x : harness.render(0.2f)) finite = finite && std::isfinite(x) && std::abs(x) < 4.0f;
+    CHECK(finite);
+}
+
 TEST_CASE("guitar: every factory patch plays") {
     for (const char* name : {"Spanish Cedar", "Spanish Spruce", "Dolce Nylon", "Ponticello Nylon", "Flamenco Nail",
                              "Concert Hall Guitar", "Bossa Nylon", "Close Mic Nylon", "Picked Nylon", "Strummed Spanish",

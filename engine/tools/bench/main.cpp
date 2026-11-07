@@ -127,11 +127,12 @@ void addFullRangePart(hk::Engine& engine, int32_t part, const char* preset) {
 int main(int argc, char** argv) {
     const double fs = argc > 1 ? std::atof(argv[1]) : 48000.0;
     int32_t callback = 256;
-    bool layered = false, realtime = false, stress = false;
+    bool layered = false, realtime = false, stress = false, band = false;
     int32_t threads = 0;
     for (int i = 3; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "layered") layered = true;
+        if (arg == "band") band = true;
         if (arg == "realtime") realtime = true;
         if (arg == "stress") stress = true;
         if (arg.rfind("threads=", 0) == 0) threads = std::atoi(arg.c_str() + 8);
@@ -148,6 +149,14 @@ int main(int argc, char** argv) {
         addFullRangePart(engine, HK_PART_LOWER, "Warm Pad");
         addFullRangePart(engine, HK_PART_PEDAL, "Shimmer Haze");
         engine.params().set(hk::ParamId::AmbienceScene, 1.0f);
+    }
+    if (band) {
+        // A busy style that uses both of the band's parts, on top of whatever else is playing.
+        engine.setBandChart("Dm7 G7 | Cmaj7 A7 | Dm7 G7 | Em7 A7", 0);
+        hk::BandSettings settings;
+        settings.busy = 1.0f;
+        engine.setBandSettings(settings, 200.0f);
+        engine.playBand();
     }
     engine.setPedal(hk::Pedal::Sustain, 1.0f);
     std::vector<float> l(static_cast<size_t>(callback)), r(static_cast<size_t>(callback));

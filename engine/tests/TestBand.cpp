@@ -1,0 +1,416 @@
+/**
+ * @file TestBand.cpp
+ * @brief The backing band: charts, guitar grips, styles, and how it plays through the engine.
+ */
+#include "TestFramework.h"
+
+#include <algorithm>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "band/Band.h"
+#include "core/Engine.h"
+#include "core/Presets.h"
+#include "hk_engine.h"
+
+namespace {
+
+/** Everything the band sends, with the block it came in. */
+struct Recorder final : hk::Band::Sink {
+    struct Note {
+        int32_t player, midi, block;
+        float velocity;
+    };
+    std::vector<Note> notes;
+    std::array<std::array<bool, 128>, 2> down{};
+    int32_t block = 0;
+    int32_t offsWithoutOn = 0;
+
+    void noteOn(int32_t player, int32_t midi, float velocity) noexcept override {
+        notes.push_back({player, midi, block, velocity});
+        down[static_cast<size_t>(player)][static_cast<size_t>(midi)] = true;
+    }
+    void noteOff(int32_t player, int32_t midi) noexcept override {
+        if (!down[static_cast<size_t>(player)][static_cast<size_t>(midi)]) ++offsWithoutOn;
+        down[static_cast<size_t>(player)][static_cast<size_t>(midi)] = false;
+    }
+    int32_t held() const {
+        int32_t count = 0;
+        for (const auto& player : down) count += static_cast<int32_t>(std::count(player.begin(), player.end(), true));
+        return count;
+    }
+};
+
+/** Plays `beats` beats of a style at 120 bpm, one block at a time. */
+void run(hk::Band& band, hk::BandChart& chart, hk::BandSettings settings, double beats, Recorder& out) {
+    const double step = 64.0 / 48000.0 * 2.0;  // beats per block at 120
+    for (double beat = 0.0; beat < beats; beat += step) {
+        band.tick(beat, 120.0f, &chart, settings, out);
+        ++out.block;
+    }
+}
+
+int32_t styleIndex(const char* name) {
+    const auto styles = hk::bandStyles();
+    for (size_t i = 0; i < styles.size(); ++i) {
+        if (std::string(styles[i].name) == name) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+}  // namespace
+
+// ---- Charts --------------------------------------------------------------------------------------
+
+TEST_CASE("band: chord symbols read as the right chord") {
+    hk::BandChord chord;
+    CHECK(hk::parseChord("Cmaj7", 0, chord) && chord.root == 0 && chord.kind == hk::ChordKind::Maj7);
+    CHECK(hk::parseChord("F#m7b5", 0, chord) && chord.root == 6 && chord.kind == hk::ChordKind::HalfDim);
+    CHECK(hk::parseChord("Bb7", 0, chord) && chord.root == 10 && chord.kind == hk::ChordKind::Dom7);
+    CHECK(hk::parseChord("Ab13", 0, chord) && chord.root == 8 && chord.kind == hk::ChordKind::Dom13);
+    CHECK(hk::parseChord("G7sus", 0, chord) && chord.kind == hk::ChordKind::Dom7Sus4);
+    CHECK(hk::parseChord("C/E", 0, chord) && chord.root == 0 && chord.bass == 4);
+    CHECK(hk::parseChord("Fdim7", 0, chord) && chord.kind == hk::ChordKind::Dim7);
+    CHECK(!hk::parseChord("H7", 0, chord));
+    CHECK(!hk::parseChord("Cwhat", 0, chord));
+    CHECK(!hk::parseChord("C/", 0, chord));
+    std::string name;
+    CHECK(hk::parseChord("Dm7", 3, chord, &name) && name == "Fm7" && chord.root == 5);
+    CHECK(hk::parseChord("C/E", 2, chord, &name) && name == "D/F#");
+    CHECK(hk::parseChord("C", -1, chord, &name) && name == "B");
+}
+
+TEST_CASE("band: a chart splits bars evenly, and reads back the same") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("Dm7 G7 | Cmaj7 | % | C . . G7", 0, chart));
+    CHECK(chart.bars == 4);
+    CHECK(chart.count == 6);
+    CHECK(chart.slots[1].bar == 0 && chart.slots[1].position == 0.5f);
+    CHECK(chart.slots[3].bar == 2 && chart.slots[3].chord.kind == hk::ChordKind::Maj7);
+    CHECK(chart.slots[5].bar == 3 && chart.slots[5].position == 0.75f);
+    const std::string text = hk::chartText(chart);
+    CHECK(text == "Dm7 G7 | Cmaj7 | Cmaj7 | C . . G7");
+    hk::BandChart again;
+    CHECK(hk::parseChart(text, 0, again) && again.count == chart.count && again.bars == chart.bars);
+
+    CHECK(hk::parseChart("Dm7 G7 C", 0, chart));  // no bar lines: a bar each
+    CHECK(chart.bars == 3);
+    CHECK(hk::parseChart("Am | | G", 0, chart));  // an empty bar holds the chord
+    CHECK(chart.bars == 3 && chart.count == 2 && chart.slots[1].bar == 2);
+    CHECK(!hk::parseChart("Dm7 | nonsense", 0, chart));
+    CHECK(!hk::parseChart("   ", 0, chart));
+}
+
+TEST_CASE("band: every progression can be read, in every key") {
+    for (const hk::BandProgression& progression : hk::bandProgressions()) {
+        for (int32_t key = 0; key < 12; ++key) {
+            hk::BandChart chart;
+            CHECK(hk::parseChart(progression.chart, key, chart));
+            CHECK(chart.bars >= 2);
+        }
+    }
+}
+
+TEST_CASE("band: a held chord reads as what it is") {
+    const auto classes = [](std::initializer_list<int32_t> notes) {
+        uint32_t mask = 0;
+        for (const int32_t note : notes) mask |= 1u << (note % 12);
+        return mask;
+    };
+    CHECK(hk::chordKindOf(classes({0, 4, 7}), 0) == hk::ChordKind::Major);
+    CHECK(hk::chordKindOf(classes({0, 3, 7}), 0) == hk::ChordKind::Minor);
+    CHECK(hk::chordKindOf(classes({2, 5, 9, 0}), 2) == hk::ChordKind::Min7);
+    CHECK(hk::chordKindOf(classes({7, 11, 2, 5}), 7) == hk::ChordKind::Dom7);
+    CHECK(hk::chordKindOf(classes({0, 4, 11}), 0) == hk::ChordKind::Maj7);
+    CHECK(hk::chordKindOf(classes({2, 5, 8, 0}), 2) == hk::ChordKind::HalfDim);
+    CHECK(hk::chordKindOf(classes({0, 3, 6, 9}), 0) == hk::ChordKind::Dim7);
+}
+
+// ---- Grips ---------------------------------------------------------------------------------------
+
+TEST_CASE("band: every grip is a chord a hand can make") {
+    constexpr std::array<int32_t, 6> kOpen = {40, 45, 50, 55, 59, 64};
+    constexpr std::array<hk::GripFamily, 4> kFamilies = {hk::GripFamily::Open, hk::GripFamily::Barre, hk::GripFamily::Jazz,
+                                                         hk::GripFamily::Shell};
+    int32_t tested = 0;
+    for (const hk::GripFamily family : kFamilies) {
+        for (int32_t kind = 0; kind < static_cast<int32_t>(hk::ChordKind::Count); ++kind) {
+            for (int32_t root = 0; root < 12; ++root) {
+                for (const int32_t hand : {2, 5, 9}) {
+                    const hk::BandChord chord{root, root, static_cast<hk::ChordKind>(kind)};
+                    const hk::GuitarVoicing v = hk::voiceChord(chord, family, hand);
+                    const hk::ChordTones tones = hk::chordTones(chord.kind);
+                    const std::set<int32_t> allowed = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+                    CHECK(v.count() >= (family == hk::GripFamily::Shell ? 2 : 3));
+
+                    // Every note is on its string, and the fretted ones fall within a hand's span.
+                    int32_t low = 99, high = -1;
+                    bool third = false;
+                    for (size_t s = 0; s < 6; ++s) {
+                        const int32_t note = v.notes[s];
+                        if (note < 0) continue;
+                        const int32_t fret = note - kOpen[s];
+                        CHECK(fret >= 0 && fret <= 17);
+                        if (fret > 0) {
+                            low = std::min(low, fret);
+                            high = std::max(high, fret);
+                        }
+                        third = third || (note - root + 120) % 12 == tones.third;
+                    }
+                    if (high > 0) CHECK(high - low <= 5);
+                    // It says what kind of chord it is: the root, and the third in all but the sparest.
+                    CHECK((v.notes[static_cast<size_t>(v.bassString)] - root + 120) % 12 == 0 ||
+                          family == hk::GripFamily::Shell);
+                    if (family != hk::GripFamily::Shell) CHECK(third);
+                    ++tested;
+                }
+            }
+        }
+    }
+    CHECK(tested > 1000);
+}
+
+TEST_CASE("band: the hand stays near where it is") {
+    hk::BandChord chord;
+    CHECK(hk::parseChord("G7", 0, chord));
+    CHECK(hk::voiceChord(chord, hk::GripFamily::Barre, 3).fret == 3);    // on the E string
+    CHECK(hk::voiceChord(chord, hk::GripFamily::Barre, 10).fret == 10);  // up on the A string
+    // The open family reaches for the shape with open strings, wherever the hand was.
+    const hk::GuitarVoicing open = hk::voiceChord(chord, hk::GripFamily::Open, 9);
+    CHECK(open.notes[3] == 55 && open.notes[4] == 59);
+}
+
+// ---- Styles --------------------------------------------------------------------------------------
+
+TEST_CASE("band: every pattern fits its bar and uses only known moves") {
+    const std::string guitar = ".DdUuCcXxTAPefg123456";
+    const std::string bass = ".RFLO3567a";
+    for (const hk::BandStyle& style : hk::bandStyles()) {
+        const size_t steps = static_cast<size_t>(style.beatsPerBar * style.stepsPerBeat);
+        const auto check = [&](const char* pattern, const std::string& known) {
+            std::string text(pattern);
+            size_t start = 0;
+            while (start <= text.size()) {
+                size_t end = text.find('|', start);
+                if (end == std::string::npos) end = text.size();
+                if (end - start != steps) std::printf("    %s: '%s'\n", style.name, pattern);
+                CHECK(end - start == steps);
+                for (size_t i = start; i < end; ++i) CHECK(known.find(text[i]) != std::string::npos);
+                start = end + 1;
+            }
+        };
+        CHECK(!style.comp.empty());
+        for (const char* pattern : style.comp) check(pattern, guitar);
+        for (const char* pattern : style.bassPatterns) check(pattern, bass);
+        CHECK(style.bass != hk::BassLine::Pattern || !style.bassPatterns.empty());
+        CHECK(hk::findPreset(style.guitarPreset) >= 0);
+        CHECK(hk::findPreset(style.bassPreset) >= 0);
+        bool known = false;
+        for (const hk::BandProgression& progression : hk::bandProgressions()) {
+            known = known || std::string(progression.name) == style.progression;
+        }
+        CHECK(known);
+    }
+}
+
+TEST_CASE("band: every style plays every bar, holds nothing back, and ends clean") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("Dm7 G7 | Cmaj7 | Am7 D7 | Gm7 C7", 0, chart));
+    const auto styles = hk::bandStyles();
+    for (size_t i = 0; i < styles.size(); ++i) {
+        hk::Band band;
+        Recorder out;
+        hk::BandSettings settings;
+        settings.style = static_cast<int32_t>(i);
+        band.start(0.0);
+        run(band, chart, settings, 32.0, out);
+        CHECK(!out.notes.empty());
+        bool guitar = false, bass = false;
+        for (const Recorder::Note& note : out.notes) {
+            guitar = guitar || note.player == hk::Band::kGuitar;
+            bass = bass || note.player == hk::Band::kBass;
+            CHECK(note.midi >= 28 && note.midi <= 90);
+            CHECK(note.velocity > 0.0f && note.velocity <= 1.0f);
+        }
+        CHECK(guitar);
+        CHECK(bass == (styles[i].bass != hk::BassLine::None));
+        band.stop(out);
+        CHECK(out.held() == 0);
+        CHECK(out.offsWithoutOn == 0);
+        CHECK(!band.playing());
+    }
+}
+
+TEST_CASE("band: a walking bass moves on every beat and lands on each chord's root") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | G7 | C7", 0, chart));
+    hk::Band band;
+    Recorder out;
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.busy = 0.0f;
+    settings.feel = 0.0f;
+    band.start(0.0);
+    run(band, chart, settings, 64.0, out);
+
+    std::vector<int32_t> line;
+    for (const Recorder::Note& note : out.notes) {
+        if (note.player == hk::Band::kBass) line.push_back(note.midi);
+    }
+    CHECK(line.size() >= 60);
+    const std::array<int32_t, 4> roots = {0, 5, 7, 0};
+    for (size_t i = 0; i + 4 < line.size(); i += 4) CHECK(line[i] % 12 == roots[(i / 4) % 4]);
+    int32_t repeats = 0;
+    for (size_t i = 1; i < line.size(); ++i) {
+        repeats += line[i] == line[i - 1] ? 1 : 0;
+        CHECK(std::abs(line[i] - line[i - 1]) <= 14);
+    }
+    CHECK(repeats <= static_cast<int32_t>(line.size()) / 10);
+}
+
+TEST_CASE("band: an ending plays home and stops") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("F7 | Bb7", 0, chart));
+    hk::Band band;
+    Recorder out;
+    hk::BandSettings settings;
+    band.start(0.0);
+    run(band, chart, settings, 6.5, out);
+    band.end();
+    CHECK(band.ending());
+    const size_t before = out.notes.size();
+    const double step = 64.0 / 48000.0 * 2.0;
+    for (double beat = 6.5; beat < 20.0; beat += step) band.tick(beat, 120.0f, &chart, settings, out);
+    CHECK(!band.playing());
+    CHECK(out.held() == 0);
+    CHECK(out.notes.size() > before);
+    int32_t lastBass = -1;
+    for (const Recorder::Note& note : out.notes) {
+        if (note.player == hk::Band::kBass) lastBass = note.midi;
+    }
+    CHECK(lastBass % 12 == 5);
+}
+
+TEST_CASE("band: a left hand takes over the chords, and gives them back") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7", 0, chart));
+    hk::Band band;
+    Recorder out;
+    hk::BandSettings settings;
+    settings.style = styleIndex("Bossa Nova");
+    settings.followLeftHand = true;
+    band.start(0.0);
+    run(band, chart, settings, 4.0, out);
+
+    // A minor from the left hand, as keys from A0: A2, C3, E3.
+    for (const int32_t key : {36, 39, 43}) band.leftHand(key, true, settings);
+    const size_t before = out.notes.size();
+    const double step = 64.0 / 48000.0 * 2.0;
+    for (double beat = 4.0; beat < 8.0; beat += step) band.tick(beat, 120.0f, &chart, settings, out);
+    bool heardA = false;
+    for (size_t i = before; i < out.notes.size(); ++i) {
+        if (out.notes[i].player == hk::Band::kBass) heardA = heardA || out.notes[i].midi % 12 == 9 || out.notes[i].midi % 12 == 4;
+    }
+    CHECK(heardA);
+    band.forgetLeftHand();
+    band.stop(out);
+}
+
+// ---- Through the engine --------------------------------------------------------------------------
+
+namespace {
+
+double energy(hk::Engine& engine, int32_t blocks) {
+    std::vector<float> l(256), r(256);
+    double total = 0.0;
+    for (int32_t i = 0; i < blocks; ++i) {
+        engine.render(l.data(), r.data(), 256);
+        for (const float x : l) total += x * x;
+    }
+    return total;
+}
+
+}  // namespace
+
+TEST_CASE("band: it plays through the engine, and a change of patch leaves it playing") {
+    hk::Engine engine(48000.0, 256);
+    CHECK(engine.setBandChart("Dm7 | G7 | Cmaj7 | Cmaj7", 0));
+    CHECK(engine.bandChart() == "Dm7 | G7 | Cmaj7 | Cmaj7");
+    CHECK(engine.bandBars() == 4);
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    engine.setBandSettings(settings, 120.0f);
+    engine.playBand();
+    CHECK(energy(engine, 100) > 1e-3);
+    CHECK(engine.bandPlaying());
+
+    // Any patch: the band's parts stay on, and the tempo stays the band's.
+    CHECK(engine.applyPreset(hk::findPreset("Frozen Grand")));
+    energy(engine, 40);
+    CHECK(engine.bandPlaying());
+    CHECK(engine.partSettings(HK_PART_BAND_GUITAR).enabled);
+    CHECK(energy(engine, 100) > 1e-3);
+
+    engine.allNotesOff();  // the app sends this to end a held arpeggio
+    energy(engine, 8);
+    CHECK(engine.bandPlaying());
+
+    engine.stopBand();
+    energy(engine, 8);
+    CHECK(!engine.bandPlaying());
+    energy(engine, 1000);
+    CHECK(energy(engine, 40) < 1e-4);
+    CHECK(!engine.partSettings(HK_PART_BAND_GUITAR).enabled);
+}
+
+TEST_CASE("band: the sounds a style names are the kind of thing it needs") {
+    const auto presets = hk::factoryPresets();
+    for (const hk::BandStyle& style : hk::bandStyles()) {
+        CHECK(std::string(presets[static_cast<size_t>(hk::findPreset(style.guitarPreset))].category) == "Guitars");
+        CHECK(std::string(presets[static_cast<size_t>(hk::findPreset(style.bassPreset))].category) == "Basses");
+    }
+}
+
+TEST_CASE("band: the keyboard does not reach the band's parts") {
+    hk::Engine engine(48000.0, 256);
+    engine.applyPartPreset(HK_PART_BAND_GUITAR, hk::findPreset("Spanish Cedar"));
+    hk::PartSettings s = engine.partSettings(HK_PART_BAND_GUITAR);
+    s.enabled = true;
+    engine.setPart(HK_PART_BAND_GUITAR, s);
+    energy(engine, 4);
+    engine.noteOn(60, 0.8f);
+    energy(engine, 8);
+    CHECK(engine.partStatus(HK_PART_BAND_GUITAR).activeVoices == 0);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices > 0);
+}
+
+TEST_CASE("band: the keys below the split steer it, and do not sound") {
+    hk::Engine engine(48000.0, 256);
+    CHECK(engine.setBandChart("C7", 0));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.followLeftHand = true;
+    settings.splitMidi = 59;
+    engine.setBandSettings(settings, 120.0f);
+    engine.playBand();
+    energy(engine, 8);
+    engine.noteOn(48, 0.8f);
+    energy(engine, 8);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 0);
+    engine.noteOn(72, 0.8f);  // above the split, the right hand plays on
+    energy(engine, 8);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices > 0);
+    engine.noteOff(48);
+    engine.stopBand();
+    energy(engine, 8);
+    engine.noteOff(72);
+}
+
+TEST_CASE("band: a chart that cannot be read changes nothing") {
+    hk::Engine engine(48000.0, 256);
+    CHECK(engine.setBandChart("C7 | F7", 2));
+    CHECK(!engine.setBandChart("C7 | wrong", 0));
+    CHECK(engine.bandChart() == "D7 | G7");
+    CHECK(engine.bandBars() == 2);
+}

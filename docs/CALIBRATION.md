@@ -413,6 +413,26 @@ share of a bass note above 800 Hz fell from -18 to about -26 dB, against -19 to 
 so the bass is now a little darker than the reference by choice. In the tail the reference is a
 looped sample and is no guide.
 
+## The basses
+
+Fitted to the General MIDI acoustic and finger basses, played through `tools/aurender --program 32`
+and `33`, on A1, C2, E2 and A2. These are ordinary samples, so they set a direction and not a target.
+Band energy in dB of the note's total:
+
+| | 30-80 | 80-200 | 200-500 | 500-1k | 1-2k | 2-4k |
+|---|---|---|---|---|---|---|
+| Reference acoustic bass | -20 | -4 | -12 | -26 | -47 | -48 |
+| First double bass | -22 | -5 | -26 | -59 | -77 | -88 |
+| Double bass now | -27 | -4 | -17 | -31 | -57 | -90 |
+| Reference finger bass | -23 | -3 | -11 | -36 | -47 | -47 |
+| Electric bass now | -32 | -3 | -14 | -23 | -35 | -67 |
+
+The first double bass was what theory suggested: heavy strings losing their upper partials fast. It
+was 30 dB too dark above 500 Hz and fell 20 dB in 1.2 s, against more than 2.5 s in the reference. The
+real string keeps far more. The top two octaves stay low on purpose, because in the samples they are
+mostly hiss. The electric bass is left brighter than the reference from 500 Hz to 2 kHz, which is
+where a finger bass speaks through a band.
+
 ## Known limitations
 
 - Single-note analysis of the extreme treble (B7, C8) is unreliable: there are only 1–2

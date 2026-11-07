@@ -75,6 +75,15 @@ constexpr auto kNylonClose = std::to_array<V>({{"guitar_type", 0}, {"guitar_nois
 constexpr auto kNylonPicked = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.55f}, {"arp_on", 1}, {"arp_mode", 0}, {"arp_rate", 3}, {"reverb_mix", 0.16f}, {"reverb_size", 0.35f}, {"volume", 2.5f}});
 constexpr auto kNylonPiezo = std::to_array<V>({{"guitar_type", 1}, {"guitar_mic", 0.15f}, {"guitar_touch", 0.55f}, {"guitar_resonance", 0.048f}, {"fx_chorus", 0.2f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.5f}, {"volume", 2}});
 constexpr auto kNylonStrummed = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.6f}, {"guitar_touch", 0.35f}, {"strum_time", 30}, {"reverb_mix", 0.14f}, {"reverb_size", 0.3f}});
+
+constexpr auto kUprightWalking = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.45f}, {"guitar_touch", 0.12f}, {"guitar_body", 0.9f}, {"guitar_knock", 0.55f}, {"guitar_noise", 0.06f}, {"guitar_resonance", 0.05f}, {"reverb_mix", 0.12f}});
+constexpr auto kUprightGut = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.55f}, {"guitar_touch", 0.05f}, {"guitar_decay", 0.7f}, {"guitar_body", 1}, {"guitar_knock", 0.65f}, {"guitar_bass_ring", 0.7f}, {"guitar_noise", 0.05f}, {"reverb_mix", 0.12f}});
+constexpr auto kUprightBright = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.25f}, {"guitar_touch", 0.35f}, {"guitar_stretch", 0.6f}, {"guitar_bass_tone", 0.65f}, {"guitar_noise", 0.12f}, {"guitar_knock", 0.5f}, {"reverb_mix", 0.1f}});
+constexpr auto kUprightBallad = std::to_array<V>({{"guitar_type", 2}, {"guitar_position", 0.6f}, {"guitar_touch", 0.1f}, {"guitar_decay", 1.3f}, {"guitar_knock", 0.45f}, {"guitar_resonance", 0.08f}, {"reverb_mix", 0.25f}});
+constexpr auto kElectricFinger = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.4f}, {"guitar_touch", 0.3f}, {"guitar_knock", 0.2f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
+constexpr auto kElectricFlat = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.6f}, {"guitar_touch", 0.12f}, {"guitar_bass_ring", 0.75f}, {"guitar_bass_tone", 0.4f}, {"guitar_knock", 0.25f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
+constexpr auto kElectricPicked = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.2f}, {"guitar_touch", 0.7f}, {"guitar_noise", 0.1f}, {"guitar_bass_tone", 0.6f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.05f}});
+constexpr auto kElectricDirect = std::to_array<V>({{"guitar_type", 3}, {"guitar_position", 0.35f}, {"guitar_touch", 0.3f}, {"guitar_mic", 0.15f}, {"guitar_resonance", 0.02f}, {"reverb_mix", 0.0f}});
 constexpr auto kMidnightGrand = std::to_array<V>({{"hammer_hardness", 0.45f}, {"hammer_hardening", 0.7f}, {"velocity_curve", 1.15f}, {"eq_low", 3}, {"tone", 0.75f}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
 // The same fit for felt: Felt Piano's treble is far quieter and darker than a sampled felt grand.
 constexpr auto kMidnightFelt = std::to_array<V>({{"case_wood", -0.4f}, {"board_fullness", 0.65f}, {"hammer_hardness", 0.4f}, {"hammer_hardening", 0.1f}, {"hammer_mass", 1.5f}, {"velocity_curve", 1.15f}, {"mechanical_noise", 0.65f}, {"hammer_knock", 0.55f}, {"damper_strength", 0.6f}, {"tone", -2}, {"eq_low", 3}, {"reverb_mix", 0.18f}, {"reverb_size", 0.4f}, {"reverb_decay", 1.6f}});
@@ -1019,6 +1028,16 @@ constexpr std::array kPresets = std::to_array<Preset>({
     P("Picked Nylon", "Guitars", "Hold a chord and the fingers pick through it.", "guitar,nylon,arp,picked", kGuitar, kNylonPicked),
     P("Stage Piezo Nylon", "Guitars", "A nylon guitar through its bridge pickup, as on a pop stage.", "guitar,nylon,piezo,stage,pop", kGuitar, kNylonPiezo),
     P("Strummed Spanish", "Guitars", "Each chord is brushed across the strings.", "guitar,nylon,strum", kGuitar, kNylonStrummed),
+
+    // ---- Basses ---------------------------------------------------------------------------------
+    P("Upright Walking", "Basses", "A double bass under the fingers, made for a walking line.", "bass,double bass,upright,jazz,pizzicato,walking", kGuitar, kUprightWalking),
+    P("Gut String Bass", "Basses", "Old gut strings: dark, short and full of wood.", "bass,double bass,upright,jazz,gut,dark", kGuitar, kUprightGut),
+    P("Bebop Upright", "Basses", "Plucked near the bridge end, with a quick, clear attack.", "bass,double bass,upright,jazz,bright", kGuitar, kUprightBright),
+    P("Ballad Upright", "Basses", "Long, round notes in a warm room.", "bass,double bass,upright,jazz,slow,warm", kGuitar, kUprightBallad),
+    P("Fingered Electric", "Basses", "A solid-body bass played with the fingers, through a cabinet.", "bass,electric,finger,blues,rock", kGuitar, kElectricFinger),
+    P("Flatwound Electric", "Basses", "Flat strings and the neck pickup: thuddy and old.", "bass,electric,flatwound,blues,soul,dark", kGuitar, kElectricFlat),
+    P("Picked Electric", "Basses", "A pick near the bridge, for an edge that cuts.", "bass,electric,pick,rock,bright", kGuitar, kElectricPicked),
+    P("Direct Electric", "Basses", "Straight into the desk, with no speaker in the way.", "bass,electric,direct,clean", kGuitar, kElectricDirect),
     P("French Musette", "Accordions", "Three reeds tuned wide apart: the bal-musette of Paris.", "accordion,folk,musette,french,waltz", kSynth, kGFrenchMusette),
     P("Paris Cafe", "Accordions", "Musette with a little bellows shake, in a small room.", "accordion,folk,musette,french", kSynth, kGParisCafe),
     P("Italian Folk", "Accordions", "Bright, wet and cheerful: full register.", "accordion,folk,italian,bright", kSynth, kGItalianFolk),

@@ -55,6 +55,8 @@ BASSES = {"Rubber Bass", "Round Mono", "Soft Sub", "Square Bass", "Acid Line", "
 
 
 def phrase_for(name: str, category: str) -> list[str]:
+    if category == "Basses":
+        return BASS_LINE
     if category != "Bass & Leads":
         return CHORD
     return BASS_LINE if "Bass" in name or name in BASSES else LEAD_LINE

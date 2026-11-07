@@ -10,6 +10,7 @@
  *   hk_render --out c4.wav --notes 60:0.7
  *   hk_render --out chord.wav --notes 48:0.6,55:0.6,64:0.7 --hold 4 --tail 3 --pedal
  *   hk_render --out run.wav --seq "0:60:0.6:0.3,0.25:64:0.6:0.3,0.5:67:0.7:1.5"
+ *   hk_render --out band.wav --band "Swing Comp" --chart "Dm7 | G7 | Cmaj7 | Cmaj7" --bars 8
  *   hk_render --out dry.wav --notes 33:1 --preset Anechoic --param soundboard_body=0 --info
  */
 #include <cstdio>
@@ -45,13 +46,18 @@ struct Options {
     bool pcm24 = false;
     std::string preset;
     std::vector<std::pair<std::string, float>> params;
+    std::string band, chart, guitar, bass;  ///< A style, a chart or a progression's name, and two patches.
+    int bars = 0, key = 0;
+    float tempo = 0.0f, busy = 0.5f, guitarDb = -6.0f, bassDb = 0.0f;
 };
 
 void usage() {
     std::fprintf(stderr,
                  "usage: hk_render --out FILE.wav [--sr HZ] (--notes M:V[,M:V..] | --seq T:M:V:D[,..])\n"
                  "                 [--hold SEC] [--tail SEC] [--pedal] [--preset NAME|INDEX]\n"
-                 "                 [--param ID=VALUE]... [--pcm24] [--info]\n");
+                 "                 [--param ID=VALUE]... [--pcm24] [--info]\n"
+                 "       hk_render --out FILE.wav --band STYLE [--chart TEXT|NAME] [--bars N] [--tempo BPM] [--key N]\n"
+                 "                 [--busy 0..1] [--guitar PATCH] [--bass PATCH] [--guitar-db DB] [--bass-db DB]\n");
 }
 
 std::vector<std::string> split(const std::string& s, char sep) {
@@ -85,6 +91,16 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--info") o.info = true;
         else if (a == "--pcm24") o.pcm24 = true;
         else if (a == "--preset") o.preset = next();
+        else if (a == "--band") o.band = next();
+        else if (a == "--chart") o.chart = next();
+        else if (a == "--bars") o.bars = std::atoi(next().c_str());
+        else if (a == "--tempo") o.tempo = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--key") o.key = std::atoi(next().c_str());
+        else if (a == "--busy") o.busy = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--guitar") o.guitar = next();
+        else if (a == "--bass") o.bass = next();
+        else if (a == "--guitar-db") o.guitarDb = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--bass-db") o.bassDb = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--param") {
             const std::string kv = next();
             const auto eq = kv.find('=');
@@ -102,7 +118,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         e.duration = o.hold;
         o.notes.push_back(e);
     }
-    return !o.out.empty() && !o.notes.empty();
+    return !o.out.empty() && (!o.notes.empty() || !o.band.empty());
 }
 
 int presetIndex(const std::string& name) {
@@ -174,6 +190,53 @@ int main(int argc, char** argv) {
 
     double end = 0.0;
     for (const NoteEvent& n : o.notes) end = std::max(end, n.time + n.duration);
+    double bandSeconds = 0.0;
+    if (!o.band.empty()) {
+        const auto styles = hk::bandStyles();
+        int32_t style = -1;
+        for (size_t i = 0; i < styles.size(); ++i) {
+            if (o.band == styles[i].name) style = static_cast<int32_t>(i);
+        }
+        if (style < 0) {
+            std::fprintf(stderr, "unknown band style '%s'\n", o.band.c_str());
+            return 2;
+        }
+        const hk::BandStyle& info = styles[static_cast<size_t>(style)];
+        std::string chart = o.chart;
+        for (const hk::BandProgression& p : hk::bandProgressions()) {
+            if (chart == p.name || (o.chart.empty() && std::string_view(p.name) == info.progression)) {
+                chart = p.chart;
+                break;
+            }
+        }
+        if (!engine.setBandChart(chart, o.key)) {
+            std::fprintf(stderr, "cannot read the chart '%s'\n", chart.c_str());
+            return 2;
+        }
+        const float tempo = o.tempo > 0.0f ? o.tempo : info.tempo;
+        hk::BandSettings settings;
+        settings.style = style;
+        settings.busy = o.busy;
+        engine.setBandSettings(settings, tempo);
+        const auto sound = [&](int32_t part, const std::string& wanted, const char* standard, float db) {
+            if (!engine.applyPartPreset(part, presetIndex(wanted.empty() ? standard : wanted))) {
+                std::fprintf(stderr, "unknown sound '%s'\n", wanted.c_str());
+                std::exit(2);
+            }
+            hk::PartSettings s = engine.partSettings(part);
+            s.levelDb = db;
+            s.enabled = false;
+            engine.setPart(part, s);
+        };
+        sound(HK_PART_BAND_GUITAR, o.guitar, info.guitarPreset, o.guitarDb);
+        sound(HK_PART_BAND_BASS, o.bass, info.bassPreset, o.bassDb);
+        engine.rebuildNow();
+        engine.playBand();
+        const int32_t bars = o.bars > 0 ? o.bars : engine.bandBars();
+        // Half a beat early: the next bar is worked out just before it is due.
+        bandSeconds = (bars * info.beatsPerBar - 0.5) * 60.0 / tempo;
+        end = std::max(end, bandSeconds + info.beatsPerBar * 2.0 * 60.0 / tempo);
+    }
     end += o.tail;
     const auto total = static_cast<size_t>(end * o.sampleRate);
 
@@ -194,6 +257,10 @@ int main(int argc, char** argv) {
                 if (s.on) engine.noteOn(s.midi, s.vel);
                 else engine.noteOff(s.midi);
             }
+        }
+        if (bandSeconds > 0.0 && static_cast<double>(pos) >= bandSeconds * o.sampleRate) {
+            engine.endBand();  // a last chord at the next bar
+            bandSeconds = 0.0;
         }
         const auto n = static_cast<int32_t>(std::min(block, total - pos));
         engine.render(left.data() + pos, right.data() + pos, n);

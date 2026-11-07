@@ -7,9 +7,10 @@ struct LoopControls: View {
 
     var body: some View {
         let loop = controller.loop
+        let band = controller.band
         HStack(spacing: 8) {
             Button(action: controller.tapTempo) {
-                Text("\(Int(controller.tempo?.value ?? 120))")
+                Text("\(Int(band.isPlaying ? band.tempo : controller.tempo?.value ?? 120))")
                     .font(Typography.readout)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(width: 30, alignment: .trailing)
@@ -17,6 +18,16 @@ struct LoopControls: View {
             }
             .help("Tempo. Tap here or press \\ in time to set it.")
             .accessibilityLabel("Tap tempo")
+
+            Button(action: band.togglePlay) {
+                Image(systemName: "guitars")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(band.isPlaying ? Palette.led : Palette.textTertiary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .help(band.isPlaying ? "End the band on a last chord at the next bar." : "Start the band. The Band page chooses what it plays.")
+            .accessibilityLabel(band.isPlaying ? "End the band" : "Start the band")
 
             Button(action: controller.toggleFreeze) {
                 Image(systemName: "snowflake")

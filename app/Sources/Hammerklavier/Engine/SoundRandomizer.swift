@@ -72,7 +72,7 @@ enum SoundRandomizer {
     /// Choices and switches, each with its chance of changing on a roll.
     static let choices: [String: Double] = [
         "synth_wave1": 0.25, "synth_wave2": 0.25, "synth_lfo_shape": 0.2, "vibrato_mode": 0.3,
-        "perc_on": 0.2, "reverb_type": 0.15, "guitar_type": 0.2,
+        "perc_on": 0.2, "reverb_type": 0.15,
     ]
 
     /// The rolled value of every control that takes part, by position in `descriptors`.

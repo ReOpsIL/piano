@@ -5,8 +5,8 @@ instrument made of a C++20 engine with a plain-C API and a SwiftUI macOS front e
 hosts seven instruments: an acoustic piano (grand, upright, fortepiano and harpsichord), an
 electric piano (tine or reed), an organ (tonewheel with rotary speaker, transistor or pipe), a
 subtractive synthesizer, a granular instrument, a modal instrument for mallets, bells and
-plucked strings, and a modelled guitar. Four keyboard parts can play them at once.
-Presets come from a factory library.
+plucked strings, and modelled guitars and basses. Four keyboard parts can play them at once, and a
+backing band plays on two parts of its own. Presets come from a factory library.
 
 **Current plan:** `docs/ROADMAP.md`. Follow it in priority order and tick items as they land. Its
 Direction section says what this instrument is and is not: check a new feature against it first.
@@ -19,6 +19,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 ./build/engine/hk_tests [filter]          # test suite (must stay green)
 ./build/engine/hk_bench                   # real-time performance (watch "worst callback")
 ./build/engine/hk_bench 48000 - layered   # the same with all four parts playing
+./build/engine/hk_bench 48000 - layered band   # and the backing band on top
 scripts/stress_realtime.sh                # worst playing on a true audio thread, and at twice the load
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
@@ -65,7 +66,16 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `LiveBuffer`, what the other parts just played, and plays bells when no other part is on).
   - `modal/`: `ModalInstrument` (banks of decaying modes, with a table of models).
   - `guitar/`: `GuitarInstrument` (six strings placed by fret, two polarisations, a resonant body).
-    New guitars are new entries of its Type control, with their own strings and body.
+    New guitars and basses are new entries of its Type control, with their own `Tuning` and `BodyShape`.
+- `engine/src/band/`: the backing band.
+  - `BandChart`: chord symbols and charts, parsed on the control thread.
+  - `BandVoicing`: guitar grips. `BandStyles`: the tables of styles and progressions; patterns are
+    strings, one character a step, and the tests check each fits its bar.
+  - `Band`: the player, on the audio thread with fixed storage. It works each step out just before it
+    is due and sends notes straight to `HK_PART_BAND_GUITAR` and `HK_PART_BAND_BASS`.
+  - Those two parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
+    Off leave them alone, so a change of patch cannot stop the band. Building a part builds a piano
+    model, so the app builds them off the main thread at the first Play, not at launch.
 - `engine/src/core/`
   - `Engine`: the event queue, key routing to the four parts (`hk_part`), the part mix and
     Morph, the room, the output stage and monitoring.
@@ -107,6 +117,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `PresetScroller` steps through sounds from the header.
   - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new
     control there only if it shapes tone and cannot silence a patch.
+  - `Band/BandModel` and `Views/Band/`: the Band page.
   - `Demos/`: `DemoPlayer` plays the recordings in `Resources/Demos`. `make_synth_demo.py` and
     `make_demos.py` in `tools/analysis/` render them; re-render after changing the patches they use.
   - `Stage/`: macros (`MacroLibrary`, one table per instrument) and set lists. `Views/Stage/` is the
