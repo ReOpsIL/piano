@@ -8,6 +8,8 @@
 #include "hk_engine.h"
 
 #include <algorithm>
+#include <array>
+#include <string>
 #include <new>
 #include <vector>
 
@@ -406,6 +408,77 @@ void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out) {
     out->chord_notes = engine->engine.bandChordNotes();
     out->chord_root = engine->engine.bandChordRoot();
     out->scale_notes = engine->engine.bandChordScale();
+}
+
+int32_t hk_dream_mood_count(void) { return static_cast<int32_t>(hk::dreamMoods().size()); }
+
+bool hk_dream_get_mood(int32_t index, hk_dream_mood_info* out) {
+    const auto moods = hk::dreamMoods();
+    if (out == nullptr || index < 0 || index >= static_cast<int32_t>(moods.size())) return false;
+    *out = {moods[static_cast<size_t>(index)].name, moods[static_cast<size_t>(index)].description};
+    return true;
+}
+
+int32_t hk_dream_describe(int32_t mood, uint32_t seed, char* out, int32_t capacity) {
+    const hk::DreamPlan plan = hk::dreamPlan(mood, seed);
+    std::vector<std::string> sounds;
+    for (int32_t voice = 0; voice < hk::Dream::kVoices; ++voice) {
+        if (const char* sound = hk::dreamSound(mood, plan, voice)) sounds.emplace_back(sound);
+    }
+    std::string text;
+    for (size_t i = 0; i < sounds.size(); ++i) {
+        if (i > 0) text += i + 1 == sounds.size() ? " and " : ", ";
+        text += sounds[i];
+    }
+    if (plan.scene != 0) text += ", in " + std::string(hk::dreamSceneName(plan.scene));
+    if (out != nullptr && capacity > 0) {
+        const size_t copied = std::min(text.size(), static_cast<size_t>(capacity - 1));
+        std::copy_n(text.data(), copied, out);
+        out[copied] = '\0';
+    }
+    return static_cast<int32_t>(text.size());
+}
+
+void hk_engine_dream_set_settings(hk_engine* engine, const hk_dream_settings* settings) {
+    if (engine == nullptr || settings == nullptr) return;
+    hk::DreamSettings s;
+    s.key = settings->key;
+    s.density = settings->density;
+    s.minutes = settings->minutes;
+    engine->engine.setDreamSettings(settings->mood, s, settings->seed, settings->a4_hz > 0.0f ? settings->a4_hz : 440.0f,
+                                    settings->beat_hz);
+}
+
+int32_t hk_engine_dream_get_events(const hk_engine* engine, hk_dream_event* out, int32_t capacity, double* now_seconds) {
+    if (engine == nullptr || out == nullptr || capacity <= 0) return 0;
+    std::array<hk::DreamEvent, 128> events{};
+    double now = 0.0;
+    const int32_t count = engine->engine.dreamForecast(events.data(), std::min(capacity, 128), now);
+    for (int32_t i = 0; i < count; ++i) {
+        const hk::DreamEvent& e = events[static_cast<size_t>(i)];
+        out[i] = {e.at, e.length, e.certainty, e.chordNotes, e.midi, e.voice, static_cast<int32_t>(e.kind)};
+    }
+    if (now_seconds != nullptr) *now_seconds = now;
+    return count;
+}
+
+void hk_engine_dream_play(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.playDream();
+}
+
+void hk_engine_dream_end(hk_engine* engine, float seconds) {
+    if (engine != nullptr) engine->engine.endDream(seconds);
+}
+
+void hk_engine_dream_stop(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.stopDream();
+}
+
+void hk_engine_dream_get_status(const hk_engine* engine, hk_dream_status* out) {
+    if (engine == nullptr || out == nullptr) return;
+    const hk::Engine& e = engine->engine;
+    *out = {e.dreamPlaying(), e.dreamEnding(), e.dreamSeconds(), e.dreamLevel(),
+            e.dreamChordNotes(), e.dreamChordRoot(), e.dreamScale(), e.dreamHome()};
 }
 
 void hk_engine_report_device_overload(hk_engine* engine) {

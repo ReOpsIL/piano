@@ -8,10 +8,20 @@ import SwiftUI
 struct BandPage: View {
     @Environment(EngineController.self) private var controller
     @AppStorage("bandPracticeOpen") private var isPracticeOpen = false
+    /// The page holds the band or the dream, which plays on the band's parts.
+    @AppStorage("bandPageShowsDream") private var showsDream = false
 
     var body: some View {
+        if showsDream || DebugLaunchOptions.startsDream {
+            DreamPage { showsDream = false }
+        } else {
+            bandBody
+        }
+    }
+
+    private var bandBody: some View {
         let band = controller.band
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             // What to play, and Play.
             HStack(alignment: .bottom, spacing: 10) {
                 BandPlayButton(band: band)
@@ -34,6 +44,8 @@ struct BandPage: View {
                         .font(Typography.caption)
                         .foregroundStyle(Palette.led)
                 }
+                DreamCapsuleButton(title: "DREAM", symbol: "moon.stars") { showsDream = true }
+                    .help("Dream: slow music that plays itself, for listening or sleep")
             }
             .bandCard()
 

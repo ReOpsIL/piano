@@ -50,6 +50,10 @@ struct Options {
     int bars = 0, key = 0, countIn = 0;
     uint32_t mute = 0;
     float tempo = 0.0f, busy = 0.5f, guitarDb = -6.0f, bassDb = 0.0f;
+    std::string dream;                  ///< A dream's mood.
+    double length = 180.0;              ///< Seconds of a dream to render.
+    float density = 0.5f, timer = 0.0f, a4 = 440.0f, beat = 0.0f;
+    uint32_t seed = 1;
 };
 
 void usage() {
@@ -58,7 +62,9 @@ void usage() {
                  "                 [--hold SEC] [--tail SEC] [--pedal] [--preset NAME|INDEX]\n"
                  "                 [--param ID=VALUE]... [--pcm24] [--info]\n"
                  "       hk_render --out FILE.wav --band STYLE [--chart TEXT|NAME] [--bars N] [--tempo BPM] [--key N]\n"
-                 "                 [--busy 0..1] [--guitar PATCH] [--bass PATCH] [--guitar-db DB] [--bass-db DB]\n");
+                 "                 [--busy 0..1] [--guitar PATCH] [--bass PATCH] [--guitar-db DB] [--bass-db DB]\n"
+                 "       hk_render --out FILE.wav --dream MOOD [--length SEC] [--key N] [--density 0..1]\n"
+                 "                 [--seed N] [--timer MIN] [--a4 HZ] [--beat HZ]\n");
 }
 
 std::vector<std::string> split(const std::string& s, char sep) {
@@ -97,6 +103,13 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--bars") o.bars = std::atoi(next().c_str());
         else if (a == "--tempo") o.tempo = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--key") o.key = std::atoi(next().c_str());
+        else if (a == "--dream") o.dream = next();
+        else if (a == "--length") o.length = std::atof(next().c_str());
+        else if (a == "--density") o.density = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--seed") o.seed = static_cast<uint32_t>(std::strtoul(next().c_str(), nullptr, 10));
+        else if (a == "--a4") o.a4 = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--beat") o.beat = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--timer") o.timer = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--busy") o.busy = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--guitar") o.guitar = next();
         else if (a == "--bass") o.bass = next();
@@ -123,7 +136,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         e.duration = o.hold;
         o.notes.push_back(e);
     }
-    return !o.out.empty() && (!o.notes.empty() || !o.band.empty());
+    return !o.out.empty() && (!o.notes.empty() || !o.band.empty() || !o.dream.empty());
 }
 
 int presetIndex(const std::string& name) {
@@ -245,6 +258,25 @@ int main(int argc, char** argv) {
         // Half a beat early: the next bar is worked out just before it is due.
         bandSeconds = (bars * info.beatsPerBar - 0.5) * 60.0 / tempo;
         end = std::max(end, bandSeconds + info.beatsPerBar * 2.0 * 60.0 / tempo);
+    }
+    if (!o.dream.empty()) {
+        const auto moods = hk::dreamMoods();
+        int32_t mood = -1;
+        for (size_t i = 0; i < moods.size(); ++i) {
+            if (o.dream == moods[i].name) mood = static_cast<int32_t>(i);
+        }
+        if (mood < 0) {
+            std::fprintf(stderr, "unknown dream mood '%s'\n", o.dream.c_str());
+            return 2;
+        }
+        hk::DreamSettings settings;
+        settings.key = o.key;
+        settings.density = o.density;
+        settings.minutes = o.timer;
+        engine.setDreamSettings(mood, settings, o.seed, o.a4, o.beat);
+        engine.playDream();
+        engine.rebuildNow();
+        end = std::max(end, o.length);
     }
     end += o.tail;
     const auto total = static_cast<size_t>(end * o.sampleRate);

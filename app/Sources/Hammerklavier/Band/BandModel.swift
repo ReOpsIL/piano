@@ -488,6 +488,9 @@ final class BandModel {
         hk_engine_band_stop(engine.pointer)
     }
 
+    /// The dream took the band's parts: the next Play gives them the band's sounds again.
+    func partsTaken() { partsBuilt = false }
+
     // MARK: Engine
 
     /// Gives the model an engine. Everything is sent again, because a new engine starts blank.

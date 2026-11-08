@@ -1,0 +1,251 @@
+/**
+ * @file Dream.h
+ * @brief A player that makes slow, endless music by itself, for listening or sleep.
+ *
+ * It follows Brian Eno's tape-loop method. Each phrase repeats, but each loop has its own length,
+ * so the loops drift against each other and the combination effectively never repeats. Every
+ * phrase is still short enough to sound composed rather than random. Under the loops a pad rests
+ * on one chord for half a minute or so, then moves to another chord of the same mode.
+ *
+ * Variety is what keeps an hour of it from wearing thin, so it varies at three time scales:
+ *  - **Each piece** (from its seed) picks one of a few sounds for every voice, one of two modes,
+ *    its surroundings, and its own loop lengths. Two Sleep pieces need not share a single sound.
+ *  - **Each section**, every few minutes, moves the energy: fuller or emptier, the phrases resting
+ *    or an octave higher, and after a while a move to a neighbouring key and back.
+ *  - **Each chord and phrase** has a colour or a shape of its own: open, sus, seventh or inverted
+ *    chords; single notes, arpeggios, or a call answered a step higher. A loop changes a note now
+ *    and then, so over an hour the piece slowly becomes another one.
+ *
+ * Like the band it is a player, not a sequencer. The same mood, seed and settings play the same
+ * piece. It plays on the band's four parts, which the keyboard does not reach, so you can play
+ * along. Everything runs on the audio thread with fixed storage, on the engine's clock in seconds.
+ */
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+#include "band/Band.h"
+#include "fx/Ambience.h"
+#include "fx/Reverb.h"
+
+namespace hk {
+
+/** What one of a dream's four voices does. */
+enum class DreamRole : uint8_t {
+    None,
+    Phrases,  ///< The loops: a few notes each, repeating at their own lengths.
+    Pad,      ///< Holds the chord, and moves with it.
+    Drone,    ///< Holds home and its fifth, low, moving only with the key.
+    Glints,   ///< Now and then holds one high note of the chord for a few seconds.
+};
+
+struct DreamVoice {
+    DreamRole role = DreamRole::None;
+    std::array<const char*, 3> sounds{};  ///< Factory patches; each piece picks one. Null past the end.
+    float levelDb = 0.0f;
+    int32_t octave = 4;                   ///< Where it plays: the octave of its lowest note, 4 = middle C.
+    float orbit = 0.0f;                   ///< 0 still .. 1 circles all the way from ear to ear.
+};
+
+struct DreamMood {
+    const char* name;
+    const char* description;
+    std::array<DreamVoice, 4> voices;               ///< On the band's guitar, bass, drums and keys parts.
+    std::array<std::array<int8_t, 7>, 2> modes;     ///< Semitones above home of each degree; each piece picks one.
+    float chordSeconds;                             ///< How long a chord lasts, on average.
+    std::array<float, 3> loopSeconds;               ///< The phrase loops' lengths, before each piece moves them.
+    float orbitSeconds;                             ///< One circle.
+    std::array<int8_t, 3> scenes;                   ///< Surroundings (AmbienceScene numbers) to pick from; 0 is none.
+    float sceneLevel;
+    ReverbSettings room;                            ///< In place of the patch's room while it plays.
+    float roomMix;
+};
+
+std::span<const DreamMood> dreamMoods() noexcept;
+
+/** What a piece is made of, worked out from its mood and seed alone. */
+struct DreamPlan {
+    std::array<int8_t, 4> sound{};       ///< Which of each voice's sounds, or -1 for a voice with none.
+    int32_t mode = 0;
+    int32_t scene = 0;
+    std::array<float, 3> loopSeconds{};
+    float chordSeconds = 30.0f;
+};
+
+DreamPlan dreamPlan(int32_t mood, uint32_t seed) noexcept;
+/** The patch a voice of a piece plays, or null. */
+const char* dreamSound(int32_t mood, const DreamPlan& plan, int32_t voice) noexcept;
+/** The name of a scene, for the page. */
+std::string_view dreamSceneName(int32_t scene) noexcept;
+
+/** Something a dream is playing or is about to, for drawing it ahead of time. */
+struct DreamEvent {
+    enum Kind : uint8_t { Phrase, Pad, Drone, Glint, Chord };
+    double at = 0.0;          ///< Seconds since the dream started.
+    float length = 0.0f;      ///< Seconds it sounds; for a chord, until the next.
+    float certainty = 1.0f;   ///< 1 will play as shown; less, it may change or not come.
+    uint32_t chordNotes = 0;  ///< For a chord: its notes, a bit per pitch class from C.
+    int16_t midi = 0;         ///< For a chord: its root, 0 (C) to 11.
+    uint8_t voice = 0;
+    Kind kind = Phrase;
+};
+
+struct DreamSettings {
+    int32_t key = 0;        ///< Pitch class of home, 0 = C. A change waits for the next chord.
+    float density = 0.5f;   ///< 0 sparse .. 1 fuller: more loops, fewer silences.
+    float minutes = 0.0f;   ///< Fades out and stops after this long; 0 goes on.
+};
+
+class Dream {
+public:
+    using Sink = Band::Sink;
+    static constexpr int32_t kVoices = 4;
+    static constexpr int32_t kLoops = 3;
+    /** How long a timer's fade takes, ending inside the time asked for. */
+    static constexpr double kTimerFadeSeconds = 90.0;
+
+    /** Begins a new piece now. The same mood, seed and settings play the same piece. */
+    void start(double now, int32_t mood, uint32_t seed) noexcept;
+    /** Fades out over `seconds`, then stops by itself. */
+    void end(double seconds) noexcept;
+    /** Stops at once, releasing every note. */
+    void stop(Sink& sink) noexcept;
+    /** One block. `now` is the engine's clock in seconds. */
+    void tick(double now, const DreamSettings& settings, Sink& sink) noexcept;
+
+    bool playing() const noexcept { return playing_; }
+    bool ending() const noexcept { return ending_; }
+    int32_t mood() const noexcept { return mood_; }
+    const DreamMood& moodInfo() const noexcept;
+    const DreamPlan& plan() const noexcept { return plan_; }
+    double elapsed() const noexcept { return playing_ ? now_ - origin_ : 0.0; }
+    /** 1 while playing, falling to 0 through an ending. */
+    float level() const noexcept;
+    /** Where a voice is in its circle, -1 left .. 1 right. */
+    float pan(int32_t voice) const noexcept;
+    /** The chord the pad holds, a bit per pitch class from C, and its root; false before the first. */
+    bool chord(uint32_t& notes, int32_t& root) const noexcept;
+    /** The notes of the mode in the current key, a bit per pitch class from C. */
+    uint32_t scale() const noexcept;
+    /** Home now, 0 (C) to 11: the key asked for, or a neighbour it has wandered to. */
+    int32_t home() const noexcept { return key_; }
+    /** How full the music is right now, 0..1: the density moved by the section. */
+    float energy() const noexcept;
+    /** The surroundings now, at their level in the fade. */
+    AmbienceSettings ambience() const noexcept;
+    /** True while the phrases rest for a section. */
+    bool resting() const noexcept { return resting_; }
+    /**
+     * What is sounding now and what is due in the next `ahead` seconds, oldest first is not
+     * promised. Notes of the loop round under way are exact; later rounds may yet change.
+     * @return How many were written.
+     */
+    int32_t forecast(DreamEvent* out, int32_t capacity, double ahead) const noexcept;
+
+private:
+    static constexpr int32_t kMaxEvents = 128;
+    static constexpr int32_t kNotes = 128;
+    static constexpr int32_t kPhraseNotes = 4;
+    static constexpr int32_t kPadNotes = 4;
+    static constexpr double kLookahead = 0.1;  ///< Seconds ahead events are worked out.
+
+    enum class EventKind : uint8_t { On, Off };
+    struct Event {
+        double at = 0.0;
+        uint32_t id = 0;
+        float velocity = 0.0f;
+        float length = 0.0f;  ///< Of an On; 0 for a held note.
+        int16_t midi = 0;
+        uint8_t voice = 0;
+        EventKind kind = EventKind::On;
+    };
+
+    struct PhraseNote {
+        float offset = 0.0f;   ///< Seconds into the loop.
+        int8_t degree = 0;     ///< Of the mode, counted up from the voice's octave.
+        float velocity = 0.3f;
+        float length = 5.0f;   ///< Seconds held.
+    };
+
+    struct Loop {
+        double length = 20.0, start = 0.0;  ///< Its length, and when the current time round began.
+        int32_t cursor = 0;                 ///< The next note to play this time round.
+        std::array<PhraseNote, kPhraseNotes> notes{};
+        std::array<bool, kPhraseNotes> plays{};  ///< Decided as the round begins, so it can be shown ahead.
+        int32_t count = 0;
+    };
+
+    uint32_t random() noexcept;
+    float uniform() noexcept { return static_cast<float>(random() & 0xFFFFu) / 65535.0f; }
+
+    uint32_t push(const Event& event) noexcept;
+    uint32_t note(int32_t voice, int32_t midi, float velocity, double at, double length) noexcept;
+    void release(int32_t voice, int32_t midi, uint32_t id, double at) noexcept;
+    void fire(double now, Sink& sink) noexcept;
+    /** Drops the phrase and glint notes not yet sounded, so nothing of an old key sounds in a new one. */
+    void dropPending(double from) noexcept;
+
+    int32_t pitch(int32_t octave, int32_t degree) const noexcept;
+    int32_t avoidClash(int32_t midi) const noexcept;
+    void beginSection(double at) noexcept;
+    void changeChord(double at) noexcept;
+    void voicePad(int32_t voice, double at) noexcept;
+    void hold(int32_t voice, const int32_t* midi, int32_t count, float velocity, double at, double overlap) noexcept;
+    void holdDrone(int32_t voice, double at) noexcept;
+    void writePhrase(Loop& loop) noexcept;
+    void playNote(int32_t voice, const PhraseNote& n, double at) noexcept;
+    void evolve(Loop& loop) noexcept;
+    /** Decides which notes of a loop's coming round are played. */
+    void roll(Loop& loop) noexcept;
+    int32_t pickChord(int32_t from) noexcept;
+    void glint(int32_t voice, double at) noexcept;
+
+    bool playing_ = false, ending_ = false;
+    int32_t mood_ = 0;
+    DreamPlan plan_{};
+    double origin_ = 0.0, now_ = 0.0, endAt_ = 0.0, endLength_ = 1.0;
+    DreamSettings settings_{};
+
+    // The piece's shape over minutes.
+    double sectionEnds_ = 0.0;
+    int32_t sections_ = 0;
+    float energy_ = 0.2f, energyTarget_ = 0.4f;
+    bool resting_ = false;
+    int32_t lift_ = 0;     ///< Octaves the phrases are moved for a section.
+    int32_t wander_ = 0;   ///< Semitones home has moved from the key asked for.
+
+    int32_t key_ = 0;
+    int32_t degree_ = -1;  ///< The chord's degree, or -1 before the first.
+    int32_t nextDegree_ = 0;  ///< Chosen a chord ahead, so it can be shown coming.
+    int32_t awayFromHome_ = 0;
+    double chordStarted_ = 0.0, chordEnds_ = 0.0;
+    uint32_t padClasses_ = 0;  ///< Pitch classes the pad holds, for keeping phrases off them by a semitone.
+    std::array<std::array<int16_t, kPadNotes>, kVoices> held_{};  ///< Held by each pad or drone, -1 for none.
+    std::array<std::array<uint32_t, kPadNotes>, kVoices> heldIds_{};
+    std::array<std::array<double, kPadNotes>, kVoices> heldSince_{};
+    int32_t droneKey_ = -1;
+    std::array<Loop, kLoops> loops_{};
+    double nextGlint_ = 0.0;
+    int32_t nextGlintStep_ = 0;
+
+    /** Phrase and glint notes lately played, for drawing them as they ring. */
+    struct Played {
+        double at = -1e9;
+        float length = 0.0f;
+        int16_t midi = 0;
+        uint8_t voice = 0;
+    };
+    std::array<Played, 24> played_{};
+    int32_t playedNext_ = 0;
+
+    std::array<Event, kMaxEvents> events_{};
+    int32_t eventCount_ = 0;
+    uint32_t nextId_ = 1;
+    std::array<std::array<uint32_t, kNotes>, kVoices> owner_{};  ///< Which note holds a key down, or 0.
+    uint32_t random_ = 1;
+};
+
+}  // namespace hk

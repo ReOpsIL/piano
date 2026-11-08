@@ -16,6 +16,8 @@
 
 namespace hk {
 namespace {
+
+constexpr float kBinauralLevel = 0.025f;  ///< Peak of each ear's tone: about -35 dB, under the music.
 constexpr float kReverbSend = 0.8f;
 constexpr float kPeakReleaseSec = 0.35f;
 constexpr int32_t kMaxEventsPerBlock = 256;
@@ -48,6 +50,7 @@ Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
     resetLayout();
     main_ = &ensurePart(HK_PART_MAIN);
     ambience_.prepare(sampleRate);
+    binaural_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
     for (AlignedBuffer* b : {&sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_, &liveL_, &liveR_, &sendExtraL_, &sendExtraR_}) b->resize(kBlockSize);
@@ -232,6 +235,7 @@ bool Engine::applyPartPreset(int32_t part, int32_t index) {
     if (store == nullptr || !hk::applyPreset(*store, index)) return false;
     controls_[static_cast<size_t>(part)].presetIndex.store(index, std::memory_order_relaxed);
     if (part == HK_PART_MAIN) presetIndex_.store(index, std::memory_order_relaxed);
+    if (part >= kNumKeyboardParts) dreamOwnsParts_ = false;  // the band's sounds are chosen again
     return true;
 }
 
@@ -268,6 +272,7 @@ void Engine::playBand() {
         setBandChart(bandProgressions()[0].chart, 0);
     }
     const BandStyle& style = bandStyles()[static_cast<size_t>(bandStyle_.load(std::memory_order_relaxed))];
+    const bool dreamOwns = dreamOwnsParts_;
     const std::array<const char*, Band::kPlayers> sounds = {style.guitarPreset, style.bassPreset, style.drumPreset, style.keysPreset};
     for (int32_t player = 0; player < Band::kPlayers; ++player) {
         const int32_t part = kNumKeyboardParts + player;
@@ -275,11 +280,59 @@ void Engine::playBand() {
         s.enabled = true;
         s.receivePedals = false;
         setPart(part, s);
-        if (controls_[static_cast<size_t>(part)].presetIndex.load(std::memory_order_relaxed) < 0) {
+        if (dreamOwns || controls_[static_cast<size_t>(part)].presetIndex.load(std::memory_order_relaxed) < 0) {
             applyPartPreset(part, findPreset(sounds[static_cast<size_t>(player)]));
         }
     }
     bandCommand_.store(kBandPlay, std::memory_order_release);
+}
+
+void Engine::setDreamSettings(int32_t mood, const DreamSettings& settings, uint32_t seed, float a4Hz,
+                              float beatHz) noexcept {
+    dreamMood_.store(std::clamp(mood, 0, static_cast<int32_t>(dreamMoods().size()) - 1), std::memory_order_relaxed);
+    dreamKey_.store(std::clamp(settings.key, 0, 11), std::memory_order_relaxed);
+    if (std::isfinite(settings.density)) dreamDensity_.store(std::clamp(settings.density, 0.0f, 1.0f), std::memory_order_relaxed);
+    if (std::isfinite(settings.minutes)) dreamMinutes_.store(std::max(settings.minutes, 0.0f), std::memory_order_relaxed);
+    dreamSeed_.store(seed, std::memory_order_relaxed);
+    if (std::isfinite(beatHz)) dreamBeat_.store(std::clamp(beatHz, 0.0f, 40.0f), std::memory_order_relaxed);
+    if (std::isfinite(a4Hz)) {
+        const float a4 = std::clamp(a4Hz, 415.0f, 466.0f);
+        if (a4 != dreamA4_.exchange(a4, std::memory_order_relaxed) && dreamOwnsParts_) tuneDreamParts(a4);
+    }
+}
+
+void Engine::tuneDreamParts(float a4Hz) {
+    for (int32_t voice = 0; voice < Dream::kVoices; ++voice) {
+        if (ParameterStore* store = partParams(kNumKeyboardParts + voice)) store->set(ParamId::TuningA4, a4Hz);
+    }
+}
+
+void Engine::playDream() {
+    // The same plan the player will make, so the parts have the piece's sounds.
+    const int32_t moodIndex = dreamMood_.load(std::memory_order_relaxed);
+    const DreamMood& mood = dreamMoods()[static_cast<size_t>(moodIndex)];
+    const DreamPlan plan = dreamPlan(moodIndex, dreamSeed_.load(std::memory_order_relaxed));
+    for (int32_t voice = 0; voice < Dream::kVoices; ++voice) {
+        const DreamVoice& v = mood.voices[static_cast<size_t>(voice)];
+        const int32_t part = kNumKeyboardParts + voice;
+        const char* sound = dreamSound(moodIndex, plan, voice);
+        const int32_t preset = sound == nullptr ? -1 : findPreset(sound);
+        if (preset >= 0) applyPartPreset(part, preset);
+        PartSettings s = partSettings(part);
+        s.enabled = preset >= 0;
+        s.receivePedals = false;
+        s.levelDb = v.levelDb;
+        s.pan = 0.0f;  // the dream circles a voice itself
+        setPart(part, s);
+    }
+    tuneDreamParts(dreamA4_.load(std::memory_order_relaxed));
+    dreamOwnsParts_ = true;
+    dreamCommand_.store(kDreamPlay, std::memory_order_release);
+}
+
+void Engine::endDream(float seconds) noexcept {
+    if (std::isfinite(seconds)) dreamFade_.store(std::clamp(seconds, 0.05f, 600.0f), std::memory_order_relaxed);
+    dreamCommand_.store(kDreamEnd, std::memory_order_release);
 }
 
 bool Engine::loadSequence(const uint8_t* bytes, size_t length) {
@@ -498,6 +551,7 @@ void Engine::updateBand(BandOutput& output) noexcept {
     if (command == kBandPlay) {
         // The band's first beat is now: the shared clock moves to it, so arpeggios land with the band.
         beat_ = std::ceil(beat_);
+        dream_.stop(output);
         band_.stop(output);
         band_.start(beat_);
     } else if (command == kBandEnd) {
@@ -510,10 +564,63 @@ void Engine::updateBand(BandOutput& output) noexcept {
     bandFollowing_ = following;
 }
 
+void Engine::publishForecast() noexcept {
+    // About fifty times a second is smooth enough to draw from, and a forecast is cheap.
+    if (--forecastCountdown_ > 0) return;
+    forecastCountdown_ = 4;
+    const uint32_t seq = forecastSeq_.load(std::memory_order_relaxed);
+    forecastSeq_.store(seq + 1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    forecastCount_ = dream_.forecast(forecast_.data(), kForecastSize, 24.0);
+    forecastNow_ = dream_.elapsed();
+    forecastSeq_.store(seq + 2, std::memory_order_release);
+}
+
+int32_t Engine::dreamForecast(DreamEvent* out, int32_t capacity, double& now) const noexcept {
+    if (out == nullptr || capacity <= 0) return 0;
+    for (int32_t tries = 0; tries < 8; ++tries) {
+        const uint32_t before = forecastSeq_.load(std::memory_order_acquire);
+        if ((before & 1u) != 0) continue;  // being written
+        const int32_t count = std::min(forecastCount_, capacity);
+        std::copy_n(forecast_.data(), count, out);
+        now = forecastNow_;
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (forecastSeq_.load(std::memory_order_relaxed) == before) return count;
+    }
+    return 0;
+}
+
+DreamSettings Engine::readDreamSettings() const noexcept {
+    DreamSettings s;
+    s.key = dreamKey_.load(std::memory_order_relaxed);
+    s.density = dreamDensity_.load(std::memory_order_relaxed);
+    s.minutes = dreamMinutes_.load(std::memory_order_relaxed);
+    return s;
+}
+
+void Engine::updateDream(BandOutput& output) noexcept {
+    const int32_t command = dreamCommand_.exchange(kDreamNone, std::memory_order_acq_rel);
+    if (command == kDreamPlay) {
+        // The parts are the band's: it stops, and what it held lets go.
+        band_.stop(output);
+        dream_.stop(output);
+        dream_.start(clockSeconds_, dreamMood_.load(std::memory_order_relaxed), dreamSeed_.load(std::memory_order_relaxed));
+        dreamBus_ = 1.0f;
+    } else if (command == kDreamEnd) {
+        dream_.end(dreamFade_.load(std::memory_order_relaxed));
+    } else if (command == kDreamStop) {
+        dream_.stop(output);
+    }
+}
+
 void Engine::updatePlaying() noexcept {
     BandOutput bandOutput(*this);
     const bool bandWasPlaying = band_.playing();
+    const bool dreamWasPlaying = dream_.playing();
     updateBand(bandOutput);
+    updateDream(bandOutput);
+    dream_.tick(clockSeconds_, readDreamSettings(), bandOutput);
+    publishForecast();
 
     const auto blockSeconds = static_cast<double>(kBlockSize) / fs_;
     // While the band plays it keeps its own time, because a patch brings a tempo of its own.
@@ -522,7 +629,9 @@ void Engine::updatePlaying() noexcept {
     beat_ += static_cast<double>(tempo) / 60.0 * blockSeconds;
     clockSeconds_ += blockSeconds;
 
-    if (bandWasPlaying && !band_.playing()) {
+    const bool bandStopped = bandWasPlaying && !band_.playing();
+    const bool dreamStopped = dreamWasPlaying && !dream_.playing();
+    if ((bandStopped || dreamStopped) && !band_.playing() && !dream_.playing()) {
         // Off, so a single part goes back to rendering alone. What rings, rings out.
         for (int32_t p = kNumKeyboardParts; p < kNumParts; ++p) {
             controls_[static_cast<size_t>(p)].enabled.store(false, std::memory_order_release);
@@ -534,6 +643,19 @@ void Engine::updatePlaying() noexcept {
     statBandBeat_.store(band_.beat(), std::memory_order_relaxed);
     statBandPass_.store(band_.pass(), std::memory_order_relaxed);
     statBandCounting_.store(band_.countingIn(), std::memory_order_relaxed);
+    statDreamPlaying_.store(dream_.playing(), std::memory_order_relaxed);
+    statDreamEnding_.store(dream_.ending(), std::memory_order_relaxed);
+    statDreamSeconds_.store(dream_.elapsed(), std::memory_order_relaxed);
+    statDreamLevel_.store(dream_.playing() ? dream_.level() : 0.0f, std::memory_order_relaxed);
+    {
+        uint32_t notes = 0;
+        int32_t root = -1;
+        const bool shown = dream_.chord(notes, root);
+        statDreamChordNotes_.store(shown ? notes : 0u, std::memory_order_relaxed);
+        statDreamChordRoot_.store(shown ? root : -1, std::memory_order_relaxed);
+        statDreamScale_.store(dream_.scale(), std::memory_order_relaxed);
+        statDreamHome_.store(dream_.playing() ? dream_.home() : -1, std::memory_order_relaxed);
+    }
     {
         BandChord chord;
         const bool shown = band_.shownChord(chord);
@@ -808,6 +930,10 @@ void Engine::mixParts() noexcept {
         };
         approach(keysBus_, keysTarget);
         approach(bandBus_, bandTarget);
+        // The dream's fade. After it stops the bus stays where the fade left it, so the notes it
+        // let go of at the bottom do not come back up as they ring out; the band brings it back.
+        const float dreamTarget = dream_.playing() ? dream_.level() : band_.playing() ? 1.0f : dreamBus_;
+        approach(dreamBus_, dreamTarget);
     }
     const float coupledMorph = std::min(1.0f, 2.0f * morph);
 
@@ -861,9 +987,12 @@ void Engine::mixParts() noexcept {
         const float levelDb = control.levelDb.load(std::memory_order_relaxed);
         float gain = levelDb == 0.0f ? 1.0f : std::pow(10.0f, levelDb / 20.0f);
         if (isMain) gain *= mainMorph;
-        gain *= p < kNumKeyboardParts ? keysBus_ : bandBus_;
+        gain *= p < kNumKeyboardParts ? keysBus_ : bandBus_ * dreamBus_;
         if (p == HK_PART_COUPLED) gain *= coupledMorph;
-        const float pan = control.pan.load(std::memory_order_relaxed);
+        float pan = control.pan.load(std::memory_order_relaxed);
+        if (p >= kNumKeyboardParts && dream_.playing()) {
+            pan = std::clamp(pan + dream_.pan(static_cast<int32_t>(p) - kNumKeyboardParts), -1.0f, 1.0f);
+        }
         const float targetL = gain * std::min(1.0f, 1.0f - pan);  // balance: centre stays at unity
         const float targetR = gain * std::min(1.0f, 1.0f + pan);
         applyGain(partL, partR, route.gainL, route.gainR, targetL, targetR);
@@ -964,6 +1093,7 @@ void Engine::finishBlock() noexcept {
 
     // Ambience comes first, so it sits in the same room as the instruments.
     const ParameterStore& store = main_->params();
+    const bool dreaming = dream_.playing();
     AmbienceSettings scene;
     scene.scene = static_cast<int32_t>(store.get(ParamId::AmbienceScene));
     scene.scene2 = static_cast<int32_t>(store.get(ParamId::AmbienceScene2));
@@ -982,6 +1112,8 @@ void Engine::finishBlock() noexcept {
     scene.swell = store.get(ParamId::AmbienceSwell);
     scene.swellSeconds = store.get(ParamId::AmbienceSwellTime);
     scene.follow = store.get(ParamId::AmbienceFollow);
+    // A dream brings its own surroundings, and takes them away with its fade.
+    if (dreaming) scene = dream_.ambience();
     if (ambience_.active(scene)) {
         float playing = 0.0f;
         for (size_t n = 0; n < B; ++n) playing = std::max({playing, std::abs(L[n]), std::abs(R[n])});
@@ -991,13 +1123,17 @@ void Engine::finishBlock() noexcept {
     // Room. Mix is a send into the reverb rather than a level after it: the same in a steady state
     // (the reverb is linear), but a patch with a drier room lets the existing tail ring out.
     const ParameterStore& params = main_->params();
-    const float mix = params.get(ParamId::ReverbMix);
+    float mix = params.get(ParamId::ReverbMix);
     ReverbSettings rs;
     rs.size = params.get(ParamId::ReverbSize);
     rs.decaySec = params.get(ParamId::ReverbDecay);
     rs.damping = params.get(ParamId::ReverbDamping);
     rs.predelayMs = params.get(ParamId::ReverbPredelay);
     rs.type = static_cast<int32_t>(params.get(ParamId::ReverbType));
+    if (dreaming) {
+        rs = dream_.moodInfo().room;
+        mix = dream_.moodInfo().roomMix;
+    }
     reverb_.setSettings(rs);
     for (size_t n = 0; n < B; ++n) {
         sendL_[n] = mix * L[n];
@@ -1014,6 +1150,16 @@ void Engine::finishBlock() noexcept {
     for (size_t n = 0; n < B; ++n) {
         L[n] = dry * L[n] + kReverbSend * wetL_[n];
         R[n] = dry * R[n] + kReverbSend * wetR_[n];
+    }
+
+    // A dream's binaural beat, dry: the room would blur the two ears into each other. Its carrier
+    // is home in the third octave, in the dream's tuning.
+    {
+        const float beat = dreamBeat_.load(std::memory_order_relaxed);
+        const float a4 = dreamA4_.load(std::memory_order_relaxed);
+        const float carrier = a4 * std::pow(2.0f, static_cast<float>(48 + dream_.home() - 69) / 12.0f);
+        const float level = dreaming && beat > 0.0f ? kBinauralLevel * dream_.level() : 0.0f;
+        binaural_.process(L, R, kBlockSize, carrier, beat, level);
     }
 
     OutputSettings os;

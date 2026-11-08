@@ -46,6 +46,8 @@
 #include "core/LiveBuffer.h"
 #include "band/Band.h"
 #include "band/BandChart.h"
+#include "band/Dream.h"
+#include "fx/Binaural.h"
 #include "core/Looper.h"
 #include "core/Performer.h"
 #include "core/RenderWorkers.h"
@@ -250,6 +252,34 @@ public:
     /** The scale a soloist would reach for over it, as pitch classes from C, or 0. */
     uint32_t bandChordScale() const noexcept { return statBandChordScale_.load(std::memory_order_relaxed); }
 
+    // ---- Dream: slow music that plays itself, on the band's parts --------------------------------
+    /**
+     * The mood and seed apply from the next play; key, density, the timer, the tuning (A4 in Hz,
+     * on the dream's parts only) and the binaural beat (Hz, 0 for none) straight away. Control thread.
+     */
+    void setDreamSettings(int32_t mood, const DreamSettings& settings, uint32_t seed, float a4Hz = 440.0f,
+                          float beatHz = 0.0f) noexcept;
+    /** Starts a new piece now, stopping the band. Control thread: it sets up the band's parts. */
+    void playDream();
+    /** Fades out over `seconds`, then stops. Safe from any thread. */
+    void endDream(float seconds) noexcept;
+    /** Stops at once. Safe from any thread. */
+    void stopDream() noexcept { dreamCommand_.store(kDreamStop, std::memory_order_release); }
+    bool dreamPlaying() const noexcept { return statDreamPlaying_.load(std::memory_order_relaxed); }
+    bool dreamEnding() const noexcept { return statDreamEnding_.load(std::memory_order_relaxed); }
+    double dreamSeconds() const noexcept { return statDreamSeconds_.load(std::memory_order_relaxed); }
+    float dreamLevel() const noexcept { return statDreamLevel_.load(std::memory_order_relaxed); }
+    uint32_t dreamChordNotes() const noexcept { return statDreamChordNotes_.load(std::memory_order_relaxed); }
+    int32_t dreamChordRoot() const noexcept { return statDreamChordRoot_.load(std::memory_order_relaxed); }
+    uint32_t dreamScale() const noexcept { return statDreamScale_.load(std::memory_order_relaxed); }
+    /**
+     * What the dream plays now and in the next 24 seconds, for drawing it ahead of time. Any thread;
+     * `now` is set to the dream's clock in seconds at the moment the list was made.
+     */
+    int32_t dreamForecast(DreamEvent* out, int32_t capacity, double& now) const noexcept;
+    /** Home now, which may have wandered from the key asked for; -1 when not playing. */
+    int32_t dreamHome() const noexcept { return statDreamHome_.load(std::memory_order_relaxed); }
+
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
     int32_t readScope(float* out, int32_t count) const noexcept;
@@ -264,6 +294,7 @@ private:
 
     static constexpr int32_t kPlayerNone = 0, kPlayerPlay = 1, kPlayerStop = 2;
     static constexpr int32_t kBandNone = 0, kBandPlay = 1, kBandEnd = 2, kBandStop = 3;
+    static constexpr int32_t kDreamNone = 0, kDreamPlay = 1, kDreamEnd = 2, kDreamStop = 3;
     class BandOutput;
 
     /** Everything the audio thread keeps for one part. */
@@ -312,6 +343,9 @@ private:
     /** Carries out what the player asked of the band, and picks up a new chart. */
     void updateBand(BandOutput& output) noexcept;
     BandSettings readBandSettings() const noexcept;
+    /** Carries out what the player asked of the dream. */
+    void updateDream(BandOutput& output) noexcept;
+    DreamSettings readDreamSettings() const noexcept;
     /** Advances the shared clock, the performers and the looper by one block. */
     void updatePlaying() noexcept;
     /** Reads a part's playing tools from its parameters. */
@@ -357,6 +391,30 @@ private:
     RenderWorkers workers_;
     double beat_ = 0.0;       ///< The shared clock, in beats.
     double clockSeconds_ = 0.0;
+    Dream dream_;
+    float dreamBus_ = 1.0f;  ///< Audio thread: the dream's fade on the band's parts, glided.
+    std::atomic<int32_t> dreamCommand_{kDreamNone}, dreamMood_{0}, dreamKey_{0};
+    std::atomic<uint32_t> dreamSeed_{1};
+    std::atomic<float> dreamDensity_{0.5f}, dreamMinutes_{0.0f}, dreamFade_{8.0f};
+    std::atomic<bool> statDreamPlaying_{false}, statDreamEnding_{false};
+    std::atomic<double> statDreamSeconds_{0.0};
+    std::atomic<float> statDreamLevel_{0.0f};
+    std::atomic<uint32_t> statDreamChordNotes_{0}, statDreamScale_{0};
+    std::atomic<int32_t> statDreamChordRoot_{-1}, statDreamHome_{-1};
+    std::atomic<float> dreamA4_{440.0f}, dreamBeat_{0.0f};
+    BinauralBeat binaural_;
+    // The dream's forecast, written by the audio thread under a sequence count: odd while writing.
+    static constexpr int32_t kForecastSize = 128;
+    std::array<DreamEvent, kForecastSize> forecast_{};
+    int32_t forecastCount_ = 0;
+    double forecastNow_ = 0.0;
+    std::atomic<uint32_t> forecastSeq_{0};
+    int32_t forecastCountdown_ = 0;
+    /** Writes the forecast, every few blocks. Audio thread. */
+    void publishForecast() noexcept;
+    /** Gives the dream's parts its tuning. Control thread. */
+    void tuneDreamParts(float a4Hz);
+    bool dreamOwnsParts_ = false;  ///< Control thread: the band's parts have the dream's sounds.
     std::unique_ptr<Looper> looper_;
     Band band_;
     const BandChart* bandChart_ = nullptr;

@@ -38,11 +38,14 @@ struct KeyboardView: View {
         let held = controller.keyboard.held
         let mouseNote = controller.mouseNote
         let band = controller.band
-        // The chord and the scale each have their own switch, so either can show alone.
-        let playing = band.isPlaying && band.chordNotes != 0
-        let chord = playing && band.chordOnKeys ? band.chordNotes : 0
-        let root = playing && band.chordOnKeys ? band.chordRoot : -1
-        let scale = playing && band.scaleOnKeys ? band.scaleNotes : 0
+        // The chord and the scale each have their own switch, so either can show alone. A dream
+        // shows its own, with the same switches.
+        let dream = controller.dream
+        let dreaming = dream.isPlaying && dream.chordNotes != 0
+        let playing = dreaming || (band.isPlaying && band.chordNotes != 0)
+        let chord = playing && band.chordOnKeys ? (dreaming ? dream.chordNotes : band.chordNotes) : 0
+        let root = playing && band.chordOnKeys ? (dreaming ? dream.chordRoot : band.chordRoot) : -1
+        let scale = playing && band.scaleOnKeys ? (dreaming ? dream.scaleNotes : band.scaleNotes) : 0
         let showsMarks = chord != 0 || scale != 0
         let range = band.markRange.notes
         func mark(_ note: Int) -> KeyMark {

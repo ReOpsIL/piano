@@ -116,6 +116,7 @@ final class EngineController {
     let setLists: SetListModel
     let loop = LoopModel()
     let band = BandModel()
+    let dream = DreamModel()
     /// True while a Live cloud is holding what was played.
     private(set) var isFrozen = false
     /// The tempo control, shared by the whole patch.
@@ -514,6 +515,7 @@ final class EngineController {
     func allNotesOff() {
         preview.stop()
         band.stop()
+        dream.stop()
         computerKeyboard.releaseAll()
         currentEngine?.allNotesOff()
     }
@@ -525,6 +527,7 @@ final class EngineController {
             library.items.first { $0.name == name }?.factoryIndex
         }
         band.onTempoChange = { [weak self] bpm in self?.mirrorTempo(bpm) }
+        dream.onPlay = { [weak band] in band?.partsTaken() }
         mirrorTempo(band.tempo)
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
     }
@@ -562,6 +565,8 @@ final class EngineController {
         if let engine = currentEngine {
             attachBand(to: engine)
             band.update(from: engine)
+            if dream.attach(engine), DebugLaunchOptions.startsDream { dream.togglePlay() }
+            dream.update(from: engine)
         }
         guard NSApp.occlusionState.contains(.visible), let engine = currentEngine else { return }
         loop.update(from: engine.loopStatus())

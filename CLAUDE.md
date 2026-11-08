@@ -22,6 +22,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 ./build/engine/hk_bench 48000 - layered band   # and the backing band on top
 scripts/stress_realtime.sh                # worst playing on a true audio thread, and at twice the load
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
+./build/engine/hk_render --out d.wav --dream Sleep --length 600 --seed 3   # ten minutes of a dream
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
 scripts/screenshots.sh [DIR]              # every page, one patch per instrument, from a separate muted copy
 swift build                               # app + engine via SwiftPM
@@ -75,6 +76,13 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     one character a step, and the tests check each fits its bar.
   - `Band`: the player, on the audio thread with fixed storage. It works each step out just before it
     is due and sends notes straight to the `HK_PART_BAND_*` parts.
+  - `Dream`: slow music that plays itself on the same four parts (a trial, see the Direction). A mood
+    lists alternatives for its sounds, modes and surroundings; `dreamPlan` picks a piece's from its
+    seed, and the engine and the player must use the same plan. While it plays the engine uses the
+    mood's room and ambience in place of the patch's, tunes the dream's parts, and adds the
+    binaural beat (`fx/Binaural.h`) after the room. Loop lengths must not line up within an hour,
+    and a forecast note drawn solid must be played (`TestDream` checks both). The forecast reaches
+    the app through a sequence count, never a lock. The band and a dream stop each other.
   - Those parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
     Off leave them alone, so a change of patch cannot stop the band. Building a part builds a piano
     model, so the app builds them off the main thread at the first Play, not at launch.

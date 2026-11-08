@@ -25,6 +25,10 @@ A new feature belongs here if it passes all three:
 3. **It helps on stage.** It needs no wheels, no second pedal and no menu diving mid-song. The
    setup is an ES120 with one on/off pedal.
 
+The second exception, on trial since 2026-11-08: **Dream**, music that plays itself for listening
+or sleep. Like the band it is a player and not a sequencer: a mood, a key, a density and a timer,
+and nothing else to set. It plays on the band's parts, so the keyboard stays the player's.
+
 **Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
 depend on what the engine can do, and every physics change means re-checking them. Real-time
 reliability comes before everything: a click or a late note cannot be taken back on stage. Stages 0
@@ -237,6 +241,20 @@ work, M a few days, L a week or more.
 - [x] **Fitted to a sampled grand.** Midnight Grand and Midnight Felt. See "Comparison with a
       sampled grand" in `CALIBRATION.md`, which lists what a patch could not reach.
 - [x] **Demos.** A button that plays seven recorded pieces made from the instrument's own patches.
+- [ ] **Dream (trial, 2026-11-08).** Slow music that plays itself, on the band's parts
+      (`engine/src/band/Dream`, the Dream button on the Band page). Eno-style phrase loops of
+      lengths that never line up, over a pad that rests on a chord for half a minute, with the
+      mood's own room and surroundings.
+  - [x] Seven moods: Sleep, Drift, Night, Ocean, Morning, Cathedral, Deep Space.
+  - [x] Variety: each piece picks its sounds, mode, surroundings and loop lengths from its seed;
+        sections every few minutes move the energy, rest the phrases or lift them an octave, and
+        wander to a neighbouring key and back; chords take colours and phrases take shapes.
+  - [x] Key, Density, a sleep timer that fades out, New Piece, and kept pieces.
+  - [x] Tuning (440, 432, or 174 Hz home on F) and binaural beats (delta, theta, alpha).
+  - [x] A timeline: the notes fall onto the keys they will sound on, with the chord coming next.
+        The engine forecasts 24 s ahead; what it shows solid, it plays (`TestDream` checks).
+  - [ ] An hour rendered to a file from the app (the command line can already:
+        `hk_render --dream Sleep --length 3600`).
 - [ ] **Compare and undo.** A/B between two versions of a sound, and undo for knob changes. (M)
 - [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
 

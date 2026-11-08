@@ -497,6 +497,77 @@ void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out);
 void hk_engine_band_set_balance(hk_engine* engine, float balance);
 float hk_engine_band_get_balance(const hk_engine* engine);
 
+/* ---- Dream: slow music that plays itself -------------------------------------------------------- */
+
+/** A mood: what a dream plays with, and in what mode. */
+typedef struct hk_dream_mood_info {
+    const char* name;
+    const char* description;
+} hk_dream_mood_info;
+
+typedef struct hk_dream_settings {
+    int32_t mood;        /**< Applies from the next play. */
+    int32_t key;         /**< Home, 0 (C) to 11. A change waits for the next chord. */
+    float density;       /**< 0 sparse .. 1 fuller. */
+    float minutes;       /**< Fades out and stops after this long; 0 goes on. */
+    uint32_t seed;       /**< The same seed and settings play the same piece. Applies from the next play. */
+    float a4_hz;         /**< Tuning of the dream's parts, 415..466; 440 is concert pitch. */
+    float beat_hz;       /**< A binaural beat between the ears (headphones), or 0 for none. */
+} hk_dream_settings;
+
+typedef struct hk_dream_status {
+    bool playing;
+    bool ending;         /**< Fading out. */
+    double seconds;      /**< Since it started. */
+    float level;         /**< 1 while playing, falling to 0 through the fade. */
+    uint32_t chord_notes; /**< The chord, a bit per pitch class from C (bit 0); 0 if none. */
+    int32_t chord_root;  /**< 0 (C) to 11, or -1. */
+    uint32_t scale_notes; /**< The mode in its key, as pitch classes; 0 if not playing. */
+    int32_t home;        /**< Home now, 0 (C) to 11: it wanders to a neighbouring key and back. -1 if stopped. */
+} hk_dream_status;
+
+int32_t hk_dream_mood_count(void);
+bool hk_dream_get_mood(int32_t index, hk_dream_mood_info* out);
+/**
+ * What a piece of a mood is made of, such as "Midnight Felt, Velvet Pad and Tiny Chimes, in rain
+ * on the roof", with a terminating zero. Returns the full length.
+ */
+int32_t hk_dream_describe(int32_t mood, uint32_t seed, char* out, int32_t capacity);
+/** What a dream plays: a note of one of its voices, or a chord. */
+typedef enum hk_dream_event_kind {
+    HK_DREAM_PHRASE = 0,
+    HK_DREAM_PAD = 1,
+    HK_DREAM_DRONE = 2,
+    HK_DREAM_GLINT = 3,
+    HK_DREAM_CHORD = 4
+} hk_dream_event_kind;
+
+typedef struct hk_dream_event {
+    double at;             /**< Seconds on the dream's clock (hk_dream_status.seconds). */
+    float length;          /**< Seconds it sounds; for a chord, until the next one. */
+    float certainty;       /**< 1 will play as shown; less, it may yet change or not come. */
+    uint32_t chord_notes;  /**< A chord's notes, a bit per pitch class from C. */
+    int32_t midi;          /**< A note's MIDI number, or a chord's root, 0 (C) to 11. */
+    int32_t voice;         /**< 0..3. */
+    int32_t kind;          /**< hk_dream_event_kind. */
+} hk_dream_event;
+
+/**
+ * What the dream is playing and will play in the next 24 seconds, so it can be drawn ahead and
+ * played along with. Any thread. `now_seconds` receives the dream's clock when the list was made.
+ * @return How many events were written.
+ */
+int32_t hk_engine_dream_get_events(const hk_engine* engine, hk_dream_event* out, int32_t capacity, double* now_seconds);
+/** Safe from any thread. */
+void hk_engine_dream_set_settings(hk_engine* engine, const hk_dream_settings* settings);
+/** Starts a new piece on the band's parts, stopping the band. Control thread: it sets up the parts. */
+void hk_engine_dream_play(hk_engine* engine);
+/** Fades out over `seconds`, then stops. Safe from any thread. */
+void hk_engine_dream_end(hk_engine* engine, float seconds);
+/** Stops at once. Safe from any thread. */
+void hk_engine_dream_stop(hk_engine* engine);
+void hk_engine_dream_get_status(const hk_engine* engine, hk_dream_status* out);
+
 /** Turns the load guard on or off: near a deadline it fades the quietest voices instead of clicking. */
 void hk_engine_set_load_guard(hk_engine* engine, bool enabled);
 
