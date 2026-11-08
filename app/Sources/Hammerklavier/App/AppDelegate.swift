@@ -20,11 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Unattended debug screenshots must not steal focus from whatever
         // the person at the Mac is doing (see DebugLaunchOptions).
         if !DebugLaunchOptions.staysInBackground { NSApp.activate() }
-        if DebugLaunchOptions.floatsWindow {
+        if DebugLaunchOptions.floatsWindow || DebugLaunchOptions.windowSize != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 for window in NSApp.windows {
-                    window.level = .floating
-                    window.orderFrontRegardless()
+                    if let size = DebugLaunchOptions.windowSize { window.setContentSize(size) }
+                    if DebugLaunchOptions.floatsWindow {
+                        window.level = .floating
+                        window.orderFrontRegardless()
+                    }
                 }
             }
         }

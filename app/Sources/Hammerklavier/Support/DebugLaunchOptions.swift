@@ -16,6 +16,7 @@ import Foundation
 ///     HK_PAGE=effects          show this parameter page (sound, body, mod, effects, ambience, band, keyboard)
 ///     HK_NOTES=57,60,64,67     hold these MIDI notes
 ///     HK_FLOAT=1               float the window in front without taking focus, so it keeps drawing
+///     HK_WINDOW=1180x760       size the window's content to this (the smallest it can be is 1180x760)
 ///     HK_MUTE=1                run the engine and meters, but send nothing to the speakers
 ///     HK_ADVANCED=1            switch every card to its advanced view
 ///     HK_RECORD=2              record a take of this many seconds in every format
@@ -35,6 +36,11 @@ enum DebugLaunchOptions {
     static var isMuted: Bool { value("HK_MUTE") == "1" }
 
     static var floatsWindow: Bool { value("HK_FLOAT") == "1" }
+
+    static var windowSize: CGSize? {
+        let sides = value("HK_WINDOW")?.split(separator: "x").compactMap { Double($0) } ?? []
+        return sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : nil
+    }
 
     static var opensLibrary: Bool { value("HK_OPEN_LIBRARY") == "1" }
 

@@ -90,28 +90,23 @@ struct ParameterArea: View {
             // The spectrum takes the room the cards leave. It is off unless asked for, but the
             // Effects & Room page has it whenever it fits: that is where the EQ and tone controls
             // are. There it gives way before the controls would have to scroll.
-            Group {
-                if showsSpectrum {
-                    VStack(spacing: 10) {
-                        fittedContent(page: page, cards: cards)
-                            .layoutPriority(1)  // the controls first; the spectrum gets what is left
-                        spectrum
-                    }
-                } else if page == .effects {
-                    ViewThatFits(in: .vertical) {
-                        VStack(spacing: 10) {
-                            pageContent(page: page, cards: cards)
-                                .layoutPriority(1)
-                            spectrum
-                        }
-                        fittedContent(page: page, cards: cards)
-                    }
-                } else {
-                    fittedContent(page: page, cards: cards)
+            //
+            // Measured once per layout rather than with ViewThatFits: that lays the whole page out
+            // once per candidate, every time anything in the window changes size, and kept the main
+            // thread half busy with nothing playing.
+            ControlsOverSpectrum(spacing: 10, spectrumHeight: Self.spectrumMinHeight...Self.spectrumMaxHeight,
+                                 keepsSpectrum: showsSpectrum) {
+                ScrollView(.vertical) { pageContent(page: page, cards: cards) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.automatic)
+                if showsSpectrum || page == .effects {
+                    SpectrumView()
+                        .clipped()
+                        .transition(.opacity)
                 }
             }
+            // A new page appears at once; a new instrument's cards and an opened card still move.
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: instrument)
-            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: page)
             .animation(.spring(response: 0.45, dampingFraction: 0.88), value: controller.advancedGroups)
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -122,22 +117,6 @@ struct ParameterArea: View {
     }
 
     @State private var macroCanvas = MacroCanvas()
-
-    private var spectrum: some View {
-        SpectrumView()
-            .frame(minHeight: Self.spectrumMinHeight, maxHeight: Self.spectrumMaxHeight)
-            .transition(.opacity)
-    }
-
-    /// The page, or the page in a scroll view if it is taller than the space, so the regions
-    /// around it never move.
-    private func fittedContent(page: ParameterPage, cards: [(String, [ParameterState], Bool)]) -> some View {
-        ViewThatFits(in: .vertical) {
-            pageContent(page: page, cards: cards)
-            ScrollView(.vertical) { pageContent(page: page, cards: cards) }
-                .scrollIndicators(.automatic)
-        }
-    }
 
     @AppStorage("showsSpectrum") private var showsSpectrum = false
 
@@ -170,20 +149,21 @@ private struct ParameterPagePicker: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            // Eight tabs and the transport only just fit the narrowest window, so they close up if not.
-            ViewThatFits(in: .horizontal) {
-                tabs(spacing: 14, tracking: 1.6)
-                tabs(spacing: 10, tracking: 0.9)
-                tabs(spacing: 8, tracking: 0.3)
-            }
+            // The tabs and the transport only just fit the narrowest window, so the tabs close up
+            // when there is less room.
+            tabs
+                .layoutPriority(1)
             Spacer(minLength: 0)
             SpectrumToggle(isForced: shownPage == .effects)
             TransportBar()
         }
     }
 
-    private func tabs(spacing: CGFloat, tracking: CGFloat) -> some View {
-        HStack(spacing: spacing) {
+    /// Letter spacing of the tab names: as wide as the narrowest window allows.
+    private static let tracking: CGFloat = 0.9
+
+    private var tabs: some View {
+        TabRowLayout(spacing: 6...14) {
             ForEach(ParameterPage.available(for: controller.instrument)) { page in
                 let isSelected = shownPage == page
                 Button {
@@ -191,7 +171,7 @@ private struct ParameterPagePicker: View {
                 } label: {
                     Text(page.rawValue.lowercased())
                         .font(Typography.groupLabel)
-                        .tracking(tracking)
+                        .tracking(Self.tracking)
                         .lineLimit(1)
                         .fixedSize()
                         .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
@@ -233,5 +213,80 @@ private struct SpectrumToggle: View {
               : showsSpectrum ? "Hide the spectrum" : "Show the spectrum under the controls")
         .accessibilityLabel("Spectrum")
         .accessibilityValue(isShown ? "Shown" : "Hidden")
+    }
+}
+
+/// The page's controls, with the spectrum under them in the room they leave.
+///
+/// The controls are measured once at the width given. The spectrum shows only if the room left is
+/// at least the smallest it can be drawn, so it gives way before the controls would scroll, unless
+/// the player asked to keep it: then it stays at its smallest and the controls scroll instead.
+/// With one subview this is simply the controls, filling the region.
+struct ControlsOverSpectrum: Layout {
+    var spacing: CGFloat
+    var spectrumHeight: ClosedRange<CGFloat>
+    var keepsSpectrum: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let controls = subviews.first else { return .zero }
+        let ideal = controls.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width, height: proposal.height ?? ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let controls = subviews.first else { return }
+        var spectrum: CGFloat = 0
+        var controlsHeight = bounds.height
+        if subviews.count > 1 {
+            let needed = controls.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            let room = bounds.height - needed - spacing
+            if room >= spectrumHeight.lowerBound {
+                spectrum = min(room, spectrumHeight.upperBound)
+                controlsHeight = needed  // the spectrum sits right under the cards
+            } else if keepsSpectrum {
+                spectrum = spectrumHeight.lowerBound
+                controlsHeight = max(bounds.height - spectrum - spacing, 0)
+            }
+        }
+        controls.place(at: bounds.origin, anchor: .topLeading,
+                       proposal: ProposedViewSize(width: bounds.width, height: controlsHeight))
+        for index in subviews.indices.dropFirst() {
+            // A spectrum with no room is placed at no size, which draws nothing.
+            subviews[index].place(at: CGPoint(x: bounds.minX, y: bounds.minY + controlsHeight + (spectrum > 0 ? spacing : 0)),
+                                  anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: spectrum))
+        }
+    }
+}
+
+/// The page tabs in a row, as far apart as the room allows within `spacing`.
+private struct TabRowLayout: Layout {
+    var spacing: ClosedRange<CGFloat>
+
+    private func widths(_ subviews: Subviews) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.unspecified).width }
+    }
+
+    private func gap(for width: CGFloat?, widths: [CGFloat]) -> CGFloat {
+        guard widths.count > 1 else { return 0 }
+        guard let width, width.isFinite else { return spacing.upperBound }
+        let free = (width - widths.reduce(0, +)) / CGFloat(widths.count - 1)
+        return min(max(free, spacing.lowerBound), spacing.upperBound)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = widths(subviews)
+        let gap = gap(for: proposal.width, widths: widths)
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: widths.reduce(0, +) + gap * CGFloat(max(widths.count - 1, 0)), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = widths(subviews)
+        let gap = gap(for: bounds.width, widths: widths)
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+            x += width + gap
+        }
     }
 }
