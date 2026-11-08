@@ -242,7 +242,7 @@ work, M a few days, L a week or more.
       sampled grand" in `CALIBRATION.md`, which lists what a patch could not reach.
 - [x] **Demos.** A button that plays seven recorded pieces made from the instrument's own patches.
 - [ ] **Dream (trial, 2026-11-08).** Slow music that plays itself, on the band's parts
-      (`engine/src/band/Dream`, the Dream button on the Band page). Eno-style phrase loops of
+      (`engine/src/band/Dream`, a tab of its own beside Band). Eno-style phrase loops of
       lengths that never line up, over a pad that rests on a chord for half a minute, with the
       mood's own room and surroundings.
   - [x] Seven moods: Sleep, Drift, Night, Ocean, Morning, Cathedral, Deep Space.

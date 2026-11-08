@@ -10,6 +10,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     case effects = "Effects & Room"
     case ambience = "Ambience"
     case band = "Band"
+    case dream = "Dream"
     case keyboard = "Keyboard & Tuning"
 
     var id: String { rawValue }
@@ -127,6 +128,8 @@ struct ParameterArea: View {
     private func pageContent(page: ParameterPage, cards: [(String, [ParameterState], Bool)]) -> some View {
         if page == .band {
             BandPage()
+        } else if page == .dream {
+            DreamPage()
         } else {
             CardFlowLayout(spacing: 12) {
                 ForEach(cards, id: \.0) { name, parameters, hasAdvanced in

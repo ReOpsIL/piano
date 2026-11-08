@@ -285,6 +285,7 @@ final class EngineController {
         }
         if let part = DebugLaunchOptions.part { selectPart(part) }
         if let page = DebugLaunchOptions.page { parameterPage = page }
+        if DebugLaunchOptions.startsDream { parameterPage = .dream }
         if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
         if DebugLaunchOptions.opensStageView { isStageViewOpen = true }

@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Dream: choose a mood, press Play, and let it play. It shares the Band page, since it plays on
-/// the band's parts; the button at the right of each switches between them.
+/// Dream: choose a mood, press Play, and let it play. A page of its own beside Band: it plays on
+/// the band's parts, so starting either stops the other.
 struct DreamPage: View {
     @Environment(EngineController.self) private var controller
-    let showBand: () -> Void
 
     @State private var isNaming = false
     @State private var name = ""
@@ -44,8 +43,6 @@ struct DreamPage: View {
                             .monospacedDigit()
                             .help(dream.remainingSeconds == nil ? "Playing for" : "Time left")
                     }
-                    DreamCapsuleButton(title: "BAND", symbol: "guitars", action: showBand)
-                        .help("The backing band")
                 }
                 HStack(spacing: 10) {
                     BandMenu(title: "", value: "Tuning: " + dream.saved.tuning.title, id: "dream-tuning", width: 150,
@@ -234,7 +231,7 @@ private struct DreamToggle: View {
     }
 }
 
-/// A small capsule button of the band and dream pages.
+/// A small capsule button of the Dream page.
 struct DreamCapsuleButton: View {
     let title: String
     let symbol: String
