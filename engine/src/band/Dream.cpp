@@ -5,6 +5,7 @@
 #include "band/Dream.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numeric>
 
@@ -119,6 +120,18 @@ bool restsOn(const std::array<int8_t, 7>& mode, int32_t degree) noexcept {
 
 std::span<const DreamMood> dreamMoods() noexcept { return kMoods; }
 
+int32_t dreamRightNote(int32_t midi, uint32_t scale, uint32_t chord) noexcept {
+    const auto in = [](uint32_t set, int32_t m) { return (set >> (((m % 12) + 12) % 12) & 1u) != 0; };
+    if (scale == 0 || in(scale, midi)) return midi;
+    for (int32_t away = 1; away < 12; ++away) {
+        const bool up = in(scale, midi + away), down = in(scale, midi - away);
+        if (up && down) return in(chord, midi - away) && !in(chord, midi + away) ? midi - away : midi + away;
+        if (up) return midi + away;
+        if (down) return midi - away;
+    }
+    return midi;
+}
+
 std::string_view dreamSceneName(int32_t scene) noexcept {
     return scene >= 0 && scene < static_cast<int32_t>(kSceneNames.size()) ? kSceneNames[static_cast<size_t>(scene)] : "";
 }
@@ -196,12 +209,16 @@ void Dream::start(double now, int32_t mood, uint32_t seed) noexcept {
     energy_ = 0.2f;  // it comes in quietly, whatever the section asks for
     energyTarget_ = 0.4f;
     wander_ = 0;
+    room_ = 1.0f;
+    phraseCount_ = 0;
+    followAt_ = -1.0;
     beginSection(now);
     for (int32_t i = 0; i < kLoops; ++i) {
         Loop& loop = loops_[static_cast<size_t>(i)];
         loop.length = plan_.loopSeconds[static_cast<size_t>(i)];
         loop.start = now + 2.5 + i * (4.0 + 3.0 * uniform());
         loop.cursor = 0;
+        loop.echoCount = 0;
         writePhrase(loop);
         roll(loop);
     }
@@ -306,6 +323,7 @@ void Dream::tick(double now, const DreamSettings& settings, Sink& sink) noexcept
 
     const DreamMood& mood = moodInfo();
     const double horizon = now + kLookahead;
+    listen(now, dt, horizon);
     while (chordEnds_ <= horizon) changeChord(chordEnds_);
 
     const float e = energy();
@@ -317,16 +335,12 @@ void Dream::tick(double now, const DreamSettings& settings, Sink& sink) noexcept
                 // Each note is worked out as it comes due, so it is in the key and over the chord of
                 // that moment, not of when the loop came round.
                 for (;;) {
-                    if (loop.cursor >= loop.count) {
-                        evolve(loop);
-                        loop.start += loop.length;
-                        loop.cursor = 0;
-                        roll(loop);
-                    }
+                    if (loop.cursor >= loop.count) nextRound(loop);
                     const PhraseNote& n = loop.notes[static_cast<size_t>(loop.cursor)];
                     const double at = loop.start + static_cast<double>(n.offset);
                     if (at > horizon) break;
-                    if (!resting_ && loop.plays[static_cast<size_t>(loop.cursor)]) playNote(voice, n, at);
+                    // The player's phrase comes back even in a section that rests.
+                    if ((!resting_ || n.yours) && loop.plays[static_cast<size_t>(loop.cursor)]) playNote(voice, n, at);
                     ++loop.cursor;
                 }
             }
@@ -346,11 +360,11 @@ uint32_t Dream::push(const Event& event) noexcept {
     return event.id;
 }
 
-uint32_t Dream::note(int32_t voice, int32_t midi, float velocity, double at, double length) noexcept {
+uint32_t Dream::note(int32_t voice, int32_t midi, float velocity, double at, double length, bool yours) noexcept {
     if (midi < 0 || midi >= kNotes || eventCount_ + 2 > kMaxEvents) return 0;
     const uint32_t id = nextId_++;
     push({at, id, std::clamp(velocity, 0.05f, 1.0f), static_cast<float>(length), static_cast<int16_t>(midi),
-          static_cast<uint8_t>(voice), EventKind::On});
+          static_cast<uint8_t>(voice), EventKind::On, yours});
     if (length > 0.0) push({at + length, id, 0.0f, 0.0f, static_cast<int16_t>(midi), static_cast<uint8_t>(voice), EventKind::Off});
     return id;
 }
@@ -375,7 +389,7 @@ void Dream::fire(double now, Sink& sink) noexcept {
             sink.noteOn(event.voice, event.midi, event.velocity);
             owners[midi] = event.id;
             if (event.length > 0.0f) {
-                played_[static_cast<size_t>(playedNext_)] = {event.at - origin_, event.length, event.midi, event.voice};
+                played_[static_cast<size_t>(playedNext_)] = {event.at - origin_, event.length, event.midi, event.voice, event.yours};
                 playedNext_ = (playedNext_ + 1) % static_cast<int32_t>(played_.size());
             }
         } else if (owners[midi] == event.id) {
@@ -537,7 +551,7 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
     for (const Played& p : played_) {
         if (p.at + static_cast<double>(p.length) > now - 1.0) {
             const bool glint = mood.voices[p.voice].role == DreamRole::Glints;
-            add({p.at, p.length, 1.0f, 0, p.midi, p.voice, glint ? DreamEvent::Glint : DreamEvent::Phrase});
+            add({p.at, p.length, 1.0f, 0, p.midi, p.voice, glint ? DreamEvent::Glint : DreamEvent::Phrase, p.yours});
         }
     }
     for (int32_t i = 0; i < eventCount_; ++i) {
@@ -545,13 +559,12 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
         const DreamRole role = mood.voices[e.voice].role;
         if (e.kind != EventKind::On || (role != DreamRole::Phrases && role != DreamRole::Glints)) continue;
         add({e.at - origin_, e.length, 1.0f, 0, e.midi, e.voice,
-             role == DreamRole::Glints ? DreamEvent::Glint : DreamEvent::Phrase});
+             role == DreamRole::Glints ? DreamEvent::Glint : DreamEvent::Phrase, e.yours});
     }
 
     // The loops ahead: this round as decided, later rounds as they stand now. Past the chord or the
     // section, a note may yet move or rest.
-    const float e = energy();
-    const int32_t heard = 1 + (e >= 0.34f ? 1 : 0) + (e >= 0.67f ? 1 : 0);
+    const int32_t heard = heardLoops();
     const double settled = std::min(chordEnds_, sectionEnds_);
     for (int32_t voice = 0; voice < kVoices; ++voice) {
         const DreamVoice& v = mood.voices[static_cast<size_t>(voice)];
@@ -563,23 +576,30 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
                      DreamEvent::Glint});
             }
         }
-        if (v.role != DreamRole::Phrases || resting_) continue;
+        if (v.role != DreamRole::Phrases) continue;
         for (int32_t index = 0; index < kLoops; ++index) {
             const Loop& loop = loops_[static_cast<size_t>(index)];
+            const bool echoing = loop.echoCount > 0;
             for (int32_t round = 0; round < 4; ++round) {
-                if (round > 0 && index >= heard) break;
+                // The player's phrase is played in full the first time it comes round.
+                const bool echo = echoing && round > 0;
+                const bool sure = round == 0 || (echo && round == 1);
+                if (!sure && index >= heard) break;
                 const double start = loop.start + static_cast<double>(round) * loop.length;
                 if (start - origin_ > until) break;
-                for (int32_t n = round == 0 ? loop.cursor : 0; n < loop.count; ++n) {
-                    const PhraseNote& note = loop.notes[static_cast<size_t>(n)];
+                const auto& notes = echo ? loop.echo : loop.notes;
+                const int32_t count = echo ? loop.echoCount : loop.count;
+                for (int32_t n = round == 0 ? loop.cursor : 0; n < count; ++n) {
+                    const PhraseNote& note = notes[static_cast<size_t>(n)];
                     const double at = start + static_cast<double>(note.offset);
                     if (at - origin_ > until) break;
                     if (round == 0 && !loop.plays[static_cast<size_t>(n)]) continue;
+                    if (resting_ && !note.yours) continue;
                     // Exact until the chord changes; after, the pad may move it by a semitone.
-                    const float certainty = round > 0 ? 0.4f : at < settled ? 1.0f : 0.75f;
+                    const float certainty = !sure ? 0.4f : at < settled ? 1.0f : 0.75f;
                     add({at - origin_, note.length, certainty, 0,
                          static_cast<int16_t>(avoidClash(pitch(v.octave + lift_, note.degree))), static_cast<uint8_t>(voice),
-                         DreamEvent::Phrase});
+                         DreamEvent::Phrase, note.yours});
                 }
             }
         }
@@ -717,9 +737,12 @@ void Dream::roll(Loop& loop) noexcept {
     // One loop when sparse, all three when full; the others keep their time in silence.
     const float e = energy();
     const auto index = static_cast<int32_t>(&loop - loops_.data());
-    const bool heard = index < 1 + (e >= 0.34f ? 1 : 0) + (e >= 0.67f ? 1 : 0);
+    const bool heard = index < heardLoops();
     const float chance = 0.5f + 0.45f * e;
-    for (bool& plays : loop.plays) plays = uniform() < chance && heard;
+    // Four draws for the loop's own phrases, as before echoes could be longer, so every piece kept
+    // still plays as it did.
+    const int32_t draws = std::max(loop.count, 4);
+    for (int32_t i = 0; i < draws; ++i) loop.plays[static_cast<size_t>(i)] = uniform() < chance && heard;
 }
 
 void Dream::playNote(int32_t voice, const PhraseNote& n, double at) noexcept {
@@ -727,7 +750,7 @@ void Dream::playNote(int32_t voice, const PhraseNote& n, double at) noexcept {
     const int32_t octave = moodInfo().voices[static_cast<size_t>(voice)].octave + lift_;
     const double when = at + 0.04 * (uniform() - 0.5);
     note(voice, avoidClash(pitch(octave, n.degree)), n.velocity * (0.85f + 0.3f * uniform()) * (0.85f + 0.3f * e), when,
-         static_cast<double>(n.length));
+         static_cast<double>(n.length), n.yours);
 }
 
 void Dream::evolve(Loop& loop) noexcept {
@@ -741,11 +764,13 @@ void Dream::evolve(Loop& loop) noexcept {
         for (int32_t i = 0; i < loop.count; ++i) {
             PhraseNote& n = loop.notes[static_cast<size_t>(i)];
             n.degree = static_cast<int8_t>(std::clamp(n.degree + step, 0, kHighestDegree));
+            n.yours = false;
         }
     } else if (change < 0.38f) {
         PhraseNote& n = loop.notes[static_cast<size_t>(uniform() * (static_cast<float>(loop.count) - 0.001f))];
         const int32_t moves[] = {-2, -1, 1, 2};
         n.degree = static_cast<int8_t>(std::clamp(n.degree + moves[static_cast<size_t>(uniform() * 3.99f)], 0, kHighestDegree));
+        n.yours = false;
     } else if (change < 0.48f) {
         PhraseNote& n = loop.notes[static_cast<size_t>(uniform() * (static_cast<float>(loop.count) - 0.001f))];
         n.offset = std::max(0.0f, n.offset + 0.8f * (uniform() - 0.5f));
@@ -761,6 +786,178 @@ void Dream::glint(int32_t voice, double at) noexcept {
     // Root, third or fifth, chosen a glint ahead so it can be shown coming.
     note(voice, pitch(octave, degree_ + nextGlintStep_), 0.3f + 0.15f * uniform(), at, 4.0 + 5.0 * uniform());
     nextGlintStep_ = 2 * static_cast<int32_t>(uniform() * 2.99f);
+}
+
+// ---- The player at the keyboard ---------------------------------------------------------------
+
+void Dream::hear(int32_t midi, float velocity, bool on, double now) noexcept {
+    if (midi < 0 || midi >= kNotes) return;
+    const auto m = static_cast<size_t>(midi);
+    if (on) {
+        if (!heard_[m]) ++heardCount_;
+        heard_[m] = true;
+        lastHeard_ = now;
+        followAt_ = now + 0.12;  // the notes of a chord are never quite together
+        if (playing_ && phraseCount_ < kPhraseNotes) {
+            phrase_[static_cast<size_t>(phraseCount_++)] = {now, -1.0, velocity, static_cast<int16_t>(midi)};
+        }
+        return;
+    }
+    if (heard_[m]) --heardCount_;
+    heard_[m] = false;
+    for (int32_t i = 0; i < phraseCount_; ++i) {
+        Heard& h = phrase_[static_cast<size_t>(i)];
+        if (h.midi == midi && h.off < 0.0) h.off = now;
+    }
+}
+
+bool Dream::hearing() const noexcept { return heardCount_ > 0 || now_ - lastHeard_ < kHearSeconds; }
+
+float Dream::room(int32_t voice) const noexcept {
+    if (!playing_ || voice < 0 || voice >= kVoices) return 1.0f;
+    const DreamRole role = moodInfo().voices[static_cast<size_t>(voice)].role;
+    return role == DreamRole::Phrases || role == DreamRole::Glints ? room_ : 1.0f;
+}
+
+int32_t Dream::heardLoops() const noexcept {
+    const float e = energy();
+    return 1 + (e >= 0.34f ? 1 : 0) + (e >= 0.67f ? 1 : 0);
+}
+
+void Dream::listen(double now, double dt, double horizon) noexcept {
+    const uint32_t flags = settings_.listen;
+    const bool playing = hearing();
+
+    // Making room: down in a third of a second as you start, back in a second or two after.
+    const float target = (flags & kDreamMakeRoom) != 0 && playing ? kRoomGain : 1.0f;
+    const double seconds = target < room_ ? 0.3 : 1.5;
+    room_ += (target - room_) * static_cast<float>(1.0 - std::exp(-dt / seconds));
+    if (std::abs(room_ - target) < 1e-3f) room_ = target;
+
+    // A chord of the key held down: the pad moves to it at once.
+    if (followAt_ >= 0.0 && now >= followAt_) {
+        followAt_ = -1.0;
+        if ((flags & kDreamFollowChords) != 0 && degree_ >= 0) {
+            const int32_t wanted = heldDegree();
+            if (wanted >= 0 && wanted != degree_) {
+                nextDegree_ = wanted;
+                changeChord(now);
+            }
+        }
+    }
+
+    // Waiting: the chord stays while you play, though not past two and a half of its usual length.
+    if ((flags & kDreamWaitForMe) != 0 && playing && degree_ >= 0 && chordEnds_ <= horizon + 0.5 &&
+        chordEnds_ - chordStarted_ < 2.5 * static_cast<double>(plan_.chordSeconds)) {
+        chordEnds_ = horizon + 0.5;
+    }
+
+    // A phrase ends with a silence; then it is echoed, or forgotten.
+    if (phraseCount_ > 0 && heardCount_ == 0 && now - lastHeard_ >= kEchoGap) {
+        if ((flags & kDreamEchoMe) != 0 && phraseCount_ >= 2) echoPhrase(now);
+        phraseCount_ = 0;
+    }
+}
+
+int32_t Dream::heldDegree() const noexcept {
+    if (heardCount_ < 2) return -1;
+    uint32_t held = 0;
+    int32_t lowest = -1;
+    for (int32_t m = 0; m < kNotes; ++m) {
+        if (!heard_[static_cast<size_t>(m)]) continue;
+        held |= 1u << (m % 12);
+        if (lowest < 0) lowest = m % 12;
+    }
+    const auto& mode = moodInfo().modes[static_cast<size_t>(plan_.mode)];
+    int32_t best = -1, bestScore = 0;
+    for (int32_t d = 0; d < 7; ++d) {
+        if (!restsOn(mode, d)) continue;
+        uint32_t triad = 0;
+        for (int32_t step = 0; step <= 4; step += 2) triad |= 1u << ((key_ + mode[static_cast<size_t>((d + step) % 7)]) % 12);
+        const int32_t root = (key_ + mode[static_cast<size_t>(d)]) % 12;
+        const int32_t matches = std::popcount(held & triad);
+        const int32_t extras = std::popcount(held & ~triad);
+        if (matches < 2 || extras >= matches) continue;
+        // The notes it shares first, then the bass, then staying where it is.
+        const int32_t score = 4 * matches - 3 * extras + (lowest == root ? 3 : 0) + (d == degree_ ? 1 : 0);
+        if (score > bestScore) {
+            best = d;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+void Dream::echoPhrase(double now) noexcept {
+    const DreamMood& mood = moodInfo();
+    int32_t voice = -1;
+    for (int32_t v = 0; v < kVoices && voice < 0; ++v) {
+        if (mood.voices[static_cast<size_t>(v)].role == DreamRole::Phrases) voice = v;
+    }
+    if (voice < 0) return;
+    // The loop heard now that can play it soonest, so it is not long in coming back: one whose
+    // round has not begun takes it in that round, the others in the next.
+    Loop* target = nullptr;
+    double soonest = 0.0;
+    const int32_t heard = heardLoops();
+    for (int32_t i = 0; i < heard; ++i) {
+        Loop& loop = loops_[static_cast<size_t>(i)];
+        const bool waiting = loop.cursor == 0 && loop.start > now + kLookahead + 0.5;
+        const double at = waiting ? loop.start : loop.start + loop.length;
+        if (target == nullptr || at < soonest) {
+            target = &loop;
+            soonest = at;
+        }
+    }
+    if (target == nullptr) return;
+    const bool thisRound = target->cursor == 0 && target->start > now + kLookahead + 0.5;
+
+    const int32_t octave = mood.voices[static_cast<size_t>(voice)].octave + lift_;
+    const double first = phrase_[0].at;
+    const double span = phrase_[static_cast<size_t>(phraseCount_ - 1)].at - first;
+    // A phrase longer than the loop has room for is played faster.
+    const double scale = std::min(1.0, 0.6 * target->length / std::max(span, 1e-3));
+    for (int32_t i = 0; i < phraseCount_; ++i) {
+        const Heard& h = phrase_[static_cast<size_t>(i)];
+        // The nearest degree of the mode, then into the dream's own register, an octave at a time.
+        int32_t degree = 0;
+        int32_t distance = 1 << 20;
+        for (int32_t d = -28; d <= kHighestDegree + 28; ++d) {
+            const int32_t away = std::abs(pitch(octave, d) - h.midi);
+            if (away < distance) {
+                distance = away;
+                degree = d;
+            }
+        }
+        while (degree < 0) degree += 7;
+        while (degree > kHighestDegree) degree -= 7;
+        const double held = (h.off < 0.0 ? now : h.off) - h.at;
+        target->echo[static_cast<size_t>(i)] = {0.2f + static_cast<float>((h.at - first) * scale), static_cast<int8_t>(degree),
+                                                std::clamp(0.18f + 0.3f * h.velocity, 0.2f, 0.5f),
+                                                std::clamp(static_cast<float>(held) * 1.5f + 2.0f, 3.0f, 7.0f), true};
+    }
+    target->echoCount = phraseCount_;
+    if (thisRound) {
+        // In this round, which has not begun: it takes the place of what the loop was to play.
+        target->notes = target->echo;
+        target->count = target->echoCount;
+        target->echoCount = 0;
+        std::fill(target->plays.begin(), target->plays.end(), true);
+    }
+}
+
+void Dream::nextRound(Loop& loop) noexcept {
+    loop.start += loop.length;
+    loop.cursor = 0;
+    if (loop.echoCount > 0) {
+        loop.notes = loop.echo;
+        loop.count = loop.echoCount;
+        loop.echoCount = 0;
+        std::fill(loop.plays.begin(), loop.plays.end(), true);
+        return;
+    }
+    evolve(loop);
+    roll(loop);
 }
 
 }  // namespace hk

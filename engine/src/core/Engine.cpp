@@ -294,6 +294,7 @@ void Engine::setDreamSettings(int32_t mood, const DreamSettings& settings, uint3
     if (std::isfinite(settings.density)) dreamDensity_.store(std::clamp(settings.density, 0.0f, 1.0f), std::memory_order_relaxed);
     if (std::isfinite(settings.minutes)) dreamMinutes_.store(std::max(settings.minutes, 0.0f), std::memory_order_relaxed);
     dreamSeed_.store(seed, std::memory_order_relaxed);
+    dreamListen_.store(settings.listen, std::memory_order_relaxed);
     if (std::isfinite(beatHz)) dreamBeat_.store(std::clamp(beatHz, 0.0f, 40.0f), std::memory_order_relaxed);
     if (std::isfinite(a4Hz)) {
         const float a4 = std::clamp(a4Hz, 415.0f, 466.0f);
@@ -595,6 +596,7 @@ DreamSettings Engine::readDreamSettings() const noexcept {
     s.key = dreamKey_.load(std::memory_order_relaxed);
     s.density = dreamDensity_.load(std::memory_order_relaxed);
     s.minutes = dreamMinutes_.load(std::memory_order_relaxed);
+    s.listen = dreamListen_.load(std::memory_order_relaxed);
     return s;
 }
 
@@ -791,8 +793,24 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                 band_.leftHand(e.index, true, readBandSettings());
                 break;
             }
-            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
-                if (routes_[p].live) routeNoteOn(p, e.index, e.value);
+            {
+                // Right notes: while a dream plays, a key outside its scale plays the nearest one in it.
+                int32_t key = e.index;
+                if (dream_.playing() && (dreamListen_.load(std::memory_order_relaxed) & kDreamRightNotes) != 0) {
+                    uint32_t chord = 0;
+                    int32_t root = 0;
+                    dream_.chord(chord, root);
+                    key = std::clamp(dreamRightNote(key + HK_FIRST_KEY, dream_.scale(), chord) - HK_FIRST_KEY, 0, kNumKeys - 1);
+                }
+                const auto k = static_cast<size_t>(key);
+                if (rightKey_[e.index] == 0) {
+                    rightKey_[e.index] = static_cast<uint8_t>(key + 1);
+                    ++rightCount_[k];
+                }
+                dream_.hear(key + HK_FIRST_KEY, e.value, true, clockSeconds_);
+                for (size_t p = 0; p < kNumKeyboardParts; ++p) {
+                    if (routes_[p].live) routeNoteOn(p, key, e.value);
+                }
             }
             break;
         case PerformanceEvent::Type::NoteOff:
@@ -803,8 +821,17 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                 band_.leftHand(e.index, false, readBandSettings());
                 break;
             }
-            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
-                if (routes_[p].live) routeNoteOff(p, e.index);
+            {
+                const int32_t key = rightKey_[e.index] > 0 ? rightKey_[e.index] - 1 : e.index;
+                const auto k = static_cast<size_t>(key);
+                if (rightKey_[e.index] > 0 && rightCount_[k] > 0) --rightCount_[k];
+                rightKey_[e.index] = 0;
+                // Two keys can sound one note: it goes on until both are up.
+                if (rightCount_[k] > 0) break;
+                dream_.hear(key + HK_FIRST_KEY, 0.0f, false, clockSeconds_);
+                for (size_t p = 0; p < kNumKeyboardParts; ++p) {
+                    if (routes_[p].live) routeNoteOff(p, key);
+                }
             }
             break;
         case PerformanceEvent::Type::Pedal:
@@ -825,6 +852,9 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             pedals_.fill(0.0f);
             capture_.addMidi(0xB0, 123, 0);
             bandKeys_.fill(false);
+            rightKey_.fill(0);
+            rightCount_.fill(0);
+            for (int32_t m = 0; m < 128; ++m) dream_.hear(m, 0.0f, false, clockSeconds_);
             // A keyboard or a patch change can send this, and neither means the band should stop.
             for (size_t p = 0; p < kNumKeyboardParts; ++p) {
                 PartRoute& route = routes_[p];
@@ -992,6 +1022,7 @@ void Engine::mixParts() noexcept {
         float pan = control.pan.load(std::memory_order_relaxed);
         if (p >= kNumKeyboardParts && dream_.playing()) {
             pan = std::clamp(pan + dream_.pan(static_cast<int32_t>(p) - kNumKeyboardParts), -1.0f, 1.0f);
+            gain *= dream_.room(static_cast<int32_t>(p) - kNumKeyboardParts);
         }
         const float targetL = gain * std::min(1.0f, 1.0f - pan);  // balance: centre stays at unity
         const float targetR = gain * std::min(1.0f, 1.0f + pan);

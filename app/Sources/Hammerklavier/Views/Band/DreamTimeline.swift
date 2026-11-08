@@ -11,6 +11,7 @@ import PianoEngine
 ///
 /// Notes the dream has decided are drawn solid. Later loop rounds, which may still change or rest,
 /// are drawn as outlines. The pad's notes are tall faint columns, and the sparkles small rings.
+/// A phrase you played, coming back through Echo Me, is green.
 struct DreamTimeline: View {
     let dream: DreamModel
 
@@ -119,17 +120,19 @@ struct DreamTimeline: View {
             guard let rect = noteRect(event, layout: layout, y: y, nowY: nowY, perSecond: perSecond, widthScale: 0.82) else { continue }
             let shape = RoundedRectangle(cornerRadius: 4, style: .continuous).path(in: rect)
             let sounding = event.at <= now
+            // Your own phrase, coming back, is green.
+            let colour = event.yours ? Palette.led : Palette.accent
             if event.certainty >= 1 {
                 if sounding {
                     gc.drawLayer { layer in
-                        layer.addFilter(.shadow(color: Palette.accent.opacity(0.6), radius: 6))
-                        layer.fill(shape, with: .color(Palette.accent.opacity(0.95)))
+                        layer.addFilter(.shadow(color: colour.opacity(0.6), radius: 6))
+                        layer.fill(shape, with: .color(colour.opacity(0.95)))
                     }
                 } else {
-                    gc.fill(shape, with: .color(Palette.accent.opacity(0.75)))
+                    gc.fill(shape, with: .color(colour.opacity(0.75)))
                 }
             } else {
-                gc.stroke(shape, with: .color(Palette.accent.opacity(0.25 + 0.4 * Double(event.certainty))),
+                gc.stroke(shape, with: .color(colour.opacity(0.25 + 0.4 * Double(event.certainty))),
                           style: StrokeStyle(lineWidth: 1.2, dash: event.certainty < 0.5 ? [3, 3] : []))
             }
         }

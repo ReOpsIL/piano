@@ -56,11 +56,27 @@ struct DreamPage: View {
                              sections: [("", DreamModel.Beat.allCases.map { ($0.rawValue, $0.title) })],
                              selected: dream.saved.beat.rawValue) { dream.setBeat(DreamModel.Beat(rawValue: $0) ?? .off) }
                         .help("A binaural beat: a soft tone in each ear, a few hertz apart, heard as a slow pulse. Needs headphones.")
+                    exportControl(dream)
                     Text(pieceLine(dream))
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    Text("PLAY ALONG")
+                        .font(Typography.groupLabel)
+                        .tracking(1.2)
+                        .foregroundStyle(Palette.textTertiary)
+                        .fixedSize()
+                        .help("How the dream answers you at the keyboard.")
+                    ForEach(DreamModel.Listen.allCases) { listen in
+                        DreamToggle(title: listen.title, symbol: listen.symbol, isOn: dream.isListening(listen)) {
+                            dream.toggle(listen)
+                        }
+                        .help(listen.help)
+                    }
                     Spacer(minLength: 0)
                 }
             }
@@ -123,6 +139,30 @@ struct DreamPage: View {
         .help("Keep a piece you like, and come back to it.")
     }
 
+    /// Save to a file, or how far a save has got, with a click to cancel it.
+    @ViewBuilder
+    private func exportControl(_ dream: DreamModel) -> some View {
+        if let progress = dream.exportProgress {
+            DreamCapsuleButton(title: "SAVING \(Int(progress * 100))%", symbol: "xmark", action: dream.cancelExport)
+                .help("Rendering the piece to a file, faster than it plays. Click to cancel.")
+        } else {
+            Menu {
+                ForEach(DreamModel.exportLengths, id: \.self) { minutes in
+                    Button(minutes < 60 ? "\(minutes) Minutes…" : minutes == 60 ? "1 Hour…" : "\(minutes) Minutes…") {
+                        dream.export(minutes: minutes)
+                    }
+                }
+            } label: {
+                BandCapsule(text: "Save to File", width: 120, symbol: "chevron.down")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("This piece as an audio file (AAC) of the length you choose, fading out at its end: for a playlist, or your phone at night. The dream playing now carries on.")
+        }
+    }
+
     private static func timerLabel(_ minutes: Int) -> String { minutes == 0 ? "Endless" : "\(minutes) min" }
 
     /// Time left on a timer, or time played without one.
@@ -157,6 +197,40 @@ private struct DreamPlayButton: View {
         .focusEffectDisabled()
         .help(dream.isPlaying ? "Fade out over a few seconds. Press again to stop at once." : "Start a dream")
         .accessibilityLabel(label)
+    }
+}
+
+/// A switch as a capsule, with a light that is on when it is.
+private struct DreamToggle: View {
+    let title: String
+    let symbol: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(isOn ? Palette.led : Palette.textTertiary.opacity(0.35))
+                    .frame(width: 6, height: 6)
+                    .shadow(color: isOn ? Palette.led.opacity(0.7) : .clear, radius: 3)
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .fixedSize()
+            }
+            .foregroundStyle(isOn ? Palette.textPrimary : Palette.textSecondary)
+            .padding(.horizontal, 11)
+            .frame(height: BandCapsule.height)
+            .background(Capsule().fill(Palette.well))
+            .overlay(Capsule().strokeBorder(isOn ? Palette.led.opacity(0.45) : Palette.accent.opacity(0.2), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "On" : "Off")
     }
 }
 

@@ -367,3 +367,169 @@ TEST_CASE("dream: what it forecasts for sure is what it plays, and the next chor
         CHECK(chordsKept >= chords - 1);  // a key wandering at a section can still overrule one
     }
 }
+
+namespace {
+
+int32_t phraseVoice(int32_t mood) {
+    const auto& voices = hk::dreamMoods()[static_cast<size_t>(mood)].voices;
+    for (int32_t v = 0; v < hk::Dream::kVoices; ++v) {
+        if (voices[static_cast<size_t>(v)].role == hk::DreamRole::Phrases) return v;
+    }
+    return -1;
+}
+
+int32_t chordRoot(const hk::Dream& dream) {
+    uint32_t notes = 0;
+    int32_t root = -1;
+    dream.chord(notes, root);
+    return root;
+}
+
+/** How many times the chord changes in `seconds`. */
+int32_t chordChanges(hk::Dream& dream, const hk::DreamSettings& settings, double seconds, Recorder& out) {
+    int32_t changes = 0, root = chordRoot(dream);
+    for (double t = 0.0; t < seconds; t += 0.5) {
+        run(dream, settings, 0.5, out);
+        if (chordRoot(dream) != root) ++changes;
+        root = chordRoot(dream);
+    }
+    return changes;
+}
+
+}  // namespace
+
+TEST_CASE("dream: right notes play the nearest note of the scale, a chord tone first") {
+    const uint32_t cMajor = 0b101010110101;  // C D E F G A B
+    const uint32_t cChord = (1u << 0) | (1u << 4) | (1u << 7);
+    const uint32_t dChord = (1u << 2) | (1u << 5) | (1u << 9);
+    CHECK(hk::dreamRightNote(60, cMajor, cChord) == 60);
+    CHECK(hk::dreamRightNote(61, cMajor, cChord) == 60);  // C is in the chord, D is not
+    CHECK(hk::dreamRightNote(61, cMajor, dChord) == 62);
+    CHECK(hk::dreamRightNote(66, cMajor, 0) == 67);       // neither: the one above
+    CHECK(hk::dreamRightNote(70, 0, 0) == 70);            // no dream, no change
+}
+
+TEST_CASE("dream: playing along, it makes room and waits for you, and comes back when you stop") {
+    const int32_t mood = 0;
+    const int32_t voice = phraseVoice(mood);
+    hk::DreamSettings settings;
+    settings.density = 0.8f;
+    settings.listen = hk::kDreamMakeRoom | hk::kDreamWaitForMe;
+
+    // The same piece left alone, for its chords.
+    hk::Dream alone;
+    Recorder aloneOut;
+    alone.start(0.0, mood, 5);
+    run(alone, settings, 20.0, aloneOut);
+    const int32_t aloneChanges = chordChanges(alone, settings, 120.0, aloneOut);
+
+    hk::Dream dream;
+    Recorder out;
+    dream.start(0.0, mood, 5);
+    run(dream, settings, 20.0, out);
+    CHECK(dream.room(voice) == 1.0f);
+    dream.hear(64, 0.6f, true, out.now);  // held for two minutes
+    run(dream, settings, 1.0, out);
+    CHECK(dream.room(voice) < 0.5f);
+    CHECK(dream.hearing());
+    const int32_t heldChanges = chordChanges(dream, settings, 119.0, out);
+    CHECK(heldChanges < aloneChanges);
+    CHECK(heldChanges >= 1);  // it waits, but not for ever
+    dream.hear(64, 0.0f, false, out.now);
+    run(dream, settings, 8.0, out);
+    CHECK(!dream.hearing());
+    CHECK(dream.room(voice) > 0.95f);
+
+    // Off, it does neither.
+    settings.listen = 0;
+    dream.hear(64, 0.6f, true, out.now);
+    run(dream, settings, 1.0, out);
+    CHECK(dream.room(voice) > 0.99f);
+}
+
+TEST_CASE("dream: a chord of the key you hold becomes its chord") {
+    hk::DreamSettings settings;
+    settings.listen = hk::kDreamFollowChords;
+    for (uint32_t seed = 1; seed <= 6; ++seed) {
+        hk::Dream dream;
+        Recorder out;
+        dream.start(0.0, 0, seed);  // Sleep in C: Ionian or Lydian, both with A minor and E minor
+        run(dream, settings, 12.0, out);
+        // A minor, unless that is the chord already: then E minor.
+        const bool onA = chordRoot(dream) == 9;
+        const std::array<int32_t, 3> keys = onA ? std::array<int32_t, 3>{52, 55, 59} : std::array<int32_t, 3>{57, 60, 64};
+        for (int32_t k : keys) dream.hear(k, 0.5f, true, out.now);
+        run(dream, settings, 0.5, out);
+        CHECK(chordRoot(dream) == (onA ? 4 : 9));
+        // A cluster that is no chord of the key changes nothing.
+        for (int32_t k : keys) dream.hear(k, 0.0f, false, out.now);
+        const int32_t before = chordRoot(dream);
+        for (int32_t k : {61, 62, 63}) dream.hear(k, 0.5f, true, out.now);
+        run(dream, settings, 0.5, out);
+        CHECK(chordRoot(dream) == before);
+    }
+}
+
+TEST_CASE("dream: a phrase you play comes back in a loop, shown ahead as yours, and played as shown") {
+    const int32_t mood = 0;
+    const int32_t voice = phraseVoice(mood);
+    hk::DreamSettings settings;
+    settings.density = 0.8f;
+    settings.listen = hk::kDreamEchoMe;
+    hk::Dream dream;
+    Recorder out;
+    dream.start(0.0, mood, 9);
+    run(dream, settings, 15.0, out);
+    for (int32_t k : {64, 67, 69}) {
+        dream.hear(k, 0.7f, true, out.now);
+        run(dream, settings, 0.4, out);
+        dream.hear(k, 0.0f, false, out.now);
+        run(dream, settings, 0.2, out);
+    }
+    run(dream, settings, 3.0, out);  // the silence that ends it
+
+    std::array<hk::DreamEvent, 128> events{};
+    const int32_t count = dream.forecast(events.data(), 128, 60.0);
+    std::vector<hk::DreamEvent> yours;
+    for (int32_t i = 0; i < count; ++i) {
+        const hk::DreamEvent& e = events[static_cast<size_t>(i)];
+        if (e.yours && e.at > dream.elapsed() + 0.2) yours.push_back(e);
+    }
+    // Its first time round is sure, unless a chord change before it moves a note off the pad.
+    std::sort(yours.begin(), yours.end(), [](const auto& a, const auto& b) { return a.at < b.at; });
+    CHECK(yours.size() >= 3);
+    yours.resize(std::min<size_t>(yours.size(), 3));
+    for (const hk::DreamEvent& e : yours) CHECK(e.certainty >= 0.75f);
+    CHECK(yours.front().at < dream.elapsed() + 30.0);  // back within a loop
+    const size_t before = out.notes.size();
+    run(dream, settings, 60.0, out);
+    for (const hk::DreamEvent& e : yours) {
+        CHECK(e.voice == voice);
+        const bool played = std::any_of(out.notes.begin() + static_cast<std::ptrdiff_t>(before), out.notes.end(), [&](const Recorder::Note& n) {
+            return std::abs(n.midi - e.midi) <= (e.certainty >= 1.0f ? 0 : 1) && std::abs(n.at - e.at) < 0.06;
+        });
+        CHECK(played);
+    }
+    // In the key, as everything it plays: the phrase was E, G and A, a semitone at most off the pad.
+    for (const hk::DreamEvent& e : yours) {
+        const int32_t pc = e.midi % 12;
+        CHECK(pc == 4 || pc == 7 || pc == 9 || pc == 5 || pc == 6 || pc == 8 || pc == 10 || pc == 3);
+    }
+
+    // Off, a phrase is not echoed.
+    settings.listen = 0;
+    hk::Dream quiet;
+    Recorder quietOut;
+    quiet.start(0.0, mood, 9);
+    run(quiet, settings, 15.0, quietOut);
+    for (int32_t k : {64, 67}) {
+        quiet.hear(k, 0.7f, true, quietOut.now);
+        run(quiet, settings, 0.3, quietOut);
+        quiet.hear(k, 0.0f, false, quietOut.now);
+    }
+    run(quiet, settings, 3.0, quietOut);
+    const int32_t later = quiet.forecast(events.data(), 128, 60.0);
+    int32_t echoed = 0;
+    for (int32_t i = 0; i < later; ++i) echoed += events[static_cast<size_t>(i)].yours && events[static_cast<size_t>(i)].at > quiet.elapsed() ? 1 : 0;
+    CHECK(echoed == 0);
+}

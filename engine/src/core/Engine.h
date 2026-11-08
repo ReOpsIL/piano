@@ -396,6 +396,10 @@ private:
     std::atomic<int32_t> dreamCommand_{kDreamNone}, dreamMood_{0}, dreamKey_{0};
     std::atomic<uint32_t> dreamSeed_{1};
     std::atomic<float> dreamDensity_{0.5f}, dreamMinutes_{0.0f}, dreamFade_{8.0f};
+    std::atomic<uint32_t> dreamListen_{0};
+    // Right notes: the key each key sounds, plus one (0 for none), and how many keys sound each.
+    std::array<uint8_t, kNumKeys> rightKey_{};
+    std::array<uint8_t, kNumKeys> rightCount_{};
     std::atomic<bool> statDreamPlaying_{false}, statDreamEnding_{false};
     std::atomic<double> statDreamSeconds_{0.0};
     std::atomic<float> statDreamLevel_{0.0f};

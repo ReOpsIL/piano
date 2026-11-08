@@ -445,6 +445,7 @@ void hk_engine_dream_set_settings(hk_engine* engine, const hk_dream_settings* se
     s.key = settings->key;
     s.density = settings->density;
     s.minutes = settings->minutes;
+    s.listen = settings->listen;
     engine->engine.setDreamSettings(settings->mood, s, settings->seed, settings->a4_hz > 0.0f ? settings->a4_hz : 440.0f,
                                     settings->beat_hz);
 }
@@ -456,10 +457,14 @@ int32_t hk_engine_dream_get_events(const hk_engine* engine, hk_dream_event* out,
     const int32_t count = engine->engine.dreamForecast(events.data(), std::min(capacity, 128), now);
     for (int32_t i = 0; i < count; ++i) {
         const hk::DreamEvent& e = events[static_cast<size_t>(i)];
-        out[i] = {e.at, e.length, e.certainty, e.chordNotes, e.midi, e.voice, static_cast<int32_t>(e.kind)};
+        out[i] = {e.at, e.length, e.certainty, e.chordNotes, e.midi, e.voice, static_cast<int32_t>(e.kind), e.yours};
     }
     if (now_seconds != nullptr) *now_seconds = now;
     return count;
+}
+
+void hk_engine_rebuild_now(hk_engine* engine) {
+    if (engine != nullptr) engine->engine.rebuildNow();
 }
 
 void hk_engine_dream_play(hk_engine* engine) {

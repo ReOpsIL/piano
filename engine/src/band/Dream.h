@@ -91,12 +91,29 @@ struct DreamEvent {
     int16_t midi = 0;         ///< For a chord: its root, 0 (C) to 11.
     uint8_t voice = 0;
     Kind kind = Phrase;
+    bool yours = false;       ///< A note the player played, coming back in a loop.
 };
+
+/** How a dream answers the player at the keyboard. Each can be turned on by itself. */
+enum DreamListen : uint32_t {
+    kDreamMakeRoom = 1u << 0,      ///< The phrases and sparkles step back while you play.
+    kDreamWaitForMe = 1u << 1,     ///< The chord holds while you play, up to a chord's length more.
+    kDreamFollowChords = 1u << 2,  ///< A chord of the key you hold becomes the pad's chord.
+    kDreamEchoMe = 1u << 3,        ///< A phrase you play comes back in a loop, in the dream's sound.
+    kDreamRightNotes = 1u << 4,    ///< Every key plays a note of the scale (the engine does this).
+};
+
+/**
+ * The note of `scale` (a bit per pitch class) nearest `midi`: itself if it is in the scale, else a
+ * neighbour, a note of `chord` first, then the one above.
+ */
+int32_t dreamRightNote(int32_t midi, uint32_t scale, uint32_t chord) noexcept;
 
 struct DreamSettings {
     int32_t key = 0;        ///< Pitch class of home, 0 = C. A change waits for the next chord.
     float density = 0.5f;   ///< 0 sparse .. 1 fuller: more loops, fewer silences.
     float minutes = 0.0f;   ///< Fades out and stops after this long; 0 goes on.
+    uint32_t listen = 0;    ///< DreamListen flags.
 };
 
 class Dream {
@@ -139,6 +156,15 @@ public:
     /** True while the phrases rest for a section. */
     bool resting() const noexcept { return resting_; }
     /**
+     * A key the player pressed (`on`) or let go of, at `now` on the engine's clock. What the dream
+     * does with it depends on the listen flags of the next tick.
+     */
+    void hear(int32_t midi, float velocity, bool on, double now) noexcept;
+    /** A voice's gain from making room for the player, 1 when it does not. */
+    float room(int32_t voice) const noexcept;
+    /** True while the player is playing, or has just played. */
+    bool hearing() const noexcept;
+    /**
      * What is sounding now and what is due in the next `ahead` seconds, oldest first is not
      * promised. Notes of the loop round under way are exact; later rounds may yet change.
      * @return How many were written.
@@ -148,7 +174,10 @@ public:
 private:
     static constexpr int32_t kMaxEvents = 128;
     static constexpr int32_t kNotes = 128;
-    static constexpr int32_t kPhraseNotes = 4;
+    static constexpr int32_t kPhraseNotes = 6;
+    static constexpr double kHearSeconds = 2.0;   ///< After the last key, the player is still playing.
+    static constexpr double kEchoGap = 2.5;       ///< Silence that ends a phrase to echo.
+    static constexpr float kRoomGain = 0.4f;      ///< About -8 dB.
     static constexpr int32_t kPadNotes = 4;
     static constexpr double kLookahead = 0.1;  ///< Seconds ahead events are worked out.
 
@@ -161,6 +190,7 @@ private:
         int16_t midi = 0;
         uint8_t voice = 0;
         EventKind kind = EventKind::On;
+        bool yours = false;
     };
 
     struct PhraseNote {
@@ -168,6 +198,7 @@ private:
         int8_t degree = 0;     ///< Of the mode, counted up from the voice's octave.
         float velocity = 0.3f;
         float length = 5.0f;   ///< Seconds held.
+        bool yours = false;    ///< The player's, until the loop changes it.
     };
 
     struct Loop {
@@ -176,13 +207,15 @@ private:
         std::array<PhraseNote, kPhraseNotes> notes{};
         std::array<bool, kPhraseNotes> plays{};  ///< Decided as the round begins, so it can be shown ahead.
         int32_t count = 0;
+        std::array<PhraseNote, kPhraseNotes> echo{};  ///< The player's phrase, from the next round.
+        int32_t echoCount = 0;
     };
 
     uint32_t random() noexcept;
     float uniform() noexcept { return static_cast<float>(random() & 0xFFFFu) / 65535.0f; }
 
     uint32_t push(const Event& event) noexcept;
-    uint32_t note(int32_t voice, int32_t midi, float velocity, double at, double length) noexcept;
+    uint32_t note(int32_t voice, int32_t midi, float velocity, double at, double length, bool yours = false) noexcept;
     void release(int32_t voice, int32_t midi, uint32_t id, double at) noexcept;
     void fire(double now, Sink& sink) noexcept;
     /** Drops the phrase and glint notes not yet sounded, so nothing of an old key sounds in a new one. */
@@ -202,6 +235,16 @@ private:
     void roll(Loop& loop) noexcept;
     int32_t pickChord(int32_t from) noexcept;
     void glint(int32_t voice, double at) noexcept;
+    /** Begins a loop's next time round: the player's phrase if one waits, else a little change. */
+    void nextRound(Loop& loop) noexcept;
+    /** The player's held keys as a chord of the mode, or -1 if they make none. */
+    int32_t heldDegree() const noexcept;
+    /** Puts the phrase just heard into the loop that comes round soonest. */
+    void echoPhrase(double now) noexcept;
+    /** The loops heard at this energy. */
+    int32_t heardLoops() const noexcept;
+    /** Answers the player: makes room, waits, follows a chord, and echoes a phrase. */
+    void listen(double now, double dt, double horizon) noexcept;
 
     bool playing_ = false, ending_ = false;
     int32_t mood_ = 0;
@@ -237,6 +280,7 @@ private:
         float length = 0.0f;
         int16_t midi = 0;
         uint8_t voice = 0;
+        bool yours = false;
     };
     std::array<Played, 24> played_{};
     int32_t playedNext_ = 0;
@@ -246,6 +290,20 @@ private:
     uint32_t nextId_ = 1;
     std::array<std::array<uint32_t, kNotes>, kVoices> owner_{};  ///< Which note holds a key down, or 0.
     uint32_t random_ = 1;
+
+    // The player at the keyboard.
+    std::array<bool, kNotes> heard_{};  ///< Keys held down.
+    int32_t heardCount_ = 0;
+    double lastHeard_ = -1e9;           ///< The last key pressed.
+    double followAt_ = -1.0;            ///< When to read the held keys as a chord, or -1.
+    float room_ = 1.0f;
+    struct Heard {
+        double at = 0.0, off = -1.0;
+        float velocity = 0.0f;
+        int16_t midi = 0;
+    };
+    std::array<Heard, kPhraseNotes> phrase_{};  ///< The phrase being played, for echoing.
+    int32_t phraseCount_ = 0;
 };
 
 }  // namespace hk

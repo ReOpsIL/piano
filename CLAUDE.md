@@ -83,6 +83,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     binaural beat (`fx/Binaural.h`) after the room. Loop lengths must not line up within an hour,
     and a forecast note drawn solid must be played (`TestDream` checks both). The forecast reaches
     the app through a sequence count, never a lock. The band and a dream stop each other.
+    `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
+    in `Engine::dispatch`, which remembers the note each key sounds so its release matches.
+    With no one playing, a piece must render exactly as before (keep `roll`'s random draws).
   - Those parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
     Off leave them alone, so a change of patch cannot stop the band. Building a part builds a piano
     model, so the app builds them off the main thread at the first Play, not at launch.

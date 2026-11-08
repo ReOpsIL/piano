@@ -513,7 +513,17 @@ typedef struct hk_dream_settings {
     uint32_t seed;       /**< The same seed and settings play the same piece. Applies from the next play. */
     float a4_hz;         /**< Tuning of the dream's parts, 415..466; 440 is concert pitch. */
     float beat_hz;       /**< A binaural beat between the ears (headphones), or 0 for none. */
+    uint32_t listen;     /**< hk_dream_listen flags: how it answers the player at the keyboard. */
 } hk_dream_settings;
+
+/** How a dream answers the player at the keyboard; each is a flag of its own. */
+typedef enum hk_dream_listen {
+    HK_DREAM_MAKE_ROOM = 1 << 0,      /**< Its phrases and sparkles step back while you play. */
+    HK_DREAM_WAIT_FOR_ME = 1 << 1,    /**< The chord holds while you play. */
+    HK_DREAM_FOLLOW_CHORDS = 1 << 2,  /**< A chord of the key you hold becomes its chord. */
+    HK_DREAM_ECHO_ME = 1 << 3,        /**< A phrase you play comes back in its loops. */
+    HK_DREAM_RIGHT_NOTES = 1 << 4     /**< Every key plays a note of its scale. */
+} hk_dream_listen;
 
 typedef struct hk_dream_status {
     bool playing;
@@ -550,6 +560,7 @@ typedef struct hk_dream_event {
     int32_t midi;          /**< A note's MIDI number, or a chord's root, 0 (C) to 11. */
     int32_t voice;         /**< 0..3. */
     int32_t kind;          /**< hk_dream_event_kind. */
+    bool yours;            /**< A phrase the player played, coming back. */
 } hk_dream_event;
 
 /**
@@ -567,6 +578,13 @@ void hk_engine_dream_end(hk_engine* engine, float seconds);
 /** Stops at once. Safe from any thread. */
 void hk_engine_dream_stop(hk_engine* engine);
 void hk_engine_dream_get_status(const hk_engine* engine, hk_dream_status* out);
+
+/**
+ * Offline use only, on an engine of its own that no audio thread renders: builds every part's
+ * model now, so what is rendered next has its sounds from the first sample. Used to render a
+ * dream to a file, after hk_engine_dream_play.
+ */
+void hk_engine_rebuild_now(hk_engine* engine);
 
 /** Turns the load guard on or off: near a deadline it fades the quietest voices instead of clicking. */
 void hk_engine_set_load_guard(hk_engine* engine, bool enabled);

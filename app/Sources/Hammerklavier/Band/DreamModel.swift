@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 import Observation
 import PianoEngine
+import UniformTypeIdentifiers
 
 /// Dream: slow music that plays itself on the band's parts, for listening or for sleep.
 ///
@@ -27,6 +29,7 @@ final class DreamModel {
         var seed: UInt32 = 1
         var tuning = Tuning.concert
         var beat = Beat.off
+        var listen: Set<Listen> = [.makeRoom, .waitForMe, .echoMe]
 
         init() {}
 
@@ -40,6 +43,7 @@ final class DreamModel {
             seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
             tuning = try c.decodeIfPresent(Tuning.self, forKey: .tuning) ?? .concert
             beat = try c.decodeIfPresent(Beat.self, forKey: .beat) ?? .off
+            listen = try c.decodeIfPresent(Set<Listen>.self, forKey: .listen) ?? Saved().listen
         }
     }
 
@@ -83,6 +87,53 @@ final class DreamModel {
         }
 
         var hz: Float { [0, 2, 6, 10][rawValue] }
+    }
+
+    /// How it answers you at the keyboard. Each is a switch of its own.
+    enum Listen: String, Codable, CaseIterable, Identifiable {
+        case makeRoom, waitForMe, followChords, echoMe, rightNotes
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .makeRoom: "Make room"
+            case .waitForMe: "Wait for me"
+            case .followChords: "Follow my chords"
+            case .echoMe: "Echo me"
+            case .rightNotes: "Only right notes"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .makeRoom: "arrow.down.right.and.arrow.up.left"
+            case .waitForMe: "pause"
+            case .followChords: "pianokeys"
+            case .echoMe: "repeat"
+            case .rightNotes: "checkmark"
+            }
+        }
+
+        var help: String {
+            switch self {
+            case .makeRoom: "Its melodies and sparkles play softer while you play, and come back when you stop."
+            case .waitForMe: "The chord waits while you play, so you are not left on the wrong one."
+            case .followChords: "Hold a chord of the key and the dream moves to it."
+            case .echoMe: "Play a few notes and pause: they come back in its loops, in its own sound, drawn in green."
+            case .rightNotes: "Every key plays a note of the dream's scale: a wrong key plays its nearest neighbour."
+            }
+        }
+
+        var flag: UInt32 {
+            switch self {
+            case .makeRoom: HK_DREAM_MAKE_ROOM.rawValue
+            case .waitForMe: HK_DREAM_WAIT_FOR_ME.rawValue
+            case .followChords: HK_DREAM_FOLLOW_CHORDS.rawValue
+            case .echoMe: HK_DREAM_ECHO_ME.rawValue
+            case .rightNotes: HK_DREAM_RIGHT_NOTES.rawValue
+            }
+        }
     }
 
     /// A piece the player kept: everything needed to hear it again.
@@ -230,6 +281,13 @@ final class DreamModel {
         apply()
     }
 
+    func isListening(_ listen: Listen) -> Bool { saved.listen.contains(listen) }
+
+    func toggle(_ listen: Listen) {
+        if saved.listen.contains(listen) { saved.listen.remove(listen) } else { saved.listen.insert(listen) }
+        apply()
+    }
+
     /// A new mood needs new sounds, so a playing dream starts again in it.
     func choose(mood: Int) {
         guard moods.indices.contains(mood), mood != saved.mood else { return }
@@ -327,11 +385,59 @@ final class DreamModel {
         }
     }
 
+    /// The settings the engine plays this piece with.
+    private var engineSettings: hk_dream_settings {
+        hk_dream_settings(mood: Int32(saved.mood), key: Int32(key), density: saved.density,
+                          minutes: Float(saved.minutes), seed: saved.seed,
+                          a4_hz: saved.tuning.a4, beat_hz: saved.beat.hz,
+                          listen: saved.listen.reduce(0) { $0 | $1.flag })
+    }
+
     private func apply() {
         guard let engine else { return }
-        var settings = hk_dream_settings(mood: Int32(saved.mood), key: Int32(key), density: saved.density,
-                                         minutes: Float(saved.minutes), seed: saved.seed,
-                                         a4_hz: saved.tuning.a4, beat_hz: saved.beat.hz)
+        var settings = engineSettings
         hk_engine_dream_set_settings(engine.pointer, &settings)
+    }
+
+    // MARK: Export
+
+    /// The lengths a piece can be saved at, in minutes.
+    static let exportLengths = [10, 30, 60, 90]
+    /// How far an export has got, 0...1, or nil when none is running.
+    private(set) var exportProgress: Double?
+    @ObservationIgnored private var exportJob: DreamExport?
+
+    /// Saves this piece to an audio file, ending with the timer's fade. It renders on an engine of
+    /// its own, several times faster than it plays, so the dream playing now carries on.
+    func export(minutes: Int) {
+        guard exportJob == nil else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.mpeg4Audio]
+        panel.nameFieldStringValue = "\(suggestedName.replacingOccurrences(of: "·", with: "-")) - \(minutes) min.m4a"
+        let folder = EngineController.takesDirectory
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        panel.directoryURL = folder
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        var settings = engineSettings
+        settings.minutes = Float(minutes)
+        settings.listen = 0
+        let job = DreamExport()
+        exportJob = job
+        exportProgress = 0
+        Task.detached { [weak self] in
+            let saved = job.render(settings: settings, seconds: Double(minutes) * 60, to: url) { progress in
+                Task { @MainActor in self?.exportProgress = progress }
+            }
+            await self?.finishedExport(saved ? url : nil)
+        }
+    }
+
+    func cancelExport() { exportJob?.cancel() }
+
+    private func finishedExport(_ url: URL?) {
+        exportJob = nil
+        exportProgress = nil
+        if let url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     }
 }
