@@ -42,6 +42,11 @@ struct HammerklavierApp: App {
                 Button("Next Preset") { controller.stepPreset(by: 1) }
                     .keyboardShortcut("]", modifiers: .command)
                 Divider()
+                Button(controller.practice.saved.metronome ? "Metronome Off" : "Metronome On") {
+                    controller.practice.toggleMetronome()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                Divider()
                 Button(controller.isStageViewOpen ? "Leave Stage View" : "Stage View") {
                     controller.isStageViewOpen.toggle()
                 }

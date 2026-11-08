@@ -21,6 +21,11 @@ extension EngineController {
         part == selectedPart ? presetName : presetStates[part]?.presetName
     }
 
+    /// True if a part's sound differs from the preset it was loaded from.
+    func isModified(_ part: KeyboardPart) -> Bool {
+        part == selectedPart ? isModified : presetStates[part]?.isModified ?? false
+    }
+
     /// Shows or hides a card's advanced controls.
     func toggleAdvanced(_ group: String) {
         if advancedGroups.remove(group) == nil { advancedGroups.insert(group) }
@@ -98,6 +103,14 @@ extension EngineController {
         guard clamped != morph else { return }
         morph = clamped
         currentEngine?.setMorph(clamped)
+        scheduleSave()
+    }
+
+    /// The glide times to choose from, in seconds.
+    static let morphGlideTimes: [Double] = [0.25, 0.5, 1, 2, 4, 8, 16]
+
+    func setMorphGlideTime(_ seconds: Double) {
+        morphGlideTime = min(max(seconds, 0.05), 60)
         scheduleSave()
     }
 
@@ -185,11 +198,17 @@ extension EngineController {
         })
     }
 
-    /// The parts to save or restore: Main's layout plus each enabled part.
-    func currentPatches() -> [PartPatch] {
-        guard let engine = currentEngine else { return restoredPatches }
+    /// The parts to save or restore: Main's layout plus each enabled part. With `includingOff`, a
+    /// part that is off but has a sound is kept too, off: the session and a new engine keep it, so
+    /// switching it on after a relaunch brings back its sound. A preset holds only what plays.
+    func currentPatches(includingOff: Bool = false) -> [PartPatch] {
+        guard let engine = currentEngine else {
+            return includingOff ? restoredPatches : restoredPatches.filter { $0.part == .main || $0.layout.enabled }
+        }
         var patches = [PartPatch(part: .main, layout: model(of: .main).layout, parameters: [:])]
-        for part in KeyboardPart.allCases where part != .main && model(of: part).layout.enabled {
+        for part in KeyboardPart.allCases where part != .main {
+            let hasSound = (part == selectedPart ? currentPresetState : presetStates[part])?.presetName != nil
+            guard model(of: part).layout.enabled || (includingOff && hasSound) else { continue }
             let state = part == selectedPart ? currentPresetState : presetStates[part]
             var values: [String: Float] = [:]
             for parameter in parameters where !parameter.descriptor.isShared {

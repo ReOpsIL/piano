@@ -212,8 +212,8 @@ work, M a few days, L a week or more.
       "The bass hammers" in `CALIBRATION.md`.
 - [x] **Layout and graphics.** A fixed window frame, cards that pack, the Band page in cards, a
       screenshot harness, and a list of small defects. Steps and open questions in `UI_PLAN.md`. (L)
-- [ ] **Small gaps.** Morph glide time has no control. The modified dot ignores parts. Parts that
-      are off are forgotten at quit. (S)
+- [x] **Small gaps.** Morph's glide time is in the strip's context menu; every part card shows its
+      own modified dot; a part that is off keeps its sound through a quit and a device change. (S)
 - [ ] **Audit depth.** `scripts/audit_controls.sh` proves each control changes the sound, not that
       it does so in the right direction across the range, or live while a note is held. (M)
 
@@ -253,10 +253,20 @@ work, M a few days, L a week or more.
   - [x] Tuning (440, 432, or 174 Hz home on F) and binaural beats (delta, theta, alpha).
   - [x] A timeline: the notes fall onto the keys they will sound on, with the chord coming next.
         The engine forecasts 24 s ahead; what it shows solid, it plays (`TestDream` checks).
-  - [ ] An hour rendered to a file from the app (the command line can already:
-        `hk_render --dream Sleep --length 3600`).
-- [ ] **Compare and undo.** A/B between two versions of a sound, and undo for knob changes. (M)
-- [ ] **Practice tools.** Metronome, tempo control and section looping for MIDI playback. (M)
+  - [x] Save to File: 10 minutes to 90 as AAC, ending with the timer's fade, rendered on an engine
+        of its own at about fifteen times real time while the dream playing now carries on.
+  - [x] Play along: Make Room (its phrases step back while you play), Wait for Me (the chord
+        holds), Follow My Chords (a chord of the key you hold becomes its chord), Echo Me (a phrase
+        you play comes back in its loops, drawn green), Only Right Notes (a key outside the scale
+        plays its nearest neighbour). Each is a switch; none changes a piece left alone.
+- [x] **Compare and undo.** Undo and redo for every change to a sound (a knob, a macro, a roll of
+      the dice), a gesture to a step, kept for each part, with ⌘Z and beside the page tabs. A/B
+      plays the saved patch in place of the edits and back; a change while comparing brings the
+      edits back first, and quitting never keeps the comparison. (M)
+- [x] **Practice tools.** A metronome on the shared tempo, never in a take; a take recorded with
+      it starts on a bar, and plays back in time with it. Playback at 50 to 125 % speed, and a
+      section of a take looped round and round. In the transport's metronome popover. (M)
+      Not yet: the pedal is not restored at a loop's start when it was down before it.
 
 ## P3: reach
 

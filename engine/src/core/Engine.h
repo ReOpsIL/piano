@@ -48,6 +48,7 @@
 #include "band/BandChart.h"
 #include "band/Dream.h"
 #include "fx/Binaural.h"
+#include "fx/Metronome.h"
 #include "core/Looper.h"
 #include "core/Performer.h"
 #include "core/RenderWorkers.h"
@@ -209,6 +210,19 @@ public:
     void startPlayback() noexcept { playerCommand_.store(kPlayerPlay, std::memory_order_release); }
     /** Stops playback and releases everything it was holding. */
     void stopPlayback() noexcept { playerCommand_.store(kPlayerStop, std::memory_order_release); }
+    /** Playback speed, 0.25..2: slower to practise a passage. The notes keep their pitch. */
+    void setPlaybackSpeed(float speed) noexcept;
+    /**
+     * Plays a section round and round, from `start` to `end` seconds of the sequence, and starts
+     * there. Off, or a section under a quarter of a second, plays the whole sequence once.
+     */
+    void setPlaybackLoop(bool on, double start, double end) noexcept;
+    /**
+     * A click on every beat of the tempo, the first of each bar higher. While a sequence plays it
+     * counts from the sequence's start at its speed, so it keeps time with a take made to it.
+     * The click is never in a take.
+     */
+    void setMetronome(bool on, float level, int32_t beatsPerBar) noexcept;
     bool isPlaying() const noexcept { return statPlaying_.load(std::memory_order_relaxed); }
     double playbackSeconds() const noexcept {
         return static_cast<double>(statPlayerFrame_.load(std::memory_order_relaxed)) / fs_;
@@ -323,6 +337,14 @@ private:
     void dispatch(const PerformanceEvent& e) noexcept;
     void updatePlayer() noexcept;
     void stopPlayer() noexcept;
+    /** Lets go of what the sequence holds, its pedals included, and plays on. */
+    void releasePlayer() noexcept;
+    /** Moves playback to `frame` of the sequence. */
+    void seekPlayer(double frame) noexcept;
+    /** The loop section in frames of the sequence, if one is set. */
+    bool playerLoop(double& start, double& end) const noexcept;
+    /** Clicks the beats that fall in this block. */
+    void tickMetronome() noexcept;
     void routeNoteOn(size_t part, int32_t key, float velocity) noexcept;
     void routeNoteOff(size_t part, int32_t key) noexcept;
     void startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept;
@@ -374,6 +396,17 @@ private:
     int64_t playerFrame_ = 0;
     bool playing_ = false;
     std::array<bool, kNumKeys> playerHeld_{};
+    double playerPosition_ = 0.0;     ///< Frames of the sequence played; it moves at the speed.
+    double playerBlockStart_ = 0.0;   ///< Where this block began, for the metronome.
+    std::atomic<float> playerSpeed_{1.0f};
+    std::atomic<bool> playerLoopOn_{false};
+    std::atomic<double> playerLoopStart_{0.0}, playerLoopEnd_{0.0};
+    Metronome metronome_;
+    std::atomic<bool> metronomeOn_{false};
+    std::atomic<float> metronomeLevel_{0.6f};
+    std::atomic<int32_t> metronomeBar_{4};
+    bool metronomeWasOn_ = false;
+    double beatAtBlockStart_ = 0.0;
     float capturedMorph_ = -1.0f;  ///< Last Morph written to a take, to notice moves.
     std::array<float, 3> pedals_{};
     float expressionApplied_ = 1.0f;

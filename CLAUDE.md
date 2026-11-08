@@ -104,6 +104,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `Performer`: arpeggiator, strum and Chord Follow, one per part. `Looper`: records notes, not
     sound. Both run on the audio thread with fixed storage.
   - `Capture`: lock-free rings for takes. `MidiFile`: Standard MIDI Files and playback sequences.
+    The player has a speed and a loop section; `fx/Metronome` clicks after the take is captured,
+    so a click is never recorded.
   - `ModelBuilder`: worker thread that rebuilds models.
   - `RenderWorkers`: helper threads that render parts on other cores (see "Real time" below).
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.

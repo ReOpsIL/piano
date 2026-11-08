@@ -16,6 +16,7 @@ struct TransportBar: View {
             }
             DemoButton()
             LoopControls()
+            PracticeButton()
             Text(Self.timeText(take.seconds))
                 .font(Typography.readout)
                 .foregroundStyle(take.isRecording ? Palette.warning : Palette.textSecondary)

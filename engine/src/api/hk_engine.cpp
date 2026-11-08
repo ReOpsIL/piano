@@ -282,6 +282,18 @@ void hk_engine_player_stop(hk_engine* engine) {
     if (engine) engine->engine.stopPlayback();
 }
 
+void hk_engine_player_set_speed(hk_engine* engine, float speed) {
+    if (engine != nullptr) engine->engine.setPlaybackSpeed(speed);
+}
+
+void hk_engine_player_set_loop(hk_engine* engine, bool on, double start_seconds, double end_seconds) {
+    if (engine != nullptr) engine->engine.setPlaybackLoop(on, start_seconds, end_seconds);
+}
+
+void hk_engine_set_metronome(hk_engine* engine, bool on, float level, int32_t beats_per_bar) {
+    if (engine != nullptr) engine->engine.setMetronome(on, level, beats_per_bar);
+}
+
 void hk_engine_player_get_status(const hk_engine* engine, hk_player_status* out) {
     if (engine == nullptr || out == nullptr) return;
     out->playing = engine->engine.isPlaying();

@@ -167,6 +167,19 @@ final class EngineHandle: @unchecked Sendable {
 
     func stopSequence() { hk_engine_player_stop(pointer) }
 
+    /// Playback speed, 0.25...2; the notes keep their pitch.
+    func setPlaybackSpeed(_ speed: Float) { hk_engine_player_set_speed(pointer, speed) }
+
+    /// A section of the sequence played round and round, in seconds of the sequence.
+    func setPlaybackLoop(_ on: Bool, from start: Double, to end: Double) {
+        hk_engine_player_set_loop(pointer, on, start, end)
+    }
+
+    /// The practice click. It is never in a take.
+    func setMetronome(_ on: Bool, level: Float, beatsPerBar: Int) {
+        hk_engine_set_metronome(pointer, on, level, Int32(beatsPerBar))
+    }
+
     func playerStatus() -> hk_player_status {
         var status = hk_player_status()
         hk_engine_player_get_status(pointer, &status)

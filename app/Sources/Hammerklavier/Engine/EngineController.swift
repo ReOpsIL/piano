@@ -121,6 +121,7 @@ final class EngineController {
     let loop = LoopModel()
     let band = BandModel()
     let dream = DreamModel()
+    let practice = PracticeModel()
     /// True while a Live cloud is holding what was played.
     private(set) var isFrozen = false
     /// The tempo control, shared by the whole patch.
@@ -422,7 +423,7 @@ final class EngineController {
         }
         // Read these from the old engine before it is replaced.
         let mainValues = mainValues()
-        let patches = currentPatches()
+        let patches = currentPatches(includingOff: true)
         for parameter in parameters {
             handle.setParameter(parameter.descriptor.index, mainValues[parameter.descriptor.id] ?? parameter.value)
         }
@@ -573,6 +574,7 @@ final class EngineController {
             band.update(from: engine)
             if dream.attach(engine), DebugLaunchOptions.startsDream { dream.togglePlay() }
             dream.update(from: engine)
+            practice.attach(engine)
         }
         guard NSApp.occlusionState.contains(.visible), let engine = currentEngine else { return }
         loop.update(from: engine.loopStatus())
@@ -626,7 +628,7 @@ final class EngineController {
                                        parameters: mainValues(),
                                        presetKind: main.loadedPreset?.kind,
                                        baseline: baselineValues,
-                                       parts: currentPatches(), morph: morph,
+                                       parts: currentPatches(includingOff: true), morph: morph,
                                        morphGlideTime: morphGlideTime,
                                        takeFormats: take.formats, macroPages: macroPositions))
     }

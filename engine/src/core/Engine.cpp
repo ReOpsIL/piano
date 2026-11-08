@@ -51,6 +51,7 @@ Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
     main_ = &ensurePart(HK_PART_MAIN);
     ambience_.prepare(sampleRate);
     binaural_.prepare(sampleRate);
+    metronome_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
     for (AlignedBuffer* b : {&sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_, &liveL_, &liveR_, &sendExtraL_, &sendExtraR_}) b->resize(kBlockSize);
@@ -873,6 +874,10 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
 
 void Engine::stopPlayer() noexcept {
     playing_ = false;
+    releasePlayer();
+}
+
+void Engine::releasePlayer() noexcept {
     for (int32_t k = 0; k < kNumKeys; ++k) {
         if (playerHeld_[static_cast<size_t>(k)]) {
             dispatch({PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(k), 0.0f});
@@ -897,23 +902,100 @@ void Engine::updatePlayer() noexcept {
             if (sequence_ != nullptr) {
                 playing_ = true;
                 playerIndex_ = 0;
-                playerFrame_ = 0;
+                playerPosition_ = 0.0;
+                double start = 0.0, end = 0.0;
+                if (playerLoop(start, end)) seekPlayer(start);
             }
         }
     }
-    if (!playing_) return;
+    playerBlockStart_ = playerPosition_;
+    if (!playing_) {
+        playerFrame_ = static_cast<int64_t>(playerPosition_);
+        return;
+    }
 
+    // A loop goes back to its start at its end, and also when it is set behind where playback is.
+    double loopStart = 0.0, loopEnd = 0.0;
+    const bool looping = playerLoop(loopStart, loopEnd);
+    if (looping && playerPosition_ >= loopEnd) {
+        releasePlayer();
+        seekPlayer(loopStart);
+    }
+    playerBlockStart_ = playerPosition_;
+
+    const double speed = static_cast<double>(playerSpeed_.load(std::memory_order_relaxed));
+    const double advance = static_cast<double>(kBlockSize) * speed;
+    const double blockEnd = looping ? std::min(playerPosition_ + advance, loopEnd) : playerPosition_ + advance;
     const std::vector<SequenceEvent>& events = sequence_->events;
-    const int64_t blockEnd = playerFrame_ + kBlockSize;
-    while (playerIndex_ < events.size() && events[playerIndex_].frame < blockEnd) {
+    while (playerIndex_ < events.size() && static_cast<double>(events[playerIndex_].frame) < blockEnd) {
         const PerformanceEvent& e = events[playerIndex_].event;
         if (e.type == PerformanceEvent::Type::NoteOn) playerHeld_[e.index] = true;
         if (e.type == PerformanceEvent::Type::NoteOff) playerHeld_[e.index] = false;
         dispatch(e);
         ++playerIndex_;
     }
-    playerFrame_ = blockEnd;
-    if (playerIndex_ >= events.size()) stopPlayer();
+    playerPosition_ += advance;
+    playerFrame_ = static_cast<int64_t>(playerPosition_);
+    if (!looping && playerIndex_ >= events.size()) stopPlayer();
+}
+
+void Engine::seekPlayer(double frame) noexcept {
+    const std::vector<SequenceEvent>& events = sequence_->events;
+    const auto at = std::lower_bound(events.begin(), events.end(), frame,
+                                     [](const SequenceEvent& e, double f) { return static_cast<double>(e.frame) < f; });
+    playerIndex_ = static_cast<size_t>(at - events.begin());
+    playerPosition_ = frame;
+}
+
+bool Engine::playerLoop(double& start, double& end) const noexcept {
+    if (sequence_ == nullptr || !playerLoopOn_.load(std::memory_order_relaxed)) return false;
+    const auto length = static_cast<double>(sequence_->lengthFrames);
+    start = std::clamp(playerLoopStart_.load(std::memory_order_relaxed) * fs_, 0.0, length);
+    end = std::clamp(playerLoopEnd_.load(std::memory_order_relaxed) * fs_, 0.0, length);
+    return end - start >= 0.25 * fs_;
+}
+
+void Engine::setPlaybackSpeed(float speed) noexcept {
+    if (std::isfinite(speed)) playerSpeed_.store(std::clamp(speed, 0.25f, 2.0f), std::memory_order_relaxed);
+}
+
+void Engine::setPlaybackLoop(bool on, double start, double end) noexcept {
+    if (!std::isfinite(start) || !std::isfinite(end)) return;
+    playerLoopStart_.store(std::max(0.0, std::min(start, end)), std::memory_order_relaxed);
+    playerLoopEnd_.store(std::max(0.0, std::max(start, end)), std::memory_order_relaxed);
+    playerLoopOn_.store(on, std::memory_order_release);
+}
+
+void Engine::setMetronome(bool on, float level, int32_t beatsPerBar) noexcept {
+    if (std::isfinite(level)) metronomeLevel_.store(std::clamp(level, 0.0f, 1.0f), std::memory_order_relaxed);
+    metronomeBar_.store(std::clamp(beatsPerBar, 1, 12), std::memory_order_relaxed);
+    metronomeOn_.store(on, std::memory_order_relaxed);
+}
+
+void Engine::tickMetronome() noexcept {
+    const bool on = metronomeOn_.load(std::memory_order_relaxed);
+    const bool started = on && !metronomeWasOn_;
+    metronomeWasOn_ = on;
+    if (!on) return;
+    // While a sequence plays, its own time, so the clicks land where they did when it was made.
+    // Otherwise the shared clock the arpeggiator and the band keep.
+    double start = beatAtBlockStart_, end = beat_;
+    if (playing_) {
+        const double beatsPerFrame = static_cast<double>(main_->params().get(ParamId::Tempo)) / 60.0 / fs_;
+        start = playerBlockStart_ * beatsPerFrame;
+        end = start + static_cast<double>(kBlockSize) * static_cast<double>(playerSpeed_.load(std::memory_order_relaxed)) * beatsPerFrame;
+    } else if (started) {
+        // Switched on: the bar starts at the top of this block.
+        const int32_t bar = metronomeBar_.load(std::memory_order_relaxed);
+        beat_ = std::ceil(start / bar) * bar + (end - start);
+        metronome_.trigger(0, true);
+        return;
+    }
+    const double beat = std::ceil(start);
+    if (beat >= end || end <= start) return;
+    const auto offset = static_cast<int32_t>((beat - start) / (end - start) * kBlockSize);
+    const auto bar = static_cast<int64_t>(metronomeBar_.load(std::memory_order_relaxed));
+    metronome_.trigger(std::clamp(offset, 0, kBlockSize - 1), static_cast<int64_t>(beat) % bar == 0);
 }
 
 void Engine::processEvents() noexcept {
@@ -1103,7 +1185,16 @@ void Engine::shedIfRequested() noexcept {
 
 void Engine::renderBlock() noexcept {
     // The first block of a take writes the current Morph, so the take starts from it.
-    if (capture_.beginBlock() && capture_.framesRecorded() == 0) capturedMorph_ = -1.0f;
+    if (capture_.beginBlock() && capture_.framesRecorded() == 0) {
+        capturedMorph_ = -1.0f;
+        // With the click on, a take starts on the first beat of a bar, so played back with the
+        // click (which counts from a sequence's start) it keeps the time it was played to.
+        if (metronomeOn_.load(std::memory_order_relaxed) && !playing_) {
+            const int32_t bar = metronomeBar_.load(std::memory_order_relaxed);
+            beat_ = std::ceil(beat_ / bar) * bar;
+            beatAtBlockStart_ = beat_;
+        }
+    }
     updateParts();
     configurePerformers();  // before the notes, so a patch and its first chord can share a block
     updatePlayer();
@@ -1113,6 +1204,10 @@ void Engine::renderBlock() noexcept {
     mixParts();
     finishBlock();
     capture_.addAudio(blockL_.data(), blockR_.data(), kBlockSize);
+    // After the take has its block, so the click is heard but never recorded.
+    tickMetronome();
+    metronome_.process(blockL_.data(), blockR_.data(), kBlockSize, metronomeLevel_.load(std::memory_order_relaxed));
+    beatAtBlockStart_ = beat_;
     statPlaying_.store(playing_, std::memory_order_relaxed);
     statPlayerFrame_.store(playerFrame_, std::memory_order_relaxed);
 }

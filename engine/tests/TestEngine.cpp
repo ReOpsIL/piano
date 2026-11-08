@@ -684,6 +684,141 @@ TEST_CASE("playback: a loaded sequence can be replaced") {
     CHECK_NEAR(engine.sequenceSeconds(), 2.0, 0.01);
 }
 
+TEST_CASE("practice: half speed takes twice as long, and a section loops round") {
+    // One second: a note at the start, and one at 0.5 s.
+    const std::vector<hk::TimedMidi> take = {{0, 0x90, 60, 100}, {12000, 0x80, 60, 0},
+                                             {24000, 0x90, 64, 100}, {47000, 0x80, 64, 0}};
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    std::vector<float> out;
+    engine.setPlaybackSpeed(0.5f);
+    engine.startPlayback();
+    renderSeconds(engine, 1.5, out);
+    CHECK(engine.isPlaying());
+    CHECK_NEAR(engine.playbackSeconds(), 0.75, 0.01);  // the sequence's time, at half the clock's
+    renderSeconds(engine, 0.7, out);
+    CHECK(!engine.isPlaying());
+
+    // A loop over the second note: the first never plays again, the second comes round.
+    engine.setPlaybackSpeed(1.0f);
+    engine.setPlaybackLoop(true, 0.4, 0.9);
+    engine.startCapture();
+    Take recorded;
+    engine.startPlayback();
+    double lowest = 1e9, highest = 0.0;
+    for (int i = 0; i < 40; ++i) {
+        renderSeconds(engine, 0.1, out);
+        lowest = std::min(lowest, engine.playbackSeconds());
+        highest = std::max(highest, engine.playbackSeconds());
+        drain(engine, recorded);
+    }
+    CHECK(engine.isPlaying());
+    CHECK(lowest >= 0.4);
+    CHECK(highest < 0.9 + 0.01);
+    int first = 0, second = 0, offs = 0;
+    for (const hk::TimedMidi& m : recorded.midi) {
+        first += m.status == 0x90 && m.data1 == 60;
+        second += m.status == 0x90 && m.data1 == 64;
+        offs += m.status == 0x80 && m.data1 == 64;
+    }
+    CHECK(first == 0);
+    CHECK(second >= 7 && second <= 9);  // four seconds of a half-second loop
+    CHECK(offs >= second - 1);          // each time round lets go of it before it starts again
+    engine.stopPlayback();
+    engine.setPlaybackLoop(false, 0.0, 0.0);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.status().activeVoices == 0 || !engine.isPlaying());
+}
+
+TEST_CASE("practice: the metronome clicks the beats, the bar louder, and is never in a take") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    const float tempo = engine.params().get(hk::ParamId::Tempo);
+    engine.setMetronome(true, 1.0f, 4);
+    engine.startCapture();
+    Take recorded;
+    std::vector<float> out;
+    for (int i = 0; i < 40; ++i) {
+        renderSeconds(engine, 0.1, out);
+        drain(engine, recorded);
+    }
+    // The clicks: where the output rises from silence.
+    std::vector<size_t> onsets;
+    std::vector<float> peaks;
+    for (size_t i = 0; i < out.size(); ++i) {
+        if (std::abs(out[i]) < 0.01f) continue;
+        if (onsets.empty() || i - onsets.back() > 2400) {
+            onsets.push_back(i);
+            peaks.push_back(0.0f);
+        }
+        peaks.back() = std::max(peaks.back(), std::abs(out[i]));
+    }
+    const double expected = 4.0 * tempo / 60.0;
+    CHECK(std::abs(static_cast<double>(onsets.size()) - expected) <= 1.0);
+    const double beat = 60.0 / tempo * kPartFs;
+    // To the sample, give or take where the rising sine first crosses the threshold.
+    for (size_t i = 1; i < onsets.size(); ++i) CHECK(std::abs(static_cast<double>(onsets[i] - onsets[i - 1]) - beat) < 4.0);
+    // Switched on, the bar starts: the first click and every fourth after it are the loud ones.
+    for (size_t i = 0; i < peaks.size(); ++i) {
+        if (i % 4 == 0) CHECK(peaks[i] > 1.3f * peaks[(i + 1) % peaks.size()]);
+    }
+    CHECK(rmsOf(recorded.audioL) < 1e-6);
+
+    engine.setMetronome(false, 1.0f, 4);
+    std::vector<float> quiet;
+    renderSeconds(engine, 1.0, quiet);
+    float loudest = 0.0f;
+    for (size_t i = 4800; i < quiet.size(); ++i) loudest = std::max(loudest, std::abs(quiet[i]));
+    CHECK(loudest < 1e-4f);
+}
+
+TEST_CASE("practice: a take made to the click keeps time with it when played back, at any speed") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    const float tempo = engine.params().get(hk::ParamId::Tempo);
+    engine.setMetronome(true, 1.0f, 4);
+    std::vector<float> out;
+    renderSeconds(engine, 0.37, out);  // well inside a beat
+    engine.startCapture();
+    Take recorded;
+    // A note on the second beat of the take.
+    const double beat = 60.0 / tempo;
+    renderSeconds(engine, beat, out);
+    engine.noteOn(60, 0.7f);
+    renderSeconds(engine, 0.3, out);
+    engine.noteOff(60);
+    renderSeconds(engine, 0.3, out);
+    engine.stopCapture();
+    drain(engine, recorded);
+    uint32_t noteFrame = 0;
+    for (const hk::TimedMidi& m : recorded.midi) {
+        if (m.status == 0x90) noteFrame = m.frame;
+    }
+    // The take began on a click: the note, a beat in, is within a block of the next one.
+    CHECK(std::abs(static_cast<double>(noteFrame) - beat * kPartFs) < 2.0 * hk::kBlockSize);
+
+    // Played back at half speed, the clicks come at half the rate, the first as it starts.
+    const std::vector<uint8_t> file = hk::encodeMidiFile(recorded.midi.data(), recorded.midi.size(), kPartFs);
+    hk::Engine replay(kPartFs, hk::kBlockSize);
+    replay.applyPreset(factoryPreset("Tine Stage"));
+    CHECK(replay.loadSequence(file.data(), file.size()));
+    replay.setPlaybackSpeed(0.5f);
+    replay.setMetronome(true, 1.0f, 4);
+    replay.startPlayback();
+    std::vector<float> played;
+    renderSeconds(replay, 2.2 * beat, played);
+    // In a little over two beats of the clock, half speed has two clicks: at the start, and two
+    // beats later with the note (the take's second beat). At full speed it would have three.
+    std::vector<size_t> clicks;
+    for (size_t i = 0; i < played.size(); ++i) {
+        if (std::abs(played[i]) > 0.05f && (clicks.empty() || i - clicks.back() > 4800)) clicks.push_back(i);
+    }
+    CHECK(clicks.size() == 2);
+    if (clicks.size() == 2) {
+        CHECK(clicks[0] < static_cast<size_t>(hk::kBlockSize));
+        CHECK(std::abs(static_cast<double>(clicks[1]) - 2.0 * beat * kPartFs) < 2.0 * hk::kBlockSize);
+    }
+}
+
 // ---- Synthesizer ------------------------------------------------------------------------------
 
 namespace {

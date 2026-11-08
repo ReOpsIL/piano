@@ -49,11 +49,17 @@ private struct PartCard: View {
                     .font(Typography.groupLabel)
                     .tracking(1.6)
                     .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
-                Text(soundName(isOn: isOn))
-                    .font(Typography.knobLabel)
-                    .foregroundStyle(isOn ? Palette.textPrimary : Palette.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Text(soundName(isOn: isOn))
+                        .font(Typography.knobLabel)
+                        .foregroundStyle(isOn ? Palette.textPrimary : Palette.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    // Edited since it was loaded: shown on every part, not only the one selected.
+                    if controller.isModified(part) {
+                        ModifiedDot(isModified: true)
+                    }
+                }
             }
             Spacer(minLength: 0)
         }

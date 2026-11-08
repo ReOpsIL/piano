@@ -78,6 +78,7 @@ extension EngineController {
         guard let engine = currentEngine else { return }
         if engine.loadSequence(data) {
             take.loadedName = name
+            practice.takeLoaded(length: engine.playerStatus().length_seconds)
         } else {
             take.message = "That is not a MIDI file"
         }

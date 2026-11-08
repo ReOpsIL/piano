@@ -364,6 +364,19 @@ void hk_engine_player_play(hk_engine* engine);
 /** Stops and releases every note and pedal the sequence was holding. */
 void hk_engine_player_stop(hk_engine* engine);
 void hk_engine_player_get_status(const hk_engine* engine, hk_player_status* out);
+/** Playback speed, 0.25..2 (1 as recorded). The notes keep their pitch. */
+void hk_engine_player_set_speed(hk_engine* engine, float speed);
+/**
+ * Plays from `start_seconds` to `end_seconds` round and round, starting there; position_seconds
+ * stays in the sequence's time. Off, or a section under a quarter of a second, plays it all once.
+ */
+void hk_engine_player_set_loop(hk_engine* engine, bool on, double start_seconds, double end_seconds);
+/**
+ * The practice click, on every beat of the tempo, the first of each bar higher. It is never in a
+ * take. While a sequence plays it counts from the sequence's start, at its speed; a take recorded
+ * with it on starts on a bar, so the two keep time. `level` 0..1.
+ */
+void hk_engine_set_metronome(hk_engine* engine, bool on, float level, int32_t beats_per_bar);
 
 /* ------------------------------------------------------------------ */
 /* Monitoring (any thread, lock-free, values may be a few ms old)      */
