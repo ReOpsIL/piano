@@ -4,7 +4,6 @@ import PianoEngine
 /// Hearing a sound without playing it, and rolling new settings for it.
 extension EngineController {
     /// How many rolls the back button remembers.
-    private static let rollMemory = 20
 
     // MARK: Preview
 
@@ -53,15 +52,12 @@ extension EngineController {
 
     // MARK: Roll
 
-    /// True while there is a roll to go back from.
-    var canUndoRoll: Bool { !rollHistory.isEmpty }
-
-    /// Gives the selected part new settings, starting from its saved patch.
+    /// Gives the selected part new settings, starting from its saved patch. Each roll is one step
+    /// of the edit history, so Undo goes back to the settings before it.
     func rollSound() {
         let descriptors = parameters.map(\.descriptor)
         let current = parameters.map(\.value)
-        rollHistory.append(current)
-        if rollHistory.count > Self.rollMemory { rollHistory.removeFirst() }
+        history.endGesture()
 
         var generator = SystemRandomNumberGenerator()
         let rolled = SoundRandomizer.roll(descriptors, base: baseline ?? current, instrument: instrument,
@@ -70,14 +66,6 @@ extension EngineController {
             setValue(value, for: parameters[position])
         }
         previewSound(library.item(for: loadedPreset))
-    }
-
-    /// Goes back to the settings from before the last roll.
-    func undoRoll() {
-        guard let previous = rollHistory.popLast() else { return }
-        for (parameter, value) in zip(parameters, previous) {
-            setValue(value, for: parameter)
-        }
-        previewSound(library.item(for: loadedPreset))
+        history.endGesture()
     }
 }

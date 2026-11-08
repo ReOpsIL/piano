@@ -18,6 +18,17 @@ struct HammerklavierApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1360, height: 860)
         .commands {
+            // The sound's own undo. A text field being typed in keeps ⌘Z (see EngineController+Undo).
+            CommandGroup(replacing: .undoRedo) {
+                Button(controller.undoTitle) { controller.undoEdit() }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button(controller.redoTitle) { controller.redoEdit() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                Divider()
+                Button(controller.isComparing ? "Back to My Edits" : "Compare with Saved Patch") { controller.toggleCompare() }
+                    .keyboardShortcut("b", modifiers: [.command, .option])
+                    .disabled(!controller.canCompare)
+            }
             CommandMenu("Play") {
                 Button("All Notes Off") { controller.allNotesOff() }
                     .keyboardShortcut(".", modifiers: .command)

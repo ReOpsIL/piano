@@ -88,6 +88,8 @@ extension EngineController {
     /// Loads a preset that is not in the library, such as a take's saved patch.
     func load(patch: UserPreset) {
         selectPart(.main)
+        comparedEdits = nil
+        history.clear(.main)
         apply(values: patch.parameters)
         restoreLayers(of: patch)
         presetName = patch.name
@@ -130,7 +132,8 @@ extension EngineController {
 
     /// Makes the current values the baseline of `reference`.
     private func adopt(_ reference: PresetReference) {
-        rollHistory = []
+        comparedEdits = nil
+        history.clear(selectedPart)
         presetName = reference.name
         loadedPreset = reference
         baseline = parameters.map(\.value)
@@ -212,6 +215,7 @@ extension EngineController {
     /// name) and makes it Main's loaded preset. Saving with another part
     /// selected still saves the patch, so no layer is ever left behind.
     func saveUserPreset(named rawName: String) {
+        endCompare()
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         let origin: String? = switch loadedPreset?.kind {

@@ -126,6 +126,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   modes driven by the bridge), mechanical noise (off by default), output stage.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
+    Every UI change to a sound goes through `setValue`, which records it in `EditHistory` (undo,
+    per part, a gesture to a step); set values as a whole with `restore` so they are not recorded.
+    `PracticeModel` holds the metronome, speed and loop.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
   - `MIDI/`: CoreMIDI and UMP decoding.
   - `Views/`, `Theme/`, `Input/`.

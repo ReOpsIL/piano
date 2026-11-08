@@ -49,8 +49,12 @@ final class EngineController {
     let scroller = PresetScroller()
     /// The recorded demos of what the instrument can do.
     let demos = DemoPlayer()
-    /// Settings from before each roll of the dice, newest last.
-    var rollHistory: [[Float]] = []
+    /// Undo and redo of each part's sound.
+    let history = EditHistory()
+    /// The edits, parked while Compare plays the saved patch; nil when it does not.
+    var comparedEdits: [Float]?
+    /// True while values are set as a whole (undo, Compare), so they are not recorded as edits.
+    @ObservationIgnored var isRestoringValues = false
 
     // Preset state, written by EngineController+Presets.swift (hence not
     // private(set), which would confine the setters to this file).
@@ -262,6 +266,7 @@ final class EngineController {
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.endCompare()  // the session keeps the edits, not the patch they are compared with
                 self?.saveSessionNow()
                 self?.audioHost?.stop()
             }
@@ -443,6 +448,7 @@ final class EngineController {
     func setValue(_ value: Float, for parameter: ParameterState) {
         let clamped = parameter.descriptor.clamped(value)
         guard clamped != parameter.value else { return }
+        recordEdit(of: parameter)
         parameter.value = clamped
         send(clamped, for: parameter)
         if parameter.descriptor.requiresRebuild {
@@ -602,7 +608,9 @@ final class EngineController {
         saveTask?.cancel()
         saveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
+            // Not while Compare plays the saved patch: the edits are what to keep, and coming back
+            // to them saves again.
+            guard !Task.isCancelled, self?.isComparing == false else { return }
             self?.saveSessionNow()
         }
     }

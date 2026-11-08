@@ -153,6 +153,7 @@ private struct ParameterPagePicker: View {
             // when there is less room.
             tabs
                 .layoutPriority(1)
+            SoundEditButtons()
             Spacer(minLength: 0)
             SpectrumToggle(isForced: shownPage == .effects)
             TransportBar()
