@@ -5,6 +5,8 @@ import SwiftUI
 ///
 /// Laid out in cards like every other page: what to play and Play itself, the chart, the
 /// players, and the feel and practice settings, which are set once and so stay folded away.
+///
+/// Learn to Comp turns the page into a lesson: its choices, and the chords falling onto the keys.
 struct BandPage: View {
     @Environment(EngineController.self) private var controller
     @AppStorage("bandPracticeOpen") private var isPracticeOpen = false
@@ -26,60 +28,80 @@ struct BandPage: View {
                     .frame(width: 150)
                     .help("The one tempo: the band and the arpeggiators share it.")
                 BandBalanceStrip(band: band)
-                    .frame(width: 260)
+                    .frame(width: 190)
+                LedToggle(title: "Learn to Comp", symbol: "graduationcap", isOn: band.lesson.isOn) {
+                    band.lesson.setOn(!band.lesson.isOn)
+                }
+                .help("A lesson in comping over the band: what to play on each chord, and when. Watch it played, then play it yourself.")
                 Spacer(minLength: 0)
                 if band.isPlaying {
                     Text(band.isCountingIn ? "COUNT-IN" : "CHORUS \(band.pass + 1)")
                         .font(Typography.caption)
                         .foregroundStyle(Palette.led)
+                        .fixedSize()
                 }
             }
             .bandCard()
 
-            BandChartView(band: band)
-                .bandCard()
-
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(BandPlayer.allCases) { player in
-                    BandPlayerStrip(player: player, band: band, sounds: sounds(for: player))
-                }
-                Spacer(minLength: 0)
+            if band.lesson.isOn {
+                CompLessonCard(lesson: band.lesson)
+                    .bandCard()
+                CompLane(band: band)
+                    .frame(minHeight: 140, maxHeight: .infinity)
+            } else {
+                setup(band)
             }
-            .bandCard(title: "players")
-
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { isPracticeOpen.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .bold))
-                            .rotationEffect(.degrees(isPracticeOpen ? 90 : 0))
-                        Text("feel & practice")
-                            .groupLabelStyle()
-                        if !isPracticeOpen {
-                            Text(Self.practiceSummary(band))
-                                .font(.system(size: 11))
-                                .foregroundStyle(Palette.textTertiary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(Palette.textSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel("Feel and practice")
-                .accessibilityValue(isPracticeOpen ? "Shown" : "Hidden")
-                if isPracticeOpen {
-                    practice(band)
-                        .transition(.opacity)
-                }
-            }
-            .bandCard()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // In a lesson the lane takes what the cards leave, so the page fills the space above the keys.
+        .containerRelativeFrame(.vertical, alignment: .top)
+    }
+
+    /// The chart, the players, and feel and practice.
+    @ViewBuilder
+    private func setup(_ band: BandModel) -> some View {
+        BandChartView(band: band)
+            .bandCard()
+
+        HStack(alignment: .bottom, spacing: 8) {
+            ForEach(BandPlayer.allCases) { player in
+                BandPlayerStrip(player: player, band: band, sounds: sounds(for: player))
+            }
+            Spacer(minLength: 0)
+        }
+        .bandCard(title: "players")
+
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { isPracticeOpen.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .bold))
+                        .rotationEffect(.degrees(isPracticeOpen ? 90 : 0))
+                    Text("feel & practice")
+                        .groupLabelStyle()
+                    if !isPracticeOpen {
+                        Text(Self.practiceSummary(band))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Palette.textTertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Palette.textSecondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .accessibilityLabel("Feel and practice")
+            .accessibilityValue(isPracticeOpen ? "Shown" : "Hidden")
+            if isPracticeOpen {
+                practice(band)
+                    .transition(.opacity)
+            }
+        }
+        .bandCard()
     }
 
     @ViewBuilder

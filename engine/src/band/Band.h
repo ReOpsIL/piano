@@ -19,6 +19,7 @@
 
 #include "band/BandChart.h"
 #include "band/BandStyles.h"
+#include "band/CompLesson.h"
 #include "instruments/Instrument.h"
 
 namespace hk {
@@ -34,6 +35,17 @@ struct BandSettings {
     int32_t loopFirst = -1, loopLast = -1;  ///< Bars of the chart to go round, or -1 for all of it.
     int32_t countIn = 0;      ///< Bars of clicks before the first.
     int32_t choruses = 0;     ///< Times through the chart before it ends itself, or 0 to go on.
+    CompVoicing compVoicing = CompVoicing::Off;  ///< A comping lesson: the pianist plays it, or you do.
+    CompRhythm compRhythm = CompRhythm::OnTheChange;
+};
+
+/** Where a comping lesson has got to, for drawing it. */
+struct CompState {
+    double position = 0.0;     ///< Now, in the band's beats.
+    double barStart = 0.0;     ///< Where the current bar began.
+    int32_t beatsPerBar = 4;
+    float tempo = 0.0f;        ///< Beats per minute.
+    CompScore score, lastScore;
 };
 
 class Band {
@@ -64,6 +76,15 @@ public:
     void leftHand(int32_t key, bool down, const BandSettings& settings) noexcept;
     /** Hands the chords back to the chart. */
     void forgetLeftHand() noexcept;
+    /** A key of the player's went down or up at `beat` on the shared clock, for a comping lesson. */
+    void hearComp(int32_t midi, bool down, double beat) noexcept;
+    /** Every key of the player's let go. */
+    void releaseCompKeys() noexcept { lesson_.releaseKeys(); }
+    /**
+     * A comping lesson's hits from a little behind `beat` to `ahead` beats on, oldest first, and
+     * where the band is. Returns how many were written.
+     */
+    int32_t compHits(double beat, double ahead, CompHit* out, int32_t capacity, CompState& state) const noexcept;
 
     bool playing() const noexcept { return playing_; }
     bool ending() const noexcept { return endWanted_ || ending_; }
@@ -131,6 +152,19 @@ private:
     bool hears(int32_t player) const noexcept { return (settings_.muted >> player & 1u) == 0; }
     int32_t nearestBass(int32_t pitchClass, int32_t target) const noexcept;
     void fire(double position, Sink& sink) noexcept;
+    /** The bar after `bar`, going round the loop or the chart. */
+    int32_t followingBar(int32_t bar) const noexcept;
+    bool lessonOn() const noexcept {
+        return settings_.compVoicing > CompVoicing::Off && settings_.compVoicing < CompVoicing::Count;
+    }
+    /** The chords of a chart bar: what is playing at its start, then each that starts in it. */
+    int32_t chordsOfBar(int32_t chartBar, std::span<CompChange> out) const noexcept;
+    double lessonSwing() const noexcept;
+    /** Plans the lesson again from the next hit not yet due. */
+    void replanLesson() noexcept;
+    /** Plans bars until the plan reaches `until`. */
+    void planLesson(double until) noexcept;
+    void playLesson(double position) noexcept;
 
     const BandStyle* style_ = nullptr;
     const BandChart* chart_ = nullptr;
@@ -171,6 +205,19 @@ private:
     uint32_t nextId_ = 1;
     std::array<std::array<uint32_t, kNotes>, kPlayers> owner_{};  ///< Which note holds a key down, or 0.
     uint32_t random_ = 0x2F6E2B1u;
+
+    CompLesson lesson_;
+    bool planning_ = false;   ///< The lesson has a plan.
+    bool replan_ = false;     ///< Something it was planned with has changed.
+    double planStart_ = 0.0;  ///< Where the next bar to plan begins.
+    int32_t planBar_ = 0, planPass_ = 0;
+    bool planFirst_ = true;   ///< Nothing has been pushed into the next bar to plan.
+    // What the plan was made with: a change to any of them plans it again.
+    const BandChart* planChart_ = nullptr;
+    CompVoicing planVoicing_ = CompVoicing::Off;
+    CompRhythm planRhythm_ = CompRhythm::OnTheChange;
+    int32_t planLoopFirst_ = -1, planLoopLast_ = -1;
+    double planSwing_ = 0.5;
 };
 
 }  // namespace hk

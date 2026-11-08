@@ -259,6 +259,11 @@ public:
         bandBalance_.store(std::clamp(balance, -1.0f, 1.0f), std::memory_order_relaxed);
     }
     float bandBalance() const noexcept { return bandBalance_.load(std::memory_order_relaxed); }
+    /**
+     * A comping lesson's hits, from a little behind now to two bars ahead, and where the band is,
+     * for drawing them ahead of time. Any thread.
+     */
+    int32_t compForecast(CompHit* out, int32_t capacity, CompState& state) const noexcept;
     /** The band's chord as a bit per pitch class from C, or 0 with nothing playing. */
     uint32_t bandChordNotes() const noexcept { return statBandChordNotes_.load(std::memory_order_relaxed); }
     /** Its root, 0 (C) to 11, or -1. */
@@ -447,7 +452,12 @@ private:
     double forecastNow_ = 0.0;
     std::atomic<uint32_t> forecastSeq_{0};
     int32_t forecastCountdown_ = 0;
-    /** Writes the forecast, every few blocks. Audio thread. */
+    // A comping lesson's hits, under the same count.
+    static constexpr int32_t kCompForecastSize = 48;
+    std::array<CompHit, kCompForecastSize> compForecast_{};
+    int32_t compForecastCount_ = 0;
+    CompState compState_{};
+    /** Writes the forecasts, every few blocks. Audio thread. */
     void publishForecast() noexcept;
     /** Gives the dream's parts its tuning. Control thread. */
     void tuneDreamParts(float a4Hz);
@@ -480,6 +490,7 @@ private:
     std::atomic<bool> statBandCounting_{false};
     std::atomic<uint32_t> bandMuted_{0};
     std::atomic<int32_t> bandLoopFirst_{-1}, bandLoopLast_{-1}, bandCountIn_{0}, bandChoruses_{0};
+    std::atomic<int32_t> bandCompVoicing_{0}, bandCompRhythm_{0};
     std::atomic<float> bandBalance_{0.0f};
     std::atomic<uint32_t> statBandChordNotes_{0}, statBandChordScale_{0};
     std::atomic<int32_t> statBandChordRoot_{-1};

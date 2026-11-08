@@ -266,6 +266,10 @@ void Engine::setBandSettings(const BandSettings& settings, float tempo) noexcept
     bandLoopLast_.store(settings.loopLast, std::memory_order_relaxed);
     bandCountIn_.store(std::clamp(settings.countIn, 0, 4), std::memory_order_relaxed);
     bandChoruses_.store(std::max(settings.choruses, 0), std::memory_order_relaxed);
+    bandCompVoicing_.store(std::clamp(static_cast<int32_t>(settings.compVoicing), 0, static_cast<int32_t>(CompVoicing::Count) - 1),
+                           std::memory_order_relaxed);
+    bandCompRhythm_.store(std::clamp(static_cast<int32_t>(settings.compRhythm), 0, static_cast<int32_t>(CompRhythm::Count) - 1),
+                          std::memory_order_relaxed);
 }
 
 void Engine::playBand() {
@@ -541,6 +545,8 @@ BandSettings Engine::readBandSettings() const noexcept {
     s.loopLast = bandLoopLast_.load(std::memory_order_relaxed);
     s.countIn = bandCountIn_.load(std::memory_order_relaxed);
     s.choruses = bandChoruses_.load(std::memory_order_relaxed);
+    s.compVoicing = static_cast<CompVoicing>(bandCompVoicing_.load(std::memory_order_relaxed));
+    s.compRhythm = static_cast<CompRhythm>(bandCompRhythm_.load(std::memory_order_relaxed));
     return s;
 }
 
@@ -575,7 +581,22 @@ void Engine::publishForecast() noexcept {
     std::atomic_thread_fence(std::memory_order_release);
     forecastCount_ = dream_.forecast(forecast_.data(), kForecastSize, 24.0);
     forecastNow_ = dream_.elapsed();
+    compForecastCount_ = band_.compHits(beat_, 9.0 * 4.0, compForecast_.data(), kCompForecastSize, compState_);
     forecastSeq_.store(seq + 2, std::memory_order_release);
+}
+
+int32_t Engine::compForecast(CompHit* out, int32_t capacity, CompState& state) const noexcept {
+    if (out == nullptr || capacity <= 0) return 0;
+    for (int32_t tries = 0; tries < 8; ++tries) {
+        const uint32_t before = forecastSeq_.load(std::memory_order_acquire);
+        if ((before & 1u) != 0) continue;  // being written
+        const int32_t count = std::min(compForecastCount_, capacity);
+        std::copy_n(compForecast_.data(), count, out);
+        state = compState_;
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (forecastSeq_.load(std::memory_order_relaxed) == before) return count;
+    }
+    return 0;
 }
 
 int32_t Engine::dreamForecast(DreamEvent* out, int32_t capacity, double& now) const noexcept {
@@ -809,6 +830,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                     ++rightCount_[k];
                 }
                 dream_.hear(key + HK_FIRST_KEY, e.value, true, clockSeconds_);
+                band_.hearComp(e.index + HK_FIRST_KEY, true, beat_);
                 for (size_t p = 0; p < kNumKeyboardParts; ++p) {
                     if (routes_[p].live) routeNoteOn(p, key, e.value);
                 }
@@ -823,6 +845,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                 break;
             }
             {
+                band_.hearComp(e.index + HK_FIRST_KEY, false, beat_);
                 const int32_t key = rightKey_[e.index] > 0 ? rightKey_[e.index] - 1 : e.index;
                 const auto k = static_cast<size_t>(key);
                 if (rightKey_[e.index] > 0 && rightCount_[k] > 0) --rightCount_[k];
@@ -856,6 +879,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             rightKey_.fill(0);
             rightCount_.fill(0);
             for (int32_t m = 0; m < 128; ++m) dream_.hear(m, 0.0f, false, clockSeconds_);
+            band_.releaseCompKeys();
             // A keyboard or a patch change can send this, and neither means the band should stop.
             for (size_t p = 0; p < kNumKeyboardParts; ++p) {
                 PartRoute& route = routes_[p];

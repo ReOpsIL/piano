@@ -13,7 +13,8 @@ import SwiftUI
 /// How a key belongs to the band's chord: drawn as cool light on the front of the key, so it reads
 /// apart from the amber glow of a sounding key.
 enum KeyMark {
-    case none, scale, tone, root
+    /// `target` is a key of the next chord in a comping lesson: this key, not its pitch class.
+    case none, scale, tone, root, target
 
     /// The mark for `note`, from the band's chord and scale (a bit per pitch class from C).
     static func of(_ note: Int, chord: UInt32, root: Int, scale: UInt32) -> KeyMark {
@@ -36,9 +37,9 @@ enum KeyRenderer {
             let size = min(body.width * 0.32, 6)
             let dot = CGRect(x: body.midX - size / 2, y: body.maxY - frontInset - size - 6, width: size, height: size)
             context.fill(Path(ellipseIn: dot), with: .color(Palette.scaleTone.opacity(black ? 0.8 : 0.7)))
-        case .tone, .root:
-            let color = mark == .root ? Palette.chordRoot : Palette.chordTone
-            let strength: Double = mark == .root ? 0.9 : 0.72
+        case .tone, .root, .target:
+            let color = mark == .root ? Palette.chordRoot : mark == .target ? Palette.led : Palette.chordTone
+            let strength: Double = mark == .tone ? 0.72 : 0.9
             let lit = CGRect(x: body.minX, y: body.minY + body.height * 0.45, width: body.width,
                              height: body.height * 0.55 - frontInset)
             context.fill(Path(roundedRect: lit, cornerSize: CGSize(width: 2.5, height: 2.5), style: .continuous),

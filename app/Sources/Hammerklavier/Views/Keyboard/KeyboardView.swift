@@ -48,8 +48,11 @@ struct KeyboardView: View {
         let scale = playing && band.scaleOnKeys ? (dreaming ? dream.scaleNotes : band.scaleNotes) : 0
         let showsMarks = chord != 0 || scale != 0
         let range = band.markRange.notes
+        // A comping lesson shows the very keys of the next chord instead, and nothing else.
+        let target = band.isPlaying && band.lesson.isOn ? Set(band.lesson.target) : []
         func mark(_ note: Int) -> KeyMark {
-            showsMarks && range.contains(note) ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none
+            if !target.isEmpty { return target.contains(note) ? .target : .none }
+            return showsMarks && range.contains(note) ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none
         }
 
         func state(_ note: Int) -> (pressed: Bool, level: Float) {

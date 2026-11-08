@@ -187,8 +187,8 @@ struct DreamTimeline: View {
     }
 }
 
-/// The keyboard's layout at one width, kept between frames.
-private final class KeyCache {
+/// The keyboard's layout at one width, kept between frames. The lanes that fall onto the keys share it.
+final class KeyCache {
     private var width: CGFloat = -1
     private var cached = KeyLayout(in: .zero)
 

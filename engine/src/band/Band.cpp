@@ -73,6 +73,9 @@ void Band::start(double beat) noexcept {
     lastBass_ = 36;
     eventCount_ = 0;
     forgetLeftHand();
+    lesson_.reset();
+    planning_ = false;
+    replan_ = false;
 }
 
 void Band::stop(Sink& sink) noexcept {
@@ -87,6 +90,8 @@ void Band::stop(Sink& sink) noexcept {
     playing_ = false;
     endWanted_ = false;
     ending_ = false;
+    lesson_.reset();
+    planning_ = false;
 }
 
 void Band::forgetLeftHand() noexcept {
@@ -323,6 +328,7 @@ void Band::beginBar() noexcept {
         bassCursor_ = nullptr;
         keysCursor_ = nullptr;
         chordSet_ = false;  // the new style takes its own grip on the chord
+        replan_ = true;     // and a lesson its own bar length
     }
     if (compCursor_ == nullptr || *compCursor_ == '\0') compCursor_ = pick(style_->comp);
     if (bassCursor_ == nullptr || *bassCursor_ == '\0') bassCursor_ = pick(style_->bassPatterns);
@@ -370,7 +376,12 @@ void Band::beginBar() noexcept {
         note(kDrums, DrumKit::kKick, 0.8f, at, 0.2);
         note(kDrums, DrumKit::kCrash, 0.7f, at, 0.2);
     }
-    if (hears(kKeys) && !style_->keys.empty()) {
+    if (lessonOn()) {
+        lesson_.dropUnsent();
+        lesson_.planEnding(barStart_, style_->beatsPerBar * 1.4, home, chart_->slots[0].name.data(),
+                           settings_.compVoicing, pass_);
+        planning_ = false;
+    } else if (hears(kKeys) && !style_->keys.empty()) {
         voicePiano(home);
         for (const int32_t midi : pianoNotes_) note(kKeys, midi, 0.62f, at, style_->beatsPerBar * 1.4);
     }
@@ -412,7 +423,8 @@ void Band::playStep() noexcept {
     }
 
     if (changed || newBar) voicePiano(chord);
-    if (keysLength_ > 0 && step_ < keysLength_ && hears(kKeys) && !isRest(keysBar_[step_])) {
+    // In a lesson the pianist plays the lesson's hits instead (playLesson).
+    if (!lessonOn() && keysLength_ > 0 && step_ < keysLength_ && hears(kKeys) && !isRest(keysBar_[step_])) {
         double nextHit = barStart_ + style_->beatsPerBar;
         for (int32_t s = step_ + 1; s < keysLength_; ++s) {
             if (!isRest(keysBar_[s])) {
@@ -632,7 +644,129 @@ void Band::tick(double beat, float tempo, const BandChart* chart, const BandSett
     if (style_ != nullptr && !ending_) {
         shownBeat_ = std::clamp(static_cast<int32_t>(position - barStart_), 0, style_->beatsPerBar - 1);
     }
+    if (lessonOn() && style_ != nullptr) {
+        const bool changed = chart_ != planChart_ || settings_.compVoicing != planVoicing_ ||
+                             settings_.compRhythm != planRhythm_ || settings_.loopFirst != planLoopFirst_ ||
+                             settings_.loopLast != planLoopLast_ || std::abs(lessonSwing() - planSwing_) > 1e-6;
+        if (!ending_ && (!planning_ || replan_ || changed)) replanLesson();
+        // Two bars ahead and a beat: enough to see a change coming and get a hand to it.
+        if (planning_ && !ending_) planLesson(position + 2.0 * style_->beatsPerBar + 1.0);
+    } else if (planning_ || lesson_.count() > 0) {
+        lesson_.reset();
+        planning_ = false;
+    }
+    playLesson(position);
     fire(position, sink);
+}
+
+// ---- Comping lessons --------------------------------------------------------------------------
+
+int32_t Band::followingBar(int32_t bar) const noexcept {
+    // As endBar goes round, so the plan and the band agree on where the next bar is.
+    const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
+    const int32_t at = (bar + 1) % bars;
+    const int32_t first = settings_.loopFirst >= 0 ? std::min(settings_.loopFirst, bars - 1) : 0;
+    const int32_t last = settings_.loopLast >= 0 ? std::min(settings_.loopLast, bars - 1) : bars - 1;
+    return at == 0 || at > last || at < first ? first : at;
+}
+
+int32_t Band::chordsOfBar(int32_t chartBar, std::span<CompChange> out) const noexcept {
+    const BandChart& chart = *chart_;
+    const auto beats = static_cast<double>(style_->beatsPerBar);
+    int32_t found = 0;
+    for (int32_t s = 0; s < chart.count; ++s) {
+        const BandChart::Slot& slot = chart.slots[static_cast<size_t>(s)];
+        if (slot.bar > chartBar || (slot.bar == chartBar && slot.position > 1e-4f)) break;
+        found = s;
+    }
+    int32_t count = 0;
+    const BandChart::Slot& start = chart.slots[static_cast<size_t>(found)];
+    out[static_cast<size_t>(count++)] = {start.chord, 0.0, found, start.bar == chartBar};
+    for (int32_t s = found + 1; s < chart.count && count < static_cast<int32_t>(out.size()); ++s) {
+        const BandChart::Slot& slot = chart.slots[static_cast<size_t>(s)];
+        if (slot.bar != chartBar) break;
+        out[static_cast<size_t>(count++)] = {slot.chord, static_cast<double>(slot.position) * beats, s, true};
+    }
+    return count;
+}
+
+double Band::lessonSwing() const noexcept {
+    // Eighths swing as the band does; a style in sixteenths keeps its eighths straight, and one in
+    // triplets puts the off-beat on the last triplet.
+    if (style_->stepsPerBeat == 3) return 2.0 / 3.0;
+    if (style_->stepsPerBeat != 2) return 0.5;
+    return settings_.swing >= 0.0f ? settings_.swing : style_->swing;
+}
+
+void Band::replanLesson() noexcept {
+    lesson_.dropUnsent();
+    const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
+    // From the bar begun last: during a count-in, the chart's first bar after it.
+    planStart_ = barStart_ + countLeft_ * style_->beatsPerBar;
+    planBar_ = bar_ % bars;
+    planPass_ = pass_;
+    planFirst_ = lesson_.lastSentAt() < planStart_ - 1.0;
+    planChart_ = chart_;
+    planVoicing_ = settings_.compVoicing;
+    planRhythm_ = settings_.compRhythm;
+    planLoopFirst_ = settings_.loopFirst;
+    planLoopLast_ = settings_.loopLast;
+    planSwing_ = lessonSwing();
+    planning_ = true;
+    replan_ = false;
+}
+
+void Band::planLesson(double until) noexcept {
+    std::array<CompChange, 16> changes{};
+    std::array<CompChange, 16> next{};
+    const int32_t beats = style_->beatsPerBar;
+    for (int32_t guard = 0; planStart_ < until && guard < 4; ++guard) {
+        const int32_t count = chordsOfBar(planBar_, changes);
+        const int32_t following = followingBar(planBar_);
+        chordsOfBar(following, next);
+        lesson_.planBar(planStart_, beats, std::span<const CompChange>(changes.data(), static_cast<size_t>(count)), next[0],
+                        *chart_, settings_.compVoicing, settings_.compRhythm, planSwing_, planPass_, planFirst_);
+        planFirst_ = false;
+        if (following <= planBar_) ++planPass_;
+        planBar_ = following;
+        planStart_ += beats;
+    }
+}
+
+void Band::playLesson(double position) noexcept {
+    const bool pianist = hears(kKeys);
+    lesson_.due(position + kLookahead, [&](const CompHit& hit) {
+        if (!pianist) return;
+        for (int32_t i = 0; i < hit.voice.count; ++i) {
+            note(kKeys, hit.voice.notes[static_cast<size_t>(i)], hit.velocity, hit.at + 0.002 * static_cast<double>(i), hit.length);
+        }
+    });
+    lesson_.judge(position, 60.0 / static_cast<double>(tempo_), !pianist);
+}
+
+void Band::hearComp(int32_t midi, bool down, double beat) noexcept {
+    if (down && (!playing_ || !lessonOn())) return;
+    lesson_.hear(midi, down, beat - origin_, 60.0 / static_cast<double>(tempo_));
+}
+
+int32_t Band::compHits(double beat, double ahead, CompHit* out, int32_t capacity, CompState& state) const noexcept {
+    state = {};
+    if (!playing_ || style_ == nullptr) return 0;
+    const double position = beat - origin_;
+    state.position = position;
+    state.barStart = barStart_;
+    state.beatsPerBar = style_->beatsPerBar;
+    state.tempo = tempo_;
+    state.score = lesson_.score();
+    state.lastScore = lesson_.lastScore();
+    int32_t written = 0;
+    for (int32_t i = 0; i < lesson_.count() && written < capacity; ++i) {
+        const CompHit& hit = lesson_.hit(i);
+        if (hit.at + hit.length < position - 3.0) continue;
+        if (hit.at > position + ahead) break;
+        out[written++] = hit;
+    }
+    return written;
 }
 
 }  // namespace hk

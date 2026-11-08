@@ -537,6 +537,11 @@ final class EngineController {
         band.onTempoChange = { [weak self] bpm in self?.mirrorTempo(bpm) }
         dream.onPlay = { [weak band] in band?.partsTaken() }
         mirrorTempo(band.tempo)
+        if isNew, let voicing = DebugLaunchOptions.compVoicing {
+            band.lesson.setVoicing(voicing)
+            band.lesson.setYourTurn(DebugLaunchOptions.compYourTurn)
+            band.lesson.setOn(true)
+        }
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
     }
 

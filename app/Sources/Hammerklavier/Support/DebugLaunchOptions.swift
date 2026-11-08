@@ -24,6 +24,8 @@ import Foundation
 ///     HK_STAGE=1               open the stage view
 ///     HK_BAND=1                start the backing band
 ///     HK_DREAM=1               show the Dream page and start a dream
+///     HK_COMP=guide            turn on a comping lesson in this voicing (shells, guide, three, rootless, triads);
+///                              HK_TURN=1 makes it your turn
 ///     HK_STRESS=20             play dense chords on the real audio thread, report on stderr, quit
 enum DebugLaunchOptions {
     static var supportDirectory: URL? {
@@ -62,6 +64,15 @@ enum DebugLaunchOptions {
     static var startsBand: Bool { value("HK_BAND") == "1" }
 
     static var startsDream: Bool { value("HK_DREAM") == "1" }
+
+    /// A comping lesson to turn on at launch, by the start of its voicing's name.
+    static var compVoicing: CompLessonModel.Voicing? {
+        value("HK_COMP").flatMap { name in
+            CompLessonModel.Voicing.allCases.first { $0.title.lowercased().hasPrefix(name.lowercased()) }
+        }
+    }
+
+    static var compYourTurn: Bool { value("HK_TURN") == "1" }
 
     static var stressSeconds: Double? { value("HK_STRESS").flatMap(Double.init) }
 

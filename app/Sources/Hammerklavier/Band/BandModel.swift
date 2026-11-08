@@ -181,6 +181,9 @@ final class BandModel {
     /// True while the band's parts are being built, the first time it plays.
     private(set) var isStarting = false
 
+    /// Learning to comp, over the band.
+    let lesson = CompLessonModel()
+
     @ObservationIgnored private weak var engine: EngineHandle?
     @ObservationIgnored private var presetIndex: (String) -> Int? = { _ in nil }
     /// A part costs a whole piano model, so the band's are built when it first plays, not at launch.
@@ -222,6 +225,7 @@ final class BandModel {
             }
         }
         isLoading = false
+        lesson.onChange = { [weak self] in self?.applySettings() }
     }
 
     // MARK: Reading
@@ -528,6 +532,7 @@ final class BandModel {
                 nextPass()
             }
         }
+        lesson.update(from: engine, playing: status.playing)
     }
 
     /// Practice: each time round is a little faster, or in another key.
@@ -560,11 +565,21 @@ final class BandModel {
 
     private func applySettings() {
         guard let engine else { return }
+        // In a lesson the comping is the piano's, or yours: the guitar steps out, and the left hand
+        // plays rather than steering.
+        var muted = saved.muted
+        if lesson.isOn {
+            let keys = UInt32(1) << UInt32(BandPlayer.keys.rawValue)
+            muted |= UInt32(1) << UInt32(BandPlayer.guitar.rawValue)
+            muted = lesson.yourTurn ? muted | keys : muted & ~keys
+        }
         var settings = hk_band_settings(style: Int32(saved.style), tempo: saved.tempo, swing: saved.swing,
-                                        busy: saved.busy, feel: saved.feel, follow_left_hand: saved.follow,
-                                        split_midi: 59, muted: saved.muted,
+                                        busy: saved.busy, feel: saved.feel, follow_left_hand: saved.follow && !lesson.isOn,
+                                        split_midi: 59, muted: muted,
                                         loop_first: Int32(loop?.lowerBound ?? -1), loop_last: Int32(loop?.upperBound ?? -1),
-                                        count_in: Int32(saved.countIn), choruses: Int32(saved.choruses))
+                                        count_in: Int32(saved.countIn), choruses: Int32(saved.choruses),
+                                        comp_voicing: lesson.isOn ? Int32(lesson.voicing.rawValue) : 0,
+                                        comp_rhythm: Int32(lesson.rhythm.rawValue))
         hk_engine_band_set_settings(engine.pointer, &settings)
         hk_engine_band_set_balance(engine.pointer, balance / 30)
     }

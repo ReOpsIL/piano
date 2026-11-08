@@ -86,6 +86,10 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
     in `Engine::dispatch`, which remembers the note each key sounds so its release matches.
     With no one playing, a piece must render exactly as before (keep `roll`'s random draws).
+  - `CompLesson`: learning to comp over the band. `Band` plans the lesson's hits two bars ahead
+    (`followingBar` must go round as `endBar` does); with the piano unmuted its pianist plays exactly
+    the planned hits, so what is shown is what plays (`TestComp` checks), and `Band::hearComp`
+    judges the player's keys. With the lesson off the band renders exactly as before.
   - Those parts are past `kNumKeyboardParts`: keys, pedals, the looper, `resetLayout` and All Notes
     Off leave them alone, so a change of patch cannot stop the band. Building a part builds a piano
     model, so the app builds them off the main thread at the first Play, not at launch.

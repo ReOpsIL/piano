@@ -385,7 +385,50 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     s.loopLast = settings->loop_last;
     s.countIn = settings->count_in;
     s.choruses = settings->choruses;
+    s.compVoicing = static_cast<hk::CompVoicing>(std::clamp(settings->comp_voicing, 0, static_cast<int32_t>(hk::CompVoicing::Count) - 1));
+    s.compRhythm = static_cast<hk::CompRhythm>(std::clamp(settings->comp_rhythm, 0, static_cast<int32_t>(hk::CompRhythm::Count) - 1));
     engine->engine.setBandSettings(s, settings->tempo);
+}
+
+int32_t hk_engine_comp_get_hits(const hk_engine* engine, hk_comp_hit* out, int32_t capacity, hk_comp_status* status) {
+    if (engine == nullptr) return 0;
+    std::array<hk::CompHit, 48> hits{};
+    hk::CompState state;
+    const int32_t count = engine->engine.compForecast(hits.data(), std::min(std::max(capacity, 1), 48), state);
+    const int32_t written = out != nullptr ? std::min(count, capacity) : 0;
+    for (int32_t i = 0; i < written; ++i) {
+        const hk::CompHit& hit = hits[static_cast<size_t>(i)];
+        hk_comp_hit& o = out[i];
+        o = {};
+        o.at = hit.at;
+        o.length = static_cast<float>(hit.length);
+        o.chord_at = hit.chordAt;
+        o.count = hit.voice.count;
+        for (int32_t n = 0; n < hit.voice.count; ++n) o.notes[n] = hit.voice.notes[static_cast<size_t>(n)];
+        o.played_count = hit.playedCount;
+        for (int32_t n = 0; n < hit.playedCount; ++n) o.played[n] = hit.played[static_cast<size_t>(n)];
+        o.chord_root = hit.chord.root;
+        o.chord_notes = hk::chordClasses(hit.chord);
+        std::copy_n(hit.name.data(), sizeof(o.name) - 1, o.name);
+        o.pushed = hit.pushed;
+        o.fresh = hit.fresh;
+        o.grade = static_cast<int32_t>(hit.grade);
+        o.timing_ms = hit.timingMs;
+    }
+    if (status != nullptr) {
+        *status = {};
+        status->beat = state.position;
+        status->tempo = state.tempo;
+        status->bar_start = state.barStart;
+        status->beats_per_bar = state.beatsPerBar;
+        status->judged = state.score.judged;
+        status->right = state.score.right;
+        status->on_time = state.score.onTime;
+        status->last_judged = state.lastScore.judged;
+        status->last_right = state.lastScore.right;
+        status->last_on_time = state.lastScore.onTime;
+    }
+    return written;
 }
 
 void hk_engine_band_set_balance(hk_engine* engine, float balance) {

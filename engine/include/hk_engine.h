@@ -465,6 +465,8 @@ typedef struct hk_band_settings {
     int32_t loop_last;
     int32_t count_in;          /**< Bars of clicks first, 0..4. */
     int32_t choruses;          /**< Times through before it ends itself, or 0 to go on. */
+    int32_t comp_voicing;      /**< A comping lesson (hk_comp_voicing), or HK_COMP_OFF. */
+    int32_t comp_rhythm;       /**< Its rhythm (hk_comp_rhythm). */
 } hk_band_settings;
 
 typedef struct hk_band_status {
@@ -509,6 +511,72 @@ void hk_engine_band_get_status(const hk_engine* engine, hk_band_status* out);
  */
 void hk_engine_band_set_balance(hk_engine* engine, float balance);
 float hk_engine_band_get_balance(const hk_engine* engine);
+
+/* ---- Learning to comp -------------------------------------------------------------------------- */
+
+/**
+ * A comping lesson: the band plans what a pianist would play on each chord of the chart, a couple
+ * of bars ahead. With the band's piano playing (not muted) it plays exactly that; muted, the keys
+ * you play are judged against it. Each voicing moves as little as it can from the one before.
+ */
+typedef enum hk_comp_voicing {
+    HK_COMP_OFF = 0,
+    HK_COMP_SHELLS = 1,       /**< Root, third and seventh. */
+    HK_COMP_GUIDE_TONES = 2,  /**< The third and seventh alone. */
+    HK_COMP_THREE_NOTE = 3,   /**< Third, seventh and a colour. */
+    HK_COMP_ROOTLESS = 4,     /**< Four notes, without the root. */
+    HK_COMP_TRIADS = 5,       /**< Three-note chords and their inversions. */
+} hk_comp_voicing;
+
+typedef enum hk_comp_rhythm {
+    HK_COMP_ON_THE_CHANGE = 0,  /**< Each new chord, and each bar, held. */
+    HK_COMP_CHARLESTON = 1,     /**< One, and the and of two. */
+    HK_COMP_ANTICIPATE = 2,     /**< Each new chord half a beat early. */
+    HK_COMP_TWO_AND_FOUR = 3,   /**< Short chords on the backbeat. */
+} hk_comp_rhythm;
+
+typedef enum hk_comp_grade {
+    HK_COMP_COMING = 0,       /**< Not yet judged. */
+    HK_COMP_RIGHT = 1,        /**< The keys shown. */
+    HK_COMP_RIGHT_NOTES = 2,  /**< The notes shown, in another octave or order. */
+    HK_COMP_CLOSE = 3,        /**< One note missing or wrong. */
+    HK_COMP_WRONG = 4,
+    HK_COMP_MISSED = 5,       /**< Yours to play, and not played. */
+    HK_COMP_PASSED = 6,       /**< The band played it: not judged. */
+} hk_comp_grade;
+
+/** One hit of a lesson. Times are the band's beats from its first downbeat. */
+typedef struct hk_comp_hit {
+    double at;                 /**< When it is due. */
+    float length;              /**< Beats. */
+    double chord_at;           /**< Where its chord begins (after the hit, for a push). */
+    int32_t notes[4];          /**< MIDI notes, lowest first. */
+    int32_t count;
+    int32_t played[6];         /**< The keys you struck for it. */
+    int32_t played_count;
+    int32_t chord_root;        /**< 0 (C) to 11. */
+    uint32_t chord_notes;      /**< A bit per pitch class from C. */
+    char name[16];             /**< The chord as the chart prints it. */
+    bool pushed;               /**< Half a beat ahead of its chord. */
+    bool fresh;                /**< The first hit of a new chord. */
+    int32_t grade;             /**< hk_comp_grade. */
+    float timing_ms;           /**< Your first key against when it was due; negative is early. */
+} hk_comp_hit;
+
+typedef struct hk_comp_status {
+    double beat;               /**< Now, in the band's beats, when the list was made. */
+    float tempo;               /**< Beats per minute, to move on from `beat` smoothly. */
+    double bar_start;          /**< Where a bar began: bar lines fall every beats_per_bar from it. */
+    int32_t beats_per_bar;
+    int32_t judged, right, on_time;                 /**< This time round, so far. */
+    int32_t last_judged, last_right, last_on_time;  /**< The time round before. */
+} hk_comp_status;
+
+/**
+ * The lesson's hits from a little behind now to a couple of bars ahead, oldest first. Returns how
+ * many were written; 0 with no lesson or the band stopped. Any thread.
+ */
+int32_t hk_engine_comp_get_hits(const hk_engine* engine, hk_comp_hit* out, int32_t capacity, hk_comp_status* status);
 
 /* ---- Dream: slow music that plays itself -------------------------------------------------------- */
 

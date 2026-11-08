@@ -267,6 +267,15 @@ work, M a few days, L a week or more.
       it starts on a bar, and plays back in time with it. Playback at 50 to 125 % speed, and a
       section of a take looped round and round. In the transport's metronome popover. (M)
       Not yet: the pedal is not restored at a loop's start when it was down before it.
+- [x] **Learn to comp.** A lesson over the band (Learn to Comp on the Band page). Voicings in the
+      order they are learnt: Shells, Guide Tones, Three Notes, Rootless, and Triads for the plainer
+      styles; rhythms: On the Change, Charleston, Anticipate, Two and Four. Each chord takes the
+      voicing that moves least from the one before. The chords fall onto their keys two bars ahead,
+      and the next one is lit on the keyboard. Show Me plays them on the band's piano; Your Turn
+      marks each chord right, close or wrong, early or late, and counts each time round. The guitar
+      steps out while it runs. (`band/CompLesson`) (M)
+      Not yet: Wait for Me (the band holds until you play the chord), and a part mode that voices
+      what you hold the same way.
 
 ## P3: reach
 
