@@ -273,7 +273,9 @@ work, M a few days, L a week or more.
       voicing that moves least from the one before. The chords fall onto their keys two bars ahead,
       and the next one is lit on the keyboard. Show Me plays them on the band's piano; Your Turn
       marks each chord right, close or wrong, early or late, and counts each time round. The guitar
-      steps out while it runs. (`band/CompLesson`) (M)
+      steps out while it runs. Stopped, a click on a chord of the chart shows it on the keys, in the
+      lesson's voicing (the same walk the lesson plays, `voiceChart`) or as chord marks without one;
+      Shift-click marks the bars to go round. (`band/CompLesson`) (M)
       Not yet: Wait for Me (the band holds until you play the chord), and a part mode that voices
       what you hold the same way.
 

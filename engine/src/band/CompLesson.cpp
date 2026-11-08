@@ -160,6 +160,25 @@ CompVoice voiceComp(const BandChord& chord, CompVoicing voicing, const CompVoice
     return best;
 }
 
+void voiceChart(const BandChart& chart, CompVoicing voicing, int32_t firstBar, std::span<CompVoice> out) noexcept {
+    const int32_t count = std::min(chart.count, static_cast<int32_t>(out.size()));
+    for (int32_t s = 0; s < count; ++s) out[static_cast<size_t>(s)] = {};
+    if (count == 0 || voicing == CompVoicing::Off) return;
+    // The chord sounding as the first bar begins, as Band::chordsOfBar finds it.
+    int32_t start = 0;
+    for (int32_t s = 0; s < count; ++s) {
+        const BandChart::Slot& slot = chart.slots[static_cast<size_t>(s)];
+        if (slot.bar > firstBar || (slot.bar == firstBar && slot.position > 1e-4f)) break;
+        start = s;
+    }
+    CompVoice previous{};
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t s = (start + i) % count;
+        previous = voiceComp(chart.slots[static_cast<size_t>(s)].chord, voicing, previous);
+        out[static_cast<size_t>(s)] = previous;
+    }
+}
+
 void CompLesson::reset() noexcept {
     count_ = 0;
     last_ = {};

@@ -390,6 +390,33 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     engine->engine.setBandSettings(s, settings->tempo);
 }
 
+int32_t hk_engine_band_get_chart_chords(const hk_engine* engine, int32_t voicing, int32_t first_bar,
+                                        hk_chart_chord* out, int32_t capacity) {
+    if (engine == nullptr) return 0;
+    // The chart as printed is already in its key, so it reads back untransposed.
+    auto chart = std::make_unique<hk::BandChart>();
+    if (!hk::parseChart(engine->engine.bandChart(), 0, *chart)) return 0;
+    std::vector<hk::CompVoice> voices(static_cast<size_t>(chart->count));
+    const auto kind = static_cast<hk::CompVoicing>(std::clamp(voicing, 0, static_cast<int32_t>(hk::CompVoicing::Count) - 1));
+    hk::voiceChart(*chart, kind, std::max(first_bar, 0), voices);
+    const int32_t written = out != nullptr ? std::min(chart->count, capacity) : 0;
+    for (int32_t i = 0; i < written; ++i) {
+        const hk::BandChart::Slot& slot = chart->slots[static_cast<size_t>(i)];
+        const hk::CompVoice& voice = voices[static_cast<size_t>(i)];
+        hk_chart_chord& o = out[i];
+        o = {};
+        o.bar = slot.bar;
+        o.position = slot.position;
+        std::copy_n(slot.name.data(), sizeof(o.name) - 1, o.name);
+        o.root = slot.chord.root;
+        o.chord_notes = hk::chordClasses(slot.chord);
+        o.scale_notes = hk::rotateClasses(hk::chordScale(slot.chord.kind), slot.chord.root);
+        o.count = voice.count;
+        for (int32_t n = 0; n < voice.count; ++n) o.notes[n] = voice.notes[static_cast<size_t>(n)];
+    }
+    return chart->count;
+}
+
 int32_t hk_engine_comp_get_hits(const hk_engine* engine, hk_comp_hit* out, int32_t capacity, hk_comp_status* status) {
     if (engine == nullptr) return 0;
     std::array<hk::CompHit, 48> hits{};

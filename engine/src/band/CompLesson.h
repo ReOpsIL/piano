@@ -60,6 +60,14 @@ struct CompVoice {
  */
 CompVoice voiceComp(const BandChord& chord, CompVoicing voicing, const CompVoice& previous) noexcept;
 
+/**
+ * Voices every chord of `chart` as a lesson first plays it, so they can be learnt before Play.
+ * The walk starts with the chord sounding at `firstBar` (where the band starts: the top, or a
+ * loop's first bar), goes on to the end and then round from the top; `out[s]` is slot s's voicing.
+ * The band voices a chord the same way each time it comes back, so one walk is what it plays.
+ */
+void voiceChart(const BandChart& chart, CompVoicing voicing, int32_t firstBar, std::span<CompVoice> out) noexcept;
+
 /** A chord in a bar, for planning. */
 struct CompChange {
     BandChord chord;

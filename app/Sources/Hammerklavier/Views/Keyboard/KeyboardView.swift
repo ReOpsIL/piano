@@ -43,13 +43,21 @@ struct KeyboardView: View {
         let dream = controller.dream
         let dreaming = dream.isPlaying && dream.chordNotes != 0
         let playing = dreaming || (band.isPlaying && band.chordNotes != 0)
-        let chord = playing && band.chordOnKeys ? (dreaming ? dream.chordNotes : band.chordNotes) : 0
-        let root = playing && band.chordOnKeys ? (dreaming ? dream.chordRoot : band.chordRoot) : -1
-        let scale = playing && band.scaleOnKeys ? (dreaming ? dream.scaleNotes : band.scaleNotes) : 0
+        // With the band stopped, a chord clicked on in the chart shows as it would in playing.
+        let shown = !band.isPlaying && !dream.isPlaying ? band.shownChord.map { band.chartChords[$0] } : nil
+        var chord = playing && band.chordOnKeys ? (dreaming ? dream.chordNotes : band.chordNotes) : 0
+        var root = playing && band.chordOnKeys ? (dreaming ? dream.chordRoot : band.chordRoot) : -1
+        var scale = playing && band.scaleOnKeys ? (dreaming ? dream.scaleNotes : band.scaleNotes) : 0
+        if let shown {
+            chord = shown.chordNotes
+            root = shown.root
+            scale = band.scaleOnKeys ? shown.scaleNotes : 0
+        }
         let showsMarks = chord != 0 || scale != 0
         let range = band.markRange.notes
         // A comping lesson shows the very keys of the next chord instead, and nothing else.
-        let target = band.isPlaying && band.lesson.isOn ? Set(band.lesson.target) : []
+        let target: Set<Int> = band.isPlaying && band.lesson.isOn ? Set(band.lesson.target)
+            : band.lesson.isOn ? Set(shown?.voicing ?? []) : []
         func mark(_ note: Int) -> KeyMark {
             if !target.isEmpty { return target.contains(note) ? .target : .none }
             return showsMarks && range.contains(note) ? KeyMark.of(note, chord: chord, root: root, scale: scale) : .none

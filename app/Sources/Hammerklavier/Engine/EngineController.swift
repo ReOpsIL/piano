@@ -542,6 +542,7 @@ final class EngineController {
             band.lesson.setYourTurn(DebugLaunchOptions.compYourTurn)
             band.lesson.setOn(true)
         }
+        if isNew, let chord = DebugLaunchOptions.shownChord { band.show(chord: chord) }
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
     }
 

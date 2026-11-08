@@ -366,3 +366,55 @@ TEST_CASE("comp: the lesson reaches the app through the engine") {
     }
     engine.stopBand();
 }
+
+TEST_CASE("comp: the chords looked at before Play are the ones the lesson plays") {
+    const char* text = "Dm7 G7 | Cmaj7 | Am7 D7 | Gmaj7 | Cm7 F7 | Bbmaj7 | Em7b5 A7 | Dm7";
+    for (const hk::CompVoicing voicing : {hk::CompVoicing::GuideTones, hk::CompVoicing::Rootless, hk::CompVoicing::Shells}) {
+        for (const hk::CompRhythm rhythm : {hk::CompRhythm::OnTheChange, hk::CompRhythm::Anticipate}) {
+            Lesson lesson(text, voicing, rhythm);
+            std::array<hk::CompVoice, hk::BandChart::kMaxSlots> preview{};
+            hk::voiceChart(lesson.chart, voicing, 0, preview);
+            std::map<int64_t, hk::CompHit> shown;
+            while (lesson.beat < 33.0) {
+                lesson.tick();
+                for (const hk::CompHit& hit : lesson.hits()) shown[std::lround(hit.at * 1000.0)] = hit;
+            }
+            int32_t checked = 0;
+            for (const auto& [key, hit] : shown) {
+                if (hit.chordAt >= 32.0 - 1e-6) continue;  // the first time round only
+                int32_t slot = -1;
+                for (int32_t s = 0; s < lesson.chart.count; ++s) {
+                    const hk::BandChart::Slot& here = lesson.chart.slots[static_cast<size_t>(s)];
+                    if (std::abs(here.bar * 4.0 + here.position * 4.0 - hit.chordAt) < 1e-6) slot = s;
+                }
+                CHECK(slot >= 0);
+                if (slot < 0) continue;
+                const hk::CompVoice& voice = preview[static_cast<size_t>(slot)];
+                CHECK(voice.count == hit.voice.count);
+                for (int32_t n = 0; n < voice.count; ++n) CHECK(voice.notes[static_cast<size_t>(n)] == hit.voice.notes[static_cast<size_t>(n)]);
+                ++checked;
+            }
+            CHECK(checked >= 12);
+        }
+    }
+}
+
+TEST_CASE("comp: the chart's chords reach the app, voiced, through the API") {
+    hk_engine* engine = hk_engine_create(48000.0, 256);
+    CHECK(hk_engine_band_set_chart(engine, "Dm7 G7 | Cmaj7 | . | A7", 2));
+    std::array<hk_chart_chord, 8> chords{};
+    const int32_t count = hk_engine_band_get_chart_chords(engine, HK_COMP_GUIDE_TONES, 0, chords.data(), 8);
+    CHECK(count == 4);
+    CHECK(std::string(chords[0].name) == "Em7" && chords[0].root == 4 && chords[0].bar == 0);
+    CHECK(std::string(chords[1].name) == "A7" && std::abs(chords[1].position - 0.5f) < 1e-6f);
+    CHECK(chords[3].bar == 3);
+    // E minor seven: E G B D. Its guide tones are G and D.
+    CHECK(chords[0].chord_notes == ((1u << 4) | (1u << 7) | (1u << 11) | (1u << 2)));
+    CHECK(chords[0].count == 2);
+    for (int32_t n = 0; n < chords[0].count; ++n) {
+        const int32_t pc = chords[0].notes[n] % 12;
+        CHECK(pc == 7 || pc == 2);
+    }
+    CHECK(hk_engine_band_get_chart_chords(engine, HK_COMP_OFF, 0, chords.data(), 8) == 4 && chords[2].count == 0);
+    hk_engine_destroy(engine);
+}

@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        if let path = DebugLaunchOptions.snapshotPath {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Self.snapshot(to: path) }
+        }
         // Give the window a dark appearance and transparent title bar so the
         // background gradient runs edge to edge behind the traffic lights.
         for window in NSApp.windows {
@@ -38,6 +41,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isMovableByWindowBackground = true
             window.backgroundColor = NSColor(red: 0.06, green: 0.058, blue: 0.065, alpha: 1)
         }
+    }
+
+    /// Draws the main window into a PNG from inside the app, which needs no screen-recording
+    /// permission (see HK_SNAPSHOT).
+    @MainActor private static func snapshot(to path: String) {
+        guard let view = NSApp.windows.first(where: { $0.isVisible })?.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

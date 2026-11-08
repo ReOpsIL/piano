@@ -37,6 +37,39 @@ struct BandChartItem: Identifiable, Hashable, Sendable, Codable {
     static let userFamily = "My Charts"
 }
 
+/// A chord of the chart, to look at before Play.
+struct BandChartChord: Equatable, Sendable {
+    let bar: Int
+    let name: String
+    let root: Int
+    /// Its notes, and the scale that fits it, a bit per pitch class from C.
+    let chordNotes: UInt32
+    let scaleNotes: UInt32
+    /// The keys the comping lesson plays it on, lowest first; empty with no lesson.
+    let voicing: [Int]
+
+    init(_ chord: hk_chart_chord) {
+        bar = Int(chord.bar)
+        name = withUnsafeBytes(of: chord.name) { bytes in
+            String(decoding: bytes.bindMemory(to: UInt8.self).prefix { $0 != 0 }, as: UTF8.self)
+        }
+        root = Int(chord.root)
+        chordNotes = chord.chord_notes
+        scaleNotes = chord.scale_notes
+        voicing = withUnsafeBytes(of: chord.notes) {
+            Array($0.bindMemory(to: Int32.self).prefix(Int(max(chord.count, 0)))).map(Int.init)
+        }
+    }
+}
+
+/// Keys by name, for reading a voicing: middle C is C4.
+enum BandChartNotes {
+    static func names(_ notes: [Int]) -> String {
+        let names = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+        return notes.map { names[$0 % 12] + String($0 / 12 - 1) }.joined(separator: " ")
+    }
+}
+
 /// The four players of the band, in the engine's order.
 enum BandPlayer: Int, CaseIterable, Identifiable, Sendable {
     case guitar, bass, drums, keys
@@ -175,6 +208,10 @@ final class BandModel {
     private(set) var chartProblem: String?
     /// The bars going round, inclusive, or nil for the whole chart.
     private(set) var loop: ClosedRange<Int>?
+    /// The chart's chords in order, each with the keys the lesson's voicing plays it on.
+    private(set) var chartChords: [BandChartChord] = []
+    /// The chord clicked on while the band is stopped, an index into `chartChords`, shown on the keys.
+    private(set) var shownChord: Int?
     /// A word about the last import.
     private(set) var importMessage: String?
 
@@ -225,7 +262,10 @@ final class BandModel {
             }
         }
         isLoading = false
-        lesson.onChange = { [weak self] in self?.applySettings() }
+        lesson.onChange = { [weak self] in
+            self?.applySettings()
+            self?.readChartChords()
+        }
     }
 
     // MARK: Reading
@@ -305,7 +345,7 @@ final class BandModel {
 
     func choose(key: Int) {
         saved.key = ((key % 12) + 12) % 12
-        applyChart()
+        applyChart(keepingShown: true)
     }
 
     /// Takes a chart typed in. It stays as it was if a chord cannot be read.
@@ -368,6 +408,26 @@ final class BandModel {
         applySettings()
     }
 
+    /// Shows a chord of the chart on the keys, to learn it before Play; the same chord again, or
+    /// nil, hides it. It goes when the band starts.
+    func show(chord index: Int?) {
+        guard let index, chartChords.indices.contains(index), index != shownChord else {
+            shownChord = nil
+            return
+        }
+        shownChord = index
+    }
+
+    /// The chords of a bar of the chart, as indices into `chartChords`.
+    func chords(inBar bar: Int) -> [Int] {
+        chartChords.indices.filter { chartChords[$0].bar == bar }
+    }
+
+    /// The chord sounding as a bar begins, which a bar with no chord of its own holds.
+    func chord(soundingAt bar: Int) -> Int? {
+        chartChords.indices.last { chartChords[$0].bar <= bar }
+    }
+
     /// A click on a bar: sets the start of a loop, then its end. Another click clears it.
     func tapBar(_ index: Int) {
         if let current = loop {
@@ -380,12 +440,14 @@ final class BandModel {
             loop = index...index
         }
         applySettings()
+        readChartChords()
     }
 
     private func clearLoop() {
         guard loop != nil else { return }
         loop = nil
         applySettings()
+        readChartChords()
     }
 
     // MARK: My Charts
@@ -516,7 +578,7 @@ final class BandModel {
         hk_engine_band_get_status(engine.pointer, &status)
         if isPlaying != status.playing {
             isPlaying = status.playing
-            if !status.playing { finishedPlaying() }
+            if status.playing { shownChord = nil } else { finishedPlaying() }
         }
         if isEnding != status.ending { isEnding = status.ending }
         if isCountingIn != status.counting_in { isCountingIn = status.counting_in }
@@ -547,20 +609,36 @@ final class BandModel {
         if saved.keyCycle != .off, let startKey { choose(key: startKey) }
     }
 
-    private func applyChart() {
+    private func applyChart(keepingShown: Bool = false) {
         guard let engine else { return }
         let text = chart?.chart ?? saved.customChart
         guard !text.isEmpty else { return }
         hk_engine_band_set_chart(engine.pointer, text, Int32(saved.key))
         chartProblem = nil
-        readChart()
+        readChart(keepingShown: keepingShown)
     }
 
-    private func readChart() {
+    /// Reads the chart back. A new key keeps the chord shown on the keys; a new chart does not.
+    private func readChart(keepingShown: Bool = false) {
         guard let engine else { return }
         var buffer = [CChar](repeating: 0, count: 16384)
         hk_engine_band_get_chart(engine.pointer, &buffer, Int32(buffer.count))
         bars = String(cString: buffer).components(separatedBy: " | ")
+        if !keepingShown { shownChord = nil }
+        readChartChords()
+    }
+
+    /// The chart's chords, voiced as the lesson would first play them from where the band starts.
+    private func readChartChords() {
+        guard let engine else { return }
+        let voicing = lesson.isOn ? Int32(lesson.voicing.rawValue) : 0
+        let first = Int32(loop?.lowerBound ?? 0)
+        let count = Int(hk_engine_band_get_chart_chords(engine.pointer, voicing, first, nil, 0))
+        var buffer = [hk_chart_chord](repeating: hk_chart_chord(), count: count)
+        let written = Int(hk_engine_band_get_chart_chords(engine.pointer, voicing, first, &buffer, Int32(count)))
+        let chords = buffer.prefix(written).map(BandChartChord.init)
+        if chords != chartChords { chartChords = chords }
+        if let shown = shownChord, !chartChords.indices.contains(shown) { shownChord = nil }
     }
 
     private func applySettings() {

@@ -7,6 +7,7 @@ import SwiftUI
 /// players, and the feel and practice settings, which are set once and so stay folded away.
 ///
 /// Learn to Comp turns the page into a lesson: its choices, and the chords falling onto the keys.
+/// Stopped, a click on a chord of the chart shows it on the keys, to learn it before Play.
 struct BandPage: View {
     @Environment(EngineController.self) private var controller
     @AppStorage("bandPracticeOpen") private var isPracticeOpen = false
@@ -46,8 +47,14 @@ struct BandPage: View {
             if band.lesson.isOn {
                 CompLessonCard(lesson: band.lesson)
                     .bandCard()
-                CompLane(band: band)
-                    .frame(minHeight: 140, maxHeight: .infinity)
+                // Stopped, the chart takes the lane's place, to learn its chords from one click at a time.
+                if band.isPlaying {
+                    CompLane(band: band)
+                        .frame(minHeight: 140, maxHeight: .infinity)
+                } else {
+                    BandChartView(band: band)
+                        .bandCard()
+                }
             } else {
                 setup(band)
             }
@@ -424,7 +431,7 @@ private struct BandChartView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.accent)
-                    Text(band.loop == nil ? band.style.description : "Going round the marked bars. Click a bar to clear.")
+                    Text(footnote)
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(1)
@@ -437,22 +444,108 @@ private struct BandChartView: View {
     private func cell(_ index: Int, _ chords: String) -> some View {
         let isHere = band.isPlaying && !band.isCountingIn && index == band.bar
         let inLoop = band.loop?.contains(index) == true
-        return Button { band.tapBar(index) } label: {
-            Text(chords)
-                .font(.system(size: columns > 4 ? 10 : 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(isHere ? Palette.surfaceBottom : Palette.textPrimary)
+        let font = Font.system(size: columns > 4 ? 10 : 12, weight: .semibold, design: .rounded)
+        return Group {
+            if band.isPlaying {
+                Button { band.tapBar(index) } label: {
+                    Text(chords)
+                        .font(font)
+                        .foregroundStyle(isHere ? Palette.surfaceBottom : Palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Click two bars to go round them while you practise.")
+            } else {
+                stoppedCell(index, chords, font: font)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: columns > 4 ? 18 : 22)
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(isHere ? Palette.accent : Color.white.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .strokeBorder(inLoop ? Palette.led.opacity(0.7) : .clear, lineWidth: 1))
+        .focusEffectDisabled()
+    }
+
+    /// Stopped, each chord of a bar is a button of its own that shows it on the keys; a bar with
+    /// no chord of its own shows the one it holds. Shift-click still marks bars to go round.
+    private func stoppedCell(_ index: Int, _ text: String, font: Font) -> some View {
+        let words = text.split(separator: " ").map(String.init)
+        let slots = band.chords(inBar: index)
+        // Each word that is a chord, with its chord; a dot holds the one before.
+        var next = 0
+        let pieces: [(word: String, chord: Int?)] = words.map { word in
+            guard word != ".", next < slots.count else { return (word, nil) }
+            defer { next += 1 }
+            return (word, slots[next])
+        }
+        return HStack(spacing: 0) {
+            if pieces.isEmpty {
+                chordButton(index, word: "", chord: band.chord(soundingAt: index), font: font)
+            } else {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    if let chord = piece.chord {
+                        chordButton(index, word: piece.word, chord: chord, font: font)
+                    } else {
+                        Text(piece.word)
+                            .font(font)
+                            .foregroundStyle(Palette.textTertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture { tap(index, chord: nil) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chordButton(_ index: Int, word: String, chord: Int?, font: Font) -> some View {
+        let isShown = chord != nil && chord == band.shownChord
+        return Button { tap(index, chord: chord) } label: {
+            Text(word)
+                .font(font)
+                .foregroundStyle(isShown ? Palette.led : Palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: columns > 4 ? 18 : 22)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isHere ? Palette.accent : Color.white.opacity(0.04)))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(inLoop ? Palette.led.opacity(0.7) : .clear, lineWidth: 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(isShown ? Palette.led.opacity(0.14) : .clear)
+                    .padding(1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help("Click two bars to go round them while you practise.")
+        .help("Click to see this chord on the keys. Shift-click two bars to go round them.")
+        .accessibilityLabel(word.isEmpty ? "Bar \(index + 1), held" : word)
+        .accessibilityAddTraits(isShown ? .isSelected : [])
+    }
+
+    /// A click shows a chord; with Shift it marks bars to go round, as a click does while playing.
+    private func tap(_ index: Int, chord: Int?) {
+        if NSEvent.modifierFlags.contains(.shift) {
+            band.tapBar(index)
+        } else {
+            band.show(chord: chord)
+        }
+    }
+
+    private var footnote: String {
+        if band.loop != nil {
+            return band.isPlaying ? "Going round the marked bars. Click a bar to clear." : "Going round the marked bars. Shift-click a bar to clear."
+        }
+        if !band.isPlaying, let shown = band.shownChord.map({ band.chartChords[$0] }) {
+            return band.lesson.isOn && !shown.voicing.isEmpty
+                ? "\(shown.name): \(BandChartNotes.names(shown.voicing)), as the lesson plays it. Click it again to hide."
+                : "\(shown.name) on the keys. Click it again to hide; Shift-click bars to go round them."
+        }
+        if band.isPlaying { return band.style.description }
+        return band.lesson.isOn
+            ? "Click a chord to see the keys the lesson plays it on, then press Play. Shift-click two bars to go round them."
+            : "Click a chord to see it on the keys. Shift-click two bars to go round them."
     }
 
     private func use() {

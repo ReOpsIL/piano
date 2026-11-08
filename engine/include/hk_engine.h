@@ -578,6 +578,26 @@ typedef struct hk_comp_status {
  */
 int32_t hk_engine_comp_get_hits(const hk_engine* engine, hk_comp_hit* out, int32_t capacity, hk_comp_status* status);
 
+/** A chord of the band's chart, to look at before Play. */
+typedef struct hk_chart_chord {
+    int32_t bar;           /**< Bar of the chart, from 0. */
+    float position;        /**< How far through the bar it starts, 0..1. */
+    char name[16];         /**< As printed, in the chart's key. */
+    int32_t root;          /**< 0 (C) to 11. */
+    uint32_t chord_notes;  /**< A bit per pitch class from C, with the bass of a slash chord. */
+    uint32_t scale_notes;  /**< The scale that fits it, as pitch classes. */
+    int32_t notes[4];      /**< The keys a lesson in the asked voicing plays it on, lowest first. */
+    int32_t count;         /**< 0 for HK_COMP_OFF. */
+} hk_chart_chord;
+
+/**
+ * The chart's chords in order, each voiced as a comping lesson in `voicing` (hk_comp_voicing)
+ * first plays it, starting from `first_bar` (0, or a loop's first bar). Returns how many chords the
+ * chart has. Control thread.
+ */
+int32_t hk_engine_band_get_chart_chords(const hk_engine* engine, int32_t voicing, int32_t first_bar,
+                                        hk_chart_chord* out, int32_t capacity);
+
 /* ---- Dream: slow music that plays itself -------------------------------------------------------- */
 
 /** A mood: what a dream plays with, and in what mode. */
