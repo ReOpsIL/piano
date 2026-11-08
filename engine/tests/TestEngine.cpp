@@ -754,6 +754,15 @@ TEST_CASE("practice: half speed takes twice as long, and a section loops round")
     renderSeconds(engine, 0.7, out);
     CHECK(!engine.isPlaying());
 
+    // The slowest speed, for learning a passage: a quarter of the clock's.
+    engine.setPlaybackSpeed(0.25f);
+    engine.startPlayback();
+    renderSeconds(engine, 3.6, out);
+    CHECK(engine.isPlaying());
+    CHECK_NEAR(engine.playbackSeconds(), 0.9, 0.01);
+    renderSeconds(engine, 0.6, out);
+    CHECK(!engine.isPlaying());
+
     // A loop over the second note: the first never plays again, the second comes round.
     engine.setPlaybackSpeed(1.0f);
     engine.setPlaybackLoop(true, 0.4, 0.9);

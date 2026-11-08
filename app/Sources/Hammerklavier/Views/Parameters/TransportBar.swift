@@ -21,7 +21,7 @@ struct TransportBar: View {
                     .frame(width: 22, height: 18)
                     .contentShape(Rectangle())
             }
-            .help(controller.score.isShown ? "Hide the score" : "Show the take opened as a score above the keys, with its chords")
+            .help(controller.score.isShown ? "Hide the score" : "Show the take opened as a score above the keys, with its chords, and practise a section of it: mark its start and end, loop it, slow it down")
             .accessibilityLabel(controller.score.isShown ? "Hide score" : "Show score")
 
             DemoButton()

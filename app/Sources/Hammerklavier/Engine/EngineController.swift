@@ -548,6 +548,12 @@ final class EngineController {
         if isNew, let path = DebugLaunchOptions.takePath, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
             load(takeData: data, name: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
             if !score.isShown { score.toggle() }
+            if let section = DebugLaunchOptions.section {
+                practice.markStart(at: section.start)
+                practice.markEnd(at: section.end)
+                practice.setLoop(true)
+                if let speed = section.speed { practice.setSpeed(speed) }
+            }
             if DebugLaunchOptions.playsTake { togglePlayback() }
         }
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }

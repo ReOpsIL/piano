@@ -6,7 +6,7 @@ import SwiftUI
 /// with the chords named above it. The clefs and key stay at the left as the music goes by.
 ///
 /// Stopped, it can be scrolled with a trackpad or dragged. A file with no beat to write it on
-/// says so instead.
+/// says so instead. At its right are the controls for practising a section of the take.
 struct ScoreStrip: View {
     @Environment(EngineController.self) private var controller
 
@@ -18,18 +18,27 @@ struct ScoreStrip: View {
 
     var body: some View {
         let score = controller.score
-        Group {
-            switch score.state {
-            case .noTake:
-                message("Open a MIDI file from the takes menu (…) to see it as a score, with its chords.")
-            case .unreadable(let text):
-                message(text)
-            case .ready(let music, let layout):
-                staff(music, layout)
+        HStack(spacing: 0) {
+            Group {
+                switch score.state {
+                case .noTake:
+                    message("Open a MIDI file from the takes menu (…) to see it as a score, with its chords.")
+                case .unreadable(let text):
+                    message(text)
+                case .ready(let music, let layout):
+                    staff(music, layout)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            // Practising a passage of the take, whether or not it can be written out.
+            if controller.take.loadedLength > 0 {
+                Rectangle().fill(Palette.hairline).frame(width: 1).padding(.vertical, 8)
+                SectionControls()
+                    .padding(.horizontal, 12)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: Self.height(for: score.state))
+        .frame(height: max(Self.height(for: score.state), controller.take.loadedLength > 0 ? 60 : 0))
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.well.opacity(0.6)))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onChange(of: score.name) { offset = 0 }
@@ -59,7 +68,7 @@ struct ScoreStrip: View {
                 Canvas { gc, size in
                     ScoreDrawing(layout: layout, space: Self.space).draw(in: &gc, size: size, offset: shown,
                                                                          cursor: seconds > 0 || playing ? cursor : nil,
-                                                                         loop: loopRange(score, layout))
+                                                                         section: section(score, layout))
                 }
                 .onChange(of: playing) { _, isPlaying in
                     // Stopped: stay where it got to.
@@ -95,13 +104,13 @@ struct ScoreStrip: View {
         min(max(value, 0), max(CGFloat(layout.width) * Self.space - width * 0.5, 0))
     }
 
-    /// The practice loop, as x in points of the score.
-    private func loopRange(_ score: Score, _ layout: ScoreLayout) -> ClosedRange<CGFloat>? {
+    /// The practice section, as x in points of the score, when one is marked or looping.
+    private func section(_ score: Score, _ layout: ScoreLayout) -> ScoreDrawing.Section? {
         let practice = controller.practice
-        guard practice.loopOn, practice.loopEnd > practice.loopStart else { return nil }
+        guard practice.loopOn || practice.hasSection, practice.loopEnd > practice.loopStart else { return nil }
         let a = CGFloat(layout.x(atUnits: score.units(atSeconds: practice.loopStart))) * Self.space
         let b = CGFloat(layout.x(atUnits: score.units(atSeconds: practice.loopEnd))) * Self.space
-        return a...max(a, b)
+        return ScoreDrawing.Section(range: a...max(a, b), isLooping: practice.loopOn)
     }
 }
 
@@ -111,7 +120,13 @@ private struct ScoreDrawing {
     let layout: ScoreLayout
     let space: CGFloat
 
-    func draw(in gc: inout GraphicsContext, size: CGSize, offset: CGFloat, cursor: CGFloat?, loop: ClosedRange<CGFloat>?) {
+    /// The practice section: its markers always, shaded while it loops.
+    struct Section {
+        let range: ClosedRange<CGFloat>
+        let isLooping: Bool
+    }
+
+    func draw(in gc: inout GraphicsContext, size: CGSize, offset: CGFloat, cursor: CGFloat?, section: Section?) {
         let ink = GraphicsContext.Shading.color(Palette.textPrimary.opacity(0.92))
         let faint = GraphicsContext.Shading.color(Palette.textSecondary.opacity(0.55))
         let header = CGFloat(layout.headerWidth) * space
@@ -122,11 +137,24 @@ private struct ScoreDrawing {
         var music = gc
         music.translateBy(x: -offset, y: 0)
 
-        if let loop {
+        if let section {
+            let loop = section.range
             let rect = CGRect(x: loop.lowerBound, y: CGFloat(layout.staffTops[0]) * space - 8,
                               width: loop.upperBound - loop.lowerBound,
                               height: CGFloat(layout.staffTops[1] - layout.staffTops[0] + 4) * space + 16)
-            music.fill(Path(rect), with: .color(Palette.led.opacity(0.08)))
+            if section.isLooping { music.fill(Path(rect), with: .color(Palette.led.opacity(0.08))) }
+            // A marker at each end, its flag pointing into the section.
+            let color = section.isLooping ? Palette.led : Palette.textTertiary
+            for (x, inward) in [(loop.lowerBound, CGFloat(1)), (loop.upperBound, CGFloat(-1))] {
+                music.fill(Path(CGRect(x: x - 0.75, y: rect.minY, width: 1.5, height: rect.height)),
+                           with: .color(color.opacity(0.8)))
+                var flag = Path()
+                flag.move(to: CGPoint(x: x, y: rect.minY))
+                flag.addLine(to: CGPoint(x: x + 7 * inward, y: rect.minY + 4))
+                flag.addLine(to: CGPoint(x: x, y: rect.minY + 8))
+                flag.closeSubpath()
+                music.fill(flag, with: .color(color))
+            }
         }
         for line in layout.lines {
             let x1 = CGFloat(line.x1) * space, x2 = CGFloat(line.x2) * space

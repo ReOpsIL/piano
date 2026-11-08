@@ -25,8 +25,8 @@ final class PracticeModel {
         }
     }
 
-    /// Speeds to choose from.
-    static let speeds: [Float] = [0.5, 0.75, 0.9, 1, 1.25]
+    /// Speeds to choose from: slowed down, for learning a passage, and as played.
+    static let speeds: [Float] = [0.25, 0.5, 0.75, 1]
     static let barLengths = [2, 3, 4, 5, 6, 7]
     /// The shortest section that loops.
     static let shortestLoop = 0.5
@@ -41,6 +41,8 @@ final class PracticeModel {
     /// The section, in seconds of the take.
     private(set) var loopStart = 0.0
     private(set) var loopEnd = 0.0
+    /// How long the take loaded is, in seconds.
+    private(set) var takeLength = 0.0
 
     @ObservationIgnored private weak var engine: EngineHandle?
     private static let savedKey = "practiceSettings"
@@ -54,6 +56,9 @@ final class PracticeModel {
 
     /// True while anything here changes what is heard, so the transport can show it.
     var isActive: Bool { saved.metronome || saved.speed != 1 || loopOn }
+
+    /// True when the section is narrower than the whole take, so its markers are worth showing.
+    var hasSection: Bool { takeLength > 0 && (loopStart > 0.05 || loopEnd < takeLength - 0.05) }
 
     // MARK: Choices
 
@@ -92,8 +97,28 @@ final class PracticeModel {
         applyLoop()
     }
 
+    func toggleLoop() { setLoop(!loopOn) }
+
+    /// The section starts at `seconds`. Past its end, the end goes back to the end of the take.
+    func markStart(at seconds: Double) {
+        let end = seconds >= loopEnd - Self.shortestLoop ? takeLength : loopEnd
+        setSection(start: seconds, end: end, length: takeLength)
+    }
+
+    /// The section ends at `seconds`. Before its start, the start goes back to the start of the take.
+    func markEnd(at seconds: Double) {
+        let start = seconds <= loopStart + Self.shortestLoop ? 0 : loopStart
+        setSection(start: start, end: seconds, length: takeLength)
+    }
+
+    /// The whole take again.
+    func clearSection() {
+        setSection(start: 0, end: takeLength, length: takeLength)
+    }
+
     /// A new take: all of it, not looping.
     func takeLoaded(length: Double) {
+        takeLength = length
         loopOn = false
         loopStart = 0
         loopEnd = length

@@ -264,8 +264,10 @@ work, M a few days, L a week or more.
       plays the saved patch in place of the edits and back; a change while comparing brings the
       edits back first, and quitting never keeps the comparison. (M)
 - [x] **Practice tools.** A metronome on the shared tempo, never in a take; a take recorded with
-      it starts on a bar, and plays back in time with it. Playback at 50 to 125 % speed, and a
-      section of a take looped round and round. In the transport's metronome popover. (M)
+      it starts on a bar, and plays back in time with it. Playback at 25, 50, 75 or 100 % speed,
+      and a section of a take looped round and round. In the transport's metronome popover, and
+      beside the score: Start and End mark the section where playback is (playing or stopped),
+      Loop goes round it, and the score shows its markers. ⌥⌘[ ⌥⌘] ⌥⌘L in the Play menu. (M)
       Not yet: the pedal is not restored at a loop's start when it was down before it.
 - [x] **Learn to comp.** A lesson over the band (Learn to Comp on the Band page). Voicings in the
       order they are learnt: Shells, Guide Tones, Three Notes, Rootless, and Triads for the plainer

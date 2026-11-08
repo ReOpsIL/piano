@@ -85,16 +85,10 @@ private struct PracticePanel: View {
                             .monospacedDigit()
                             .foregroundStyle(practice.loopOn ? Palette.accentHot : Palette.textSecondary)
                         Spacer(minLength: 0)
-                        Button("Start here") {
-                            practice.setSection(start: take.seconds, end: practice.loopEnd, length: take.loadedLength)
-                        }
-                        .disabled(!take.isPlaying)
-                        .help("The section starts where playback is now.")
-                        Button("End here") {
-                            practice.setSection(start: practice.loopStart, end: take.seconds, length: take.loadedLength)
-                        }
-                        .disabled(!take.isPlaying)
-                        .help("The section ends where playback is now.")
+                        Button("Start here") { practice.markStart(at: take.seconds) }
+                            .help("The section starts where playback is now, or where it stopped. (⌥⌘[)")
+                        Button("End here") { practice.markEnd(at: take.seconds) }
+                            .help("The section ends where playback is now, or where it stopped. (⌥⌘])")
                     }
                     .controlSize(.small)
                     SectionBar(length: take.loadedLength, start: practice.loopStart, end: practice.loopEnd,
@@ -102,7 +96,7 @@ private struct PracticePanel: View {
                         practice.setSection(start: start, end: end, length: take.loadedLength)
                     }
                     .frame(height: 28)
-                    Text("Drag the ends, or the section itself. \(take.loadedName.map { "Take: \($0)" } ?? "")")
+                    Text("Drag the ends, or the section itself. Right-click Start or End beside the score for the whole take. \(take.loadedName.map { "Take: \($0)" } ?? "")")
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
@@ -130,10 +124,7 @@ private struct PracticePanel: View {
         }
     }
 
-    static func time(_ seconds: Double) -> String {
-        let tenths = Int((seconds * 10).rounded())
-        return String(format: "%d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10)
-    }
+    static func time(_ seconds: Double) -> String { PracticePanelTime.text(seconds) }
 }
 
 /// An on/off capsule with a light.

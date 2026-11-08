@@ -46,6 +46,22 @@ struct HammerklavierApp: App {
                     controller.practice.toggleMetronome()
                 }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
+                Button("Mark Section Start") { controller.practice.markStart(at: controller.take.seconds) }
+                    .keyboardShortcut("[", modifiers: [.command, .option])
+                    .disabled(controller.take.loadedLength == 0)
+                Button("Mark Section End") { controller.practice.markEnd(at: controller.take.seconds) }
+                    .keyboardShortcut("]", modifiers: [.command, .option])
+                    .disabled(controller.take.loadedLength == 0)
+                Button(controller.practice.loopOn ? "Stop Looping Section" : "Loop Section") {
+                    controller.practice.toggleLoop()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+                .disabled(controller.take.loadedLength == 0)
+                Menu("Playback Speed") {
+                    ForEach(PracticeModel.speeds, id: \.self) { speed in
+                        Button(PracticePanelTime.speed(speed)) { controller.practice.setSpeed(speed) }
+                    }
+                }
                 Divider()
                 Button(controller.isStageViewOpen ? "Leave Stage View" : "Stage View") {
                     controller.isStageViewOpen.toggle()

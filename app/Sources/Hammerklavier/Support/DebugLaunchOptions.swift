@@ -28,6 +28,7 @@ import Foundation
 ///                              HK_TURN=1 makes it your turn
 ///     HK_TAKE=/path.mid        open this MIDI file as the take, and show it as a score;
 ///                              HK_PLAYTAKE=1 plays it
+///     HK_SECTION=2,6,0.5       mark seconds 2 to 6 of the take and loop them, at this speed (optional)
 ///     HK_SNAPSHOT=/path.png    after six seconds, draw the window into this file from inside the app
 ///     HK_CHORD=2               show the chart's third chord on the keys, as a click on it does
 ///     HK_STRESS=20             play dense chords on the real audio thread, report on stderr, quit
@@ -84,6 +85,13 @@ enum DebugLaunchOptions {
     static var takePath: String? { value("HK_TAKE") }
 
     static var playsTake: Bool { value("HK_PLAYTAKE") == "1" }
+
+    /// A section of the take to loop at launch, in seconds, and the speed to play it at.
+    static var section: (start: Double, end: Double, speed: Float?)? {
+        let parts = value("HK_SECTION")?.split(separator: ",").compactMap { Double($0) } ?? []
+        guard parts.count >= 2 else { return nil }
+        return (parts[0], parts[1], parts.count > 2 ? Float(parts[2]) : nil)
+    }
 
     /// A chord of the chart to show on the keys at launch, from 0.
     static var shownChord: Int? { value("HK_CHORD").flatMap(Int.init) }
