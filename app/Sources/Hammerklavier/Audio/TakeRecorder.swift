@@ -38,6 +38,8 @@ final class TakeRecorder: @unchecked Sendable {
     private let engine: EngineHandle
     private let baseURL: URL
     private let formats: TakeFormats
+    /// The click the take was played to, from its first beat, or nil for free time.
+    private let click: (bpm: Double, beatsPerBar: Int)?
     private let queue = DispatchQueue(label: "Hammerklavier.take", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
     private var file: AVAudioFile?
@@ -48,10 +50,13 @@ final class TakeRecorder: @unchecked Sendable {
     private var aacURL: URL { baseURL.appendingPathExtension("m4a") }
 
     /// Starts recording. Throws if the audio file cannot be created.
-    init(engine: EngineHandle, baseURL: URL, formats: TakeFormats) throws {
+    /// - Parameter click: the click's tempo and meter when it is on, so the MIDI file keeps them
+    ///   and can be written as a score.
+    init(engine: EngineHandle, baseURL: URL, formats: TakeFormats, click: (bpm: Double, beatsPerBar: Int)? = nil) throws {
         self.engine = engine
         self.baseURL = baseURL
         self.formats = formats
+        self.click = click
         if formats.wav || formats.aac {
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
@@ -119,7 +124,7 @@ final class TakeRecorder: @unchecked Sendable {
             try? FileManager.default.removeItem(at: wavURL)
         }
         if formats.midi {
-            let data = EngineHandle.midiFile(from: midi, sampleRate: engine.sampleRate)
+            let data = EngineHandle.midiFile(from: midi, sampleRate: engine.sampleRate, click: click)
             do {
                 try data.write(to: baseURL.appendingPathExtension("mid"), options: .atomic)
             } catch {

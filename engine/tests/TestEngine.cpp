@@ -567,6 +567,60 @@ TEST_CASE("midi file: a format 1 file with a tempo change is timed correctly") {
     }
 }
 
+TEST_CASE("midi file: read as a score, in beats, with its tempo map, meter and key") {
+    // Division 480: 120 BPM, then 60 from beat 1, in 3/4 with two flats; C4 from beat 0 to 1,
+    // E4 from beat 1 to 2 (0.5 s to 1.5 s), and D4 left held to the end.
+    const std::vector<uint8_t> file = {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 1, 0, 2, 0x01, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 33,
+        0x00, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20,
+        0x00, 0xFF, 0x58, 4, 3, 2, 24, 8,
+        0x00, 0xFF, 0x59, 2, 0xFE, 0,
+        0x83, 0x60, 0xFF, 0x51, 3, 0x0F, 0x42, 0x40,
+        0x00, 0xFF, 0x2F, 0x00,
+        'M', 'T', 'r', 'k', 0, 0, 0, 26,
+        0x00, 0x90, 60, 100,
+        0x00, 0x90, 62, 80,
+        0x83, 0x60, 0x80, 60, 0,
+        0x00, 0x90, 64, 90,
+        0x83, 0x60, 0x80, 64, 0,
+        0x00, 0xFF, 0x2F, 0x00,
+    };
+    hk::MidiScore score;
+    CHECK(hk::readMidiScore(file.data(), file.size(), score));
+    CHECK(score.hasTempo && score.hasMeter && score.hasKey);
+    CHECK(score.numerator == 3 && score.denominator == 4 && score.fifths == -2 && !score.minor);
+    CHECK(score.tempos.size() == 2);
+    CHECK(score.notes.size() == 3);
+    if (score.notes.size() == 3) {
+        CHECK(score.notes[0].midi == 60 && score.notes[0].length == 1.0 && score.notes[0].track == 1);
+        CHECK(score.notes[1].midi == 62 && score.notes[1].length == 2.0);  // held to the end
+        CHECK(score.notes[2].midi == 64 && score.notes[2].beat == 1.0);
+        CHECK_NEAR(score.notes[2].seconds, 0.5, 1e-9);
+        CHECK_NEAR(score.notes[2].endSeconds, 1.5, 1e-9);
+    }
+    // A free take has a tempo, but only the placeholder, and no meter.
+    const std::vector<hk::TimedMidi> take = {{4800, 0x90, 60, 100}, {48000, 0x80, 60, 0}};
+    const std::vector<uint8_t> free = hk::encodeMidiFile(take.data(), take.size(), kPartFs);
+    CHECK(hk::readMidiScore(free.data(), free.size(), score));
+    CHECK(score.hasTempo && !score.hasMeter);
+    // Played to the click at 100 in 3/4, the beats are the click's: 0.6 s a beat.
+    const std::vector<hk::TimedMidi> clicked = {{static_cast<uint32_t>(0.6 * kPartFs), 0x90, 60, 100},
+                                                {static_cast<uint32_t>(1.8 * kPartFs), 0x80, 60, 0}};
+    const std::vector<uint8_t> inTime = hk::encodeMidiFile(clicked.data(), clicked.size(), kPartFs, 100.0, 3);
+    CHECK(hk::readMidiScore(inTime.data(), inTime.size(), score));
+    CHECK(score.hasTempo && score.hasMeter && score.numerator == 3);
+    CHECK(score.notes.size() == 1);
+    if (!score.notes.empty()) {
+        CHECK_NEAR(score.notes[0].beat, 1.0, 1e-3);
+        CHECK_NEAR(score.notes[0].length, 2.0, 1e-3);
+    }
+    // And it still plays at the times it was played.
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(hk::parseMidiFile(inTime.data(), inTime.size(), parsed));
+    CHECK(parsed.size() == 2 && std::abs(parsed[0].seconds - 0.6) < 0.001 && std::abs(parsed[1].seconds - 1.8) < 0.001);
+}
+
 TEST_CASE("midi file: damaged files are refused, not crashed on") {
     std::vector<hk::TimedMessage> parsed;
     CHECK(!hk::parseMidiFile(nullptr, 0, parsed));

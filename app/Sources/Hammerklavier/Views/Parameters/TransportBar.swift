@@ -14,6 +14,16 @@ struct TransportBar: View {
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(1)
             }
+            Button(action: controller.score.toggle) {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(controller.score.isShown ? Palette.led : Palette.textSecondary)
+                    .frame(width: 22, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .help(controller.score.isShown ? "Hide the score" : "Show the take opened as a score above the keys, with its chords")
+            .accessibilityLabel(controller.score.isShown ? "Hide score" : "Show score")
+
             DemoButton()
             LoopControls()
             PracticeButton()

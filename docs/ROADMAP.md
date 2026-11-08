@@ -278,6 +278,14 @@ work, M a few days, L a week or more.
       Shift-click marks the bars to go round. (`band/CompLesson`) (M)
       Not yet: Wait for Me (the band holds until you play the chord), and a part mode that voices
       what you hold the same way.
+- [x] **Score of a take.** The score switch in the transport shows the take opened as a grand staff
+      above the keys, with its chords named, following playback (scroll it when stopped; the
+      practice loop is shaded). Only files with a beat to write on: a tempo, and a time signature
+      or notes on a sixteenth or triplet grid, as from a sequencer or notation program. Takes
+      recorded with the metronome on now keep the click's tempo and meter, so they qualify; a
+      free take, or a file with no tempo, says why it cannot be shown and plays as before. Read-
+      only: nothing is edited. (`app/Sources/Notation`, `Views/Score/`) (M)
+      Not yet: pickup bars, meter changes, more than two voices a staff, and line breaks or pages.
 
 ## P3: reach
 

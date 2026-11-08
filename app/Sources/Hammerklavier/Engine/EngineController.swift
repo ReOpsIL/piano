@@ -115,6 +115,8 @@ final class EngineController {
     let keyboard = KeyboardModel()
     let chordDisplay = ChordDisplayModel()
     let take = TakeModel()
+    /// The take opened, as a score above the keys.
+    let score = ScoreModel()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
     let setLists: SetListModel
@@ -543,6 +545,11 @@ final class EngineController {
             band.lesson.setOn(true)
         }
         if isNew, let chord = DebugLaunchOptions.shownChord { band.show(chord: chord) }
+        if isNew, let path = DebugLaunchOptions.takePath, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+            load(takeData: data, name: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+            if !score.isShown { score.toggle() }
+            if DebugLaunchOptions.playsTake { togglePlayback() }
+        }
         if isNew, DebugLaunchOptions.startsBand { band.togglePlay() }
     }
 

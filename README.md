@@ -381,6 +381,7 @@ swift test                   # Swift tests: chord naming, set lists, macros, MID
 ```sh
 swift run -c release Hammerklavier     # build and launch
 scripts/build_app.sh                   # assemble build/Hammerklavier.app
+scripts/package_release.sh 1.0.0       # disk image for download (--pkg, --universal, --push USER/GAME)
 ```
 
 The app plays from any connected MIDI keyboard; sources are connected

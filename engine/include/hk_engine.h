@@ -353,6 +353,52 @@ int32_t hk_engine_capture_read_midi(hk_engine* engine, hk_midi_event* out, int32
 int32_t hk_midi_file_encode(const hk_midi_event* events, int32_t count, double sample_rate,
                             uint8_t* out, int32_t capacity);
 
+/**
+ * The same, for a take played to the click at `bpm` from the first beat of a bar of
+ * `beats_per_bar`: the file keeps that tempo and meter, so it can be written as a score.
+ */
+int32_t hk_midi_file_encode_in_time(const hk_midi_event* events, int32_t count, double sample_rate, double bpm,
+                                    int32_t beats_per_bar, uint8_t* out, int32_t capacity);
+
+/** A note of a MIDI file, for a score. */
+typedef struct hk_score_note {
+    double beat;        /**< Quarter notes from the start. */
+    double length;      /**< Quarter notes. */
+    double seconds;     /**< When it sounds, by the file's tempo map. */
+    int32_t midi;
+    int32_t velocity;
+    int32_t track;
+    int32_t channel;
+} hk_score_note;
+
+/** A tempo of a file's tempo map. */
+typedef struct hk_score_tempo {
+    double beat;
+    double seconds;
+    double bpm;
+} hk_score_tempo;
+
+typedef struct hk_score_info {
+    int32_t note_count;
+    bool has_tempo;            /**< The file sets a tempo. Without one there is no beat to write it on. */
+    bool has_meter;
+    int32_t numerator, denominator;  /**< The first time signature, 4/4 if none. */
+    bool has_key;
+    bool minor;
+    int32_t fifths;            /**< The first key signature: sharps, or flats when negative. */
+    double length_beats;
+    int32_t tempo_count;       /**< Entries of `tempos` used; a longer map is cut short. */
+    hk_score_tempo tempos[64];
+} hk_score_info;
+
+/**
+ * Reads a Standard MIDI File as a score: its notes in beats, in order of their start, and its tempo,
+ * meter and key. Returns the number of notes, writing up to `capacity`, or -1 if it is not a MIDI
+ * file. Any thread; needs no engine.
+ */
+int32_t hk_midi_file_read_score(const uint8_t* bytes, int32_t length, hk_score_note* notes, int32_t capacity,
+                                hk_score_info* info);
+
 /* ------------------------------------------------------------------ */
 /* MIDI playback (any thread except audio)                             */
 /* ------------------------------------------------------------------ */

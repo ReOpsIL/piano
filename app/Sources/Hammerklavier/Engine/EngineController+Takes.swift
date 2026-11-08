@@ -39,8 +39,12 @@ extension EngineController {
         do {
             try FileManager.default.createDirectory(at: Self.takesDirectory, withIntermediateDirectories: true)
             let name = "Take \(Self.takeDateFormat.string(from: Date()))"
+            // Played to the click, from the bar it starts on (the engine starts a take on one), the
+            // take keeps the click's tempo and meter, so it can be shown as a score.
+            let click = practice.saved.metronome && !take.isPlaying
+                ? (bpm: Double(band.tempo), beatsPerBar: practice.saved.beatsPerBar) : nil
             takeRecorder = try TakeRecorder(engine: engine, baseURL: Self.takesDirectory.appendingPathComponent(name),
-                                            formats: take.formats)
+                                            formats: take.formats, click: click)
             take.message = nil
         } catch {
             take.message = "Could not start recording"
@@ -74,10 +78,11 @@ extension EngineController {
         return try? JSONEncoder().encode(patch)
     }
 
-    private func load(takeData data: Data, name: String) {
+    func load(takeData data: Data, name: String) {
         guard let engine = currentEngine else { return }
         if engine.loadSequence(data) {
             take.loadedName = name
+            score.load(data, name: name)
             practice.takeLoaded(length: engine.playerStatus().length_seconds)
         } else {
             take.message = "That is not a MIDI file"

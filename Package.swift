@@ -6,6 +6,7 @@
 //  * PianoEngine       — the portable C++20 synthesis engine (engine/), exposed
 //                        to Swift through the plain-C header engine/include/hk_engine.h.
 //  * ChordTheory       — chord naming, pure Swift (app/Sources/ChordTheory).
+//  * Notation          — a MIDI file's notes as a score, pure Swift (app/Sources/Notation).
 //  * Hammerklavier     — the SwiftUI macOS front end (app/Sources/Hammerklavier).
 //
 // The same engine sources are also built by CMake (engine tests, offline
@@ -36,6 +37,17 @@ let package = Package(
             name: "ChordTheory",
             path: "app/Sources/ChordTheory"
         ),
+        // A MIDI file's notes as a score, laid out for drawing, with no dependencies but chord naming.
+        .target(
+            name: "Notation",
+            dependencies: ["ChordTheory"],
+            path: "app/Sources/Notation"
+        ),
+        .testTarget(
+            name: "NotationTests",
+            dependencies: ["Notation"],
+            path: "app/Tests/NotationTests"
+        ),
         .testTarget(
             name: "HammerklavierTests",
             dependencies: ["Hammerklavier"],
@@ -48,9 +60,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation"],
             path: "app/Sources/Hammerklavier",
-            resources: [.copy("Resources/Demos")]
+            resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
         ),
     ],
     cxxLanguageStandard: .cxx20

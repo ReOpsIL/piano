@@ -29,6 +29,7 @@ swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
 swift run -c release Hammerklavier        # launch the app
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
+scripts/package_release.sh 1.0.0          # build/release/*.dmg for itch.io (--pkg, --universal, --push; --help)
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
 python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
 python3 -P tools/analysis/key_scan.py     # key-to-key consistency (metallic tails, outlier partials)
@@ -151,6 +152,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     connect to a live knob on its own page, never one that rebuilds a model (`StageTests` checks the
     defaults). `Views/Stage/` is the stage view and the macro strip.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.
+- `app/Sources/Notation/`: a MIDI file's notes as a score (`Transcriber`: grid, staves, voices,
+  note values, spelling, chords) and its layout in staff spaces (`ScoreLayout`), pure Swift and
+  tested in `app/Tests/NotationTests`. The app reads files with `hk_midi_file_read_score`, keeps
+  them in `ScoreModel`, and draws them in `Views/Score/ScoreStrip` with Bravura (SIL OFL, in
+  `Resources/Fonts`). A file needs a beat to be shown: a tempo, and a meter or notes on the grid.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
 

@@ -265,6 +265,58 @@ int32_t hk_midi_file_encode(const hk_midi_event* events, int32_t count, double s
     }
 }
 
+int32_t hk_midi_file_encode_in_time(const hk_midi_event* events, int32_t count, double sample_rate, double bpm,
+                                    int32_t beats_per_bar, uint8_t* out, int32_t capacity) {
+    if (count < 0 || (events == nullptr && count > 0) || !(sample_rate > 0.0)) return 0;
+    try {
+        std::vector<hk::TimedMidi> messages(static_cast<size_t>(count));
+        for (int32_t i = 0; i < count; ++i) {
+            messages[static_cast<size_t>(i)] = {events[i].frame, events[i].status, events[i].data1, events[i].data2};
+        }
+        const std::vector<uint8_t> file = hk::encodeMidiFile(messages.data(), messages.size(), sample_rate, bpm, beats_per_bar);
+        const auto size = static_cast<int32_t>(file.size());
+        if (out != nullptr && capacity >= size) std::copy(file.begin(), file.end(), out);
+        return size;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t hk_midi_file_read_score(const uint8_t* bytes, int32_t length, hk_score_note* notes, int32_t capacity,
+                                hk_score_info* info) {
+    if (bytes == nullptr || length <= 0) return -1;
+    try {
+        hk::MidiScore score;
+        if (!hk::readMidiScore(bytes, static_cast<size_t>(length), score)) return -1;
+        const auto count = static_cast<int32_t>(score.notes.size());
+        const int32_t written = notes != nullptr ? std::min(count, std::max(capacity, 0)) : 0;
+        for (int32_t i = 0; i < written; ++i) {
+            const hk::MidiScore::Note& n = score.notes[static_cast<size_t>(i)];
+            notes[i] = {n.beat, n.length, n.seconds, n.midi, n.velocity, n.track, n.channel};
+        }
+        if (info != nullptr) {
+            *info = {};
+            info->note_count = count;
+            info->has_tempo = score.hasTempo;
+            info->has_meter = score.hasMeter;
+            info->numerator = score.numerator;
+            info->denominator = score.denominator;
+            info->has_key = score.hasKey;
+            info->minor = score.minor;
+            info->fifths = score.fifths;
+            info->length_beats = score.lengthBeats;
+            info->tempo_count = static_cast<int32_t>(std::min<size_t>(score.tempos.size(), 64));
+            for (int32_t i = 0; i < info->tempo_count; ++i) {
+                const hk::MidiScore::Tempo& t = score.tempos[static_cast<size_t>(i)];
+                info->tempos[i] = {t.beat, t.seconds, t.bpm};
+            }
+        }
+        return count;
+    } catch (...) {
+        return -1;
+    }
+}
+
 bool hk_engine_player_load(hk_engine* engine, const uint8_t* bytes, int32_t length) {
     if (engine == nullptr || bytes == nullptr || length <= 0) return false;
     try {

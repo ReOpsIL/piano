@@ -26,6 +26,8 @@ import Foundation
 ///     HK_DREAM=1               show the Dream page and start a dream
 ///     HK_COMP=guide            turn on a comping lesson in this voicing (shells, guide, three, rootless, triads);
 ///                              HK_TURN=1 makes it your turn
+///     HK_TAKE=/path.mid        open this MIDI file as the take, and show it as a score;
+///                              HK_PLAYTAKE=1 plays it
 ///     HK_SNAPSHOT=/path.png    after six seconds, draw the window into this file from inside the app
 ///     HK_CHORD=2               show the chart's third chord on the keys, as a click on it does
 ///     HK_STRESS=20             play dense chords on the real audio thread, report on stderr, quit
@@ -77,6 +79,11 @@ enum DebugLaunchOptions {
     static var compYourTurn: Bool { value("HK_TURN") == "1" }
 
     static var snapshotPath: String? { value("HK_SNAPSHOT") }
+
+    /// A MIDI file to open as the take at launch, shown as a score.
+    static var takePath: String? { value("HK_TAKE") }
+
+    static var playsTake: Bool { value("HK_PLAYTAKE") == "1" }
 
     /// A chord of the chart to show on the keys at launch, from 0.
     static var shownChord: Int? { value("HK_CHORD").flatMap(Int.init) }

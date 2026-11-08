@@ -147,12 +147,30 @@ final class EngineHandle: @unchecked Sendable {
         }
     }
 
-    /// Encodes messages as a Standard MIDI File.
-    static func midiFile(from events: [hk_midi_event], sampleRate: Double) -> Data {
-        let size = hk_midi_file_encode(events, Int32(events.count), sampleRate, nil, 0)
+    /// Encodes messages as a Standard MIDI File, in the click's tempo and meter if it was played to one.
+    static func midiFile(from events: [hk_midi_event], sampleRate: Double, click: (bpm: Double, beatsPerBar: Int)? = nil) -> Data {
+        let bpm = click?.bpm ?? 0, beats = Int32(click?.beatsPerBar ?? 4)
+        let size = hk_midi_file_encode_in_time(events, Int32(events.count), sampleRate, bpm, beats, nil, 0)
         var bytes = [UInt8](repeating: 0, count: Int(size))
-        _ = hk_midi_file_encode(events, Int32(events.count), sampleRate, &bytes, size)
+        _ = hk_midi_file_encode_in_time(events, Int32(events.count), sampleRate, bpm, beats, &bytes, size)
         return Data(bytes)
+    }
+
+    /// Reads a MIDI file's notes, tempo, meter and key for a score, or nil if it is not a MIDI file.
+    static func score(of data: Data) -> (notes: [hk_score_note], info: hk_score_info)? {
+        var info = hk_score_info()
+        let count = data.withUnsafeBytes { raw -> Int32 in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return -1 }
+            return hk_midi_file_read_score(base, Int32(raw.count), nil, 0, &info)
+        }
+        guard count >= 0 else { return nil }
+        var notes = [hk_score_note](repeating: hk_score_note(), count: Int(count))
+        let written = data.withUnsafeBytes { raw -> Int32 in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return -1 }
+            return hk_midi_file_read_score(base, Int32(raw.count), &notes, count, &info)
+        }
+        guard written >= 0 else { return nil }
+        return (Array(notes.prefix(Int(min(written, count)))), info)
     }
 
     @discardableResult
