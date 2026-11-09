@@ -91,9 +91,9 @@ enum KeyRenderer {
             let glow = CGFloat(level)
             context.fill(shape, with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: Palette.accentDeep.opacity(0.95 * glow), location: 0),
-                    .init(color: Palette.accentDeep.opacity(0.6 * glow), location: 0.5),
-                    .init(color: Palette.accentDeep.opacity(0), location: 0.95),
+                    .init(color: Palette.keyGlow.opacity(0.95 * glow), location: 0),
+                    .init(color: Palette.keyGlow.opacity(0.6 * glow), location: 0.5),
+                    .init(color: Palette.keyGlow.opacity(0), location: 0.95),
                 ]),
                 startPoint: CGPoint(x: body.midX, y: body.minY),
                 endPoint: CGPoint(x: body.midX, y: body.maxY)))

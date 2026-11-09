@@ -289,6 +289,12 @@ work, M a few days, L a week or more.
       free take, or a file with no tempo, says why it cannot be shown and plays as before. Read-
       only: nothing is edited. (`app/Sources/Notation`, `Views/Score/`) (M)
       Not yet: pickup bars, meter changes, more than two voices a staff, and line breaks or pages.
+- [x] **Themes.** View ▸ Theme: four dark (Graphite, the original; Midnight; Walnut; Stage Black)
+      and three light (Ivory, Paper, Daylight), remembered. The keys, knob caps and drawbars keep
+      their own colours in every theme, as hardware would. (`Theme/Theme.swift`) (S)
+- [x] **Denser cards.** A knob's value takes its name's place while it is handled, so a card keeps
+      no empty row for it, and the card padding and drawbar travel are tighter: a row of knobs is
+      about a sixth shorter, which leaves room on the page for more. (S)
 
 ## P3: reach
 

@@ -27,7 +27,7 @@ struct LevelMeter: View {
             let fill = width * LevelMeterModel.fraction(level)
             let holdX = width * LevelMeterModel.fraction(hold)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.05))
+                Capsule().fill(Palette.ink.opacity(0.05))
                 gradient
                     .mask(alignment: .leading) {
                         Rectangle().frame(width: fill)

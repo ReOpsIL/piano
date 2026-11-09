@@ -38,14 +38,14 @@ struct ToggleSwitch: View {
         let thumb = size.height - 4
         return ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
-                .fill(Palette.well.shadow(.inner(color: .black.opacity(0.85), radius: 2, y: 1)))
+                .fill(Palette.well.shadow(.inner(color: Palette.shadow(0.85), radius: 2, y: 1)))
                 .overlay {
                     Capsule()
                         .fill(LinearGradient(colors: [Palette.accentDeep.opacity(0.55), Palette.accent.opacity(0.35)],
                                              startPoint: .leading, endPoint: .trailing))
                         .opacity(isOn ? 1 : 0)
                 }
-                .overlay(Capsule().strokeBorder(isOn ? Palette.accent.opacity(0.5) : Color.white.opacity(0.06), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(isOn ? Palette.accent.opacity(0.5) : Palette.ink.opacity(0.06), lineWidth: 1))
             Circle()
                 .fill(LinearGradient(colors: [Color(white: isHovering ? 0.34 : 0.28), Color(white: 0.13)],
                                      startPoint: .top, endPoint: .bottom))

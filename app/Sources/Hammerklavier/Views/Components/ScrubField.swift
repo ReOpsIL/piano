@@ -76,7 +76,7 @@ struct ScrubField: View {
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(Palette.textSecondary)
                 .frame(width: 16, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.06)))
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.ink.opacity(0.06)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

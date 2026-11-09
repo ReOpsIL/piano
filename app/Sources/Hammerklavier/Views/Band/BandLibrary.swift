@@ -161,7 +161,7 @@ private struct BandLibraryList: View {
                 .help("Delete \(item.name)")
             }
         }
-        .background(RoundedRectangle(cornerRadius: 5).fill(isCurrent ? Color.white.opacity(0.05) : .clear))
+        .background(RoundedRectangle(cornerRadius: 5).fill(isCurrent ? Palette.ink.opacity(0.05) : .clear))
     }
 
     private func importCharts() {

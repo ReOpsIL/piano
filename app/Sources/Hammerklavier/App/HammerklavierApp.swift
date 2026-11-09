@@ -8,10 +8,12 @@ struct HammerklavierApp: App {
 
     var body: some Scene {
         Window("Hammerklavier", id: "main") {
+            // A new theme builds the views again, so each draws with its colours.
             RootView()
+                .id(controller.appearance.theme.id)
                 .environment(controller)
                 .frame(minWidth: 1180, minHeight: 760)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(controller.appearance.theme.isDark ? .dark : .light)
                 .task { controller.start() }
         }
         .windowStyle(.hiddenTitleBar)
@@ -29,8 +31,18 @@ struct HammerklavierApp: App {
                     .keyboardShortcut("b", modifiers: [.command, .option])
                     .disabled(!controller.canCompare)
             }
-            // Large print for the score, in the View menu.
+            // The theme, and large print for the score, in the View menu.
             CommandGroup(after: .toolbar) {
+                Picker("Theme", selection: Binding(get: { controller.appearance.theme.id },
+                                                   set: { controller.appearance.select($0) })) {
+                    Section("Dark") {
+                        ForEach(Theme.all.filter(\.isDark)) { Text($0.name).tag($0.id) }
+                    }
+                    Section("Light") {
+                        ForEach(Theme.all.filter { !$0.isDark }) { Text($0.name).tag($0.id) }
+                    }
+                }
+                Divider()
                 let score = controller.score
                 Button(score.isShown ? "Hide Score" : "Show Score") { score.toggle() }
                 Button("Larger Score") { score.stepScale(by: 1) }

@@ -97,8 +97,8 @@ struct DreamTimeline: View {
             guard let rect = noteRect(event, layout: layout, y: y, nowY: nowY, perSecond: perSecond, widthScale: 0.9) else { continue }
             let drone = event.kind == Int32(HK_DREAM_DRONE.rawValue)
             let shape = RoundedRectangle(cornerRadius: 3, style: .continuous).path(in: rect)
-            gc.fill(shape, with: .color(Color.white.opacity(drone ? 0.04 : 0.07)))
-            gc.stroke(shape, with: .color(Color.white.opacity(drone ? 0.08 : 0.14)), lineWidth: 1)
+            gc.fill(shape, with: .color(Palette.ink.opacity(drone ? 0.04 : 0.07)))
+            gc.stroke(shape, with: .color(Palette.ink.opacity(drone ? 0.08 : 0.14)), lineWidth: 1)
         }
 
         // Sparkles: a small ring, with a faint tail while they ring.
@@ -108,10 +108,10 @@ struct DreamTimeline: View {
             guard start > -10, start - CGFloat(event.length) * perSecond < nowY else { continue }
             let tail = CGRect(x: x - 1, y: max(start - CGFloat(event.length) * perSecond, 0), width: 2,
                               height: max(min(start, nowY) - max(start - CGFloat(event.length) * perSecond, 0), 0))
-            gc.fill(Path(tail), with: .color(Color.white.opacity(0.12 * Double(event.certainty))))
+            gc.fill(Path(tail), with: .color(Palette.ink.opacity(0.12 * Double(event.certainty))))
             if start <= nowY {
                 let ring = Path(ellipseIn: CGRect(x: x - 5, y: start - 5, width: 10, height: 10))
-                gc.stroke(ring, with: .color(Color.white.opacity(0.7 * Double(event.certainty))), lineWidth: 1.5)
+                gc.stroke(ring, with: .color(Palette.ink.opacity(0.7 * Double(event.certainty))), lineWidth: 1.5)
             }
         }
 
@@ -174,7 +174,7 @@ struct DreamTimeline: View {
             var line = Path()
             line.move(to: CGPoint(x: 0, y: y))
             line.addLine(to: CGPoint(x: size.width, y: y))
-            gc.stroke(line, with: .color(Color.white.opacity(t.truncatingRemainder(dividingBy: 10) == 0 ? 0.06 : 0.03)), lineWidth: 1)
+            gc.stroke(line, with: .color(Palette.ink.opacity(t.truncatingRemainder(dividingBy: 10) == 0 ? 0.06 : 0.03)), lineWidth: 1)
             t += 2
         }
     }

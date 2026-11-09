@@ -20,7 +20,7 @@ struct RaisedPanel: ViewModifier {
                                            startPoint: .top, endPoint: .bottom),
                             lineWidth: 1)
                     }
-                    .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
+                    .shadow(color: Palette.shadow(0.45), radius: 10, y: 6)
             }
     }
 }
@@ -35,8 +35,8 @@ struct RecessedWell: ViewModifier {
         content
             .background {
                 shape
-                    .fill(Palette.well.shadow(.inner(color: .black.opacity(0.85), radius: 4, y: 2)))
-                    .overlay { shape.strokeBorder(Color.white.opacity(0.045), lineWidth: 1) }
+                    .fill(Palette.well.shadow(.inner(color: Palette.shadow(0.85), radius: 4, y: 2)))
+                    .overlay { shape.strokeBorder(Palette.ink.opacity(0.045), lineWidth: 1) }
             }
             .clipShape(shape)
     }

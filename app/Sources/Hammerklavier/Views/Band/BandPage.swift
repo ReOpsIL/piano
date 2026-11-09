@@ -464,7 +464,7 @@ private struct BandChartView: View {
         }
         .frame(maxWidth: .infinity, minHeight: columns > 4 ? 18 : 22)
         .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(isHere ? Palette.accent : Color.white.opacity(0.04)))
+            .fill(isHere ? Palette.accent : Palette.ink.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
             .strokeBorder(inLoop ? Palette.led.opacity(0.7) : .clear, lineWidth: 1))
         .focusEffectDisabled()

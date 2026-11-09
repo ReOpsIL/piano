@@ -129,7 +129,7 @@ struct ScoreStrip: View {
             .foregroundStyle(lit ? Palette.led : Palette.textSecondary)
             .padding(.horizontal, 8)
             .frame(height: 18)
-            .background(Capsule().fill(lit ? Palette.led.opacity(0.12) : Color.white.opacity(0.04)))
+            .background(Capsule().fill(lit ? Palette.led.opacity(0.12) : Palette.ink.opacity(0.04)))
             .overlay(Capsule().strokeBorder(lit ? Palette.led.opacity(0.4) : Palette.hairline, lineWidth: 1))
             .contentShape(Capsule())
         }
@@ -156,7 +156,7 @@ struct ScoreStrip: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .background(Capsule().fill(Color.white.opacity(0.04)))
+        .background(Capsule().fill(Palette.ink.opacity(0.04)))
         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
         .clipShape(Capsule())
         .help("Playing speed. The notes keep their pitch, and the score slows with them.")

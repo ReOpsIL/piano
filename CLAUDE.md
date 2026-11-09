@@ -138,7 +138,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `PracticeModel` holds the metronome, speed and loop.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
   - `MIDI/`: CoreMIDI and UMP decoding.
-  - `Views/`, `Theme/`, `Input/`.
+  - `Views/`, `Theme/`, `Input/`. `Theme/Theme` holds the colour themes (dark and light) that
+    `Palette` reads; a new theme rebuilds the window's views. Draw faint fills, borders and grid
+    lines with `Palette.ink.opacity(…)` and shadows with `Palette.shadow(…)`, never `Color.white`
+    or `.black`, so they work on a light theme too. Physical things (keys, knob caps, drawbars)
+    keep fixed colours.
   - `Library/`: the library browser. `SoundPreview` plays a few notes when a sound is chosen, and
     `PresetScroller` steps through sounds from the header.
   - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new

@@ -31,11 +31,11 @@ struct LibraryPanel: View {
         .clipShape(shape)
         .overlay {
             shape.strokeBorder(
-                LinearGradient(colors: [Color.white.opacity(0.16), Palette.hairline, Palette.hairline.opacity(0.4)],
+                LinearGradient(colors: [Palette.rimLight, Palette.hairline, Palette.hairline.opacity(0.4)],
                                startPoint: .top, endPoint: .bottom),
                 lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.6), radius: 40, y: 18)
+        .shadow(color: Palette.shadow(0.6), radius: 40, y: 18)
         .shadow(color: Palette.accent.opacity(0.05), radius: 60)
         // Swallow clicks so they don't fall through to the backdrop (which closes).
         .contentShape(shape)

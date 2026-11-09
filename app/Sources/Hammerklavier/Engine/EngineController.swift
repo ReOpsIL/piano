@@ -117,6 +117,8 @@ final class EngineController {
     let take = TakeModel()
     /// The take opened, as a score above the keys.
     let score = ScoreModel()
+    /// The colour theme the window is drawn in.
+    let appearance = ThemeStore()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
     let setLists: SetListModel

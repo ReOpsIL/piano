@@ -45,8 +45,8 @@ struct LibraryTopBar: View {
         }
         .padding(.horizontal, 12)
         .frame(width: 360, height: 34)
-        .background(Capsule().fill(Palette.well.shadow(.inner(color: .black.opacity(0.85), radius: 3, y: 1))))
-        .overlay(Capsule().strokeBorder(query.wrappedValue.isEmpty ? Color.white.opacity(0.06) : Palette.accent.opacity(0.35),
+        .background(Capsule().fill(Palette.well.shadow(.inner(color: Palette.shadow(0.85), radius: 3, y: 1))))
+        .overlay(Capsule().strokeBorder(query.wrappedValue.isEmpty ? Palette.ink.opacity(0.06) : Palette.accent.opacity(0.35),
                                         lineWidth: 1))
     }
 
@@ -58,7 +58,7 @@ struct LibraryTopBar: View {
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(Palette.textSecondary)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.white.opacity(0.05)))
+                .background(Circle().fill(Palette.ink.opacity(0.05)))
                 .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
                 .contentShape(Circle())
         }
@@ -84,7 +84,7 @@ struct InstrumentFilterChips: View {
         }
         .padding(3)
         .background(Capsule().fill(Palette.well))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.05), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.05), lineWidth: 1))
         .animation(.spring(response: 0.3, dampingFraction: 0.82), value: selection)
     }
 
@@ -109,7 +109,7 @@ struct InstrumentFilterChips: View {
             .background {
                 if isOn {
                     Capsule()
-                        .fill(Color.white.opacity(0.07))
+                        .fill(Palette.ink.opacity(0.07))
                         .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.45), lineWidth: 1))
                         .matchedGeometryEffect(id: "chip", in: highlight)
                 }
@@ -135,8 +135,8 @@ struct KeyHint: View {
             .foregroundStyle(Palette.textTertiary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.ink.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Palette.ink.opacity(0.08), lineWidth: 0.5))
             .fixedSize()
     }
 }

@@ -52,7 +52,7 @@ struct LibraryRow: View {
         .padding(.trailing, 6)
         .frame(height: 50)
         .background {
-            shape.fill(Color.white.opacity(isSelected ? 0.075 : (isHovering ? 0.035 : 0)))
+            shape.fill(Palette.ink.opacity(isSelected ? 0.075 : (isHovering ? 0.035 : 0)))
         }
         .overlay {
             shape.strokeBorder(isSelected ? Palette.accent.opacity(0.45) : .clear, lineWidth: 1)

@@ -149,7 +149,7 @@ private struct SetColumn: View {
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isCurrent ? Color.white.opacity(0.07) : .clear))
+                    .fill(isCurrent ? Palette.ink.opacity(0.07) : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -224,7 +224,7 @@ private struct SongEditor: View {
         }
         .controlSize(.small)
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.ink.opacity(0.04)))
     }
 }
 

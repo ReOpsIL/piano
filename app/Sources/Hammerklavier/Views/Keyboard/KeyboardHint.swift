@@ -59,7 +59,7 @@ private struct KeyCap: View {
             .foregroundStyle(Palette.textSecondary)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 3).fill(Palette.ink.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.ink.opacity(0.08), lineWidth: 0.5))
     }
 }

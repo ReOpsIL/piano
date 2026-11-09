@@ -26,7 +26,7 @@ struct LibrarySidebar: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 12)
         }
-        .background(Color.black.opacity(0.12))
+        .background(Palette.shadow(0.12))
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: controller.browser.section)
     }
 
@@ -68,7 +68,7 @@ struct LibrarySidebar: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
+                        .fill(Palette.ink.opacity(0.06))
                         .overlay(alignment: .leading) {
                             Capsule()
                                 .fill(Palette.accent)

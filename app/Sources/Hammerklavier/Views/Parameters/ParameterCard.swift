@@ -32,7 +32,7 @@ struct ParameterCard: View {
         let knobs = parameters.filter { $0.descriptor.kind == .knob }
         let isRebuilding = controller.rebuildingGroups.contains(name)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(name.lowercased())
                     .groupLabelStyle()
@@ -65,8 +65,8 @@ struct ParameterCard: View {
             .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 9)
         // Fill the row height so cards next to the taller drawbar card line up.
         .frame(maxHeight: .infinity, alignment: .top)
         .raisedPanel()

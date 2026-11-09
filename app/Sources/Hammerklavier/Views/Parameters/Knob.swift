@@ -7,7 +7,8 @@ import SwiftUI
 ///  * vertical drag (up = increase); hold Shift for 10× finer control,
 ///  * scroll wheel / trackpad while hovering,
 ///  * double-click resets to the default,
-///  * the value readout appears while hovering or dragging,
+///  * the value readout takes the name's place while hovering or dragging (one line for both,
+///    as wide as the wider, so a card keeps no empty row for it and nothing shifts),
 ///  * the tooltip is the engine's parameter description.
 ///
 /// The drag works in the knob's *normalised* space (0...1 after taper), so log
@@ -67,10 +68,11 @@ struct Knob: View {
                 .help(descriptor.description)
 
             if showsLabel {
-                VStack(spacing: 1) {
+                ZStack {
                     Text(descriptor.name)
                         .font(Typography.knobLabel)
-                        .foregroundStyle(showsValue ? Palette.textPrimary : Palette.textSecondary)
+                        .foregroundStyle(Palette.textSecondary)
+                        .opacity(showsValue ? 0 : 1)
                         .lineLimit(1)
                         .fixedSize()  // never shrunk: every label in a row is the same size
                     Text(ParameterFormatter.string(for: parameter.value, of: descriptor))
@@ -122,7 +124,7 @@ struct Knob: View {
                 .stroke(Palette.well, style: StrokeStyle(lineWidth: track, lineCap: .round))
                 .overlay {
                     KnobArc(from: 0, to: 1)
-                        .stroke(Color.white.opacity(0.04), style: StrokeStyle(lineWidth: track + 1, lineCap: .round))
+                        .stroke(Palette.ink.opacity(0.04), style: StrokeStyle(lineWidth: track + 1, lineCap: .round))
                 }
 
             // Value arc, glowing.

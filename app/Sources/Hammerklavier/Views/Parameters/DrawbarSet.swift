@@ -11,7 +11,7 @@ struct DrawbarSet: View {
     let parameters: [ParameterState]
 
     /// Points of travel per drawbar step.
-    static let unit: CGFloat = 9
+    static let unit: CGFloat = 7.5
     static let barWidth: CGFloat = 26
     static let spacing: CGFloat = 7
     static let capHeight: CGFloat = 24
@@ -55,9 +55,9 @@ struct DrawbarSet: View {
     /// The lip of the organ's panel the bars slide out of.
     private var panelEdge: some View {
         RoundedRectangle(cornerRadius: 3, style: .continuous)
-            .fill(Palette.well.shadow(.inner(color: .black, radius: 2, y: 1)))
+            .fill(Palette.well.shadow(.inner(color: Palette.shadow(1), radius: 2, y: 1)))
             .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+                .strokeBorder(Palette.ink.opacity(0.06), lineWidth: 1))
             .frame(height: 7)
     }
 }

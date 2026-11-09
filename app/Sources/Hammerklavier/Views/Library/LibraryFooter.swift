@@ -27,7 +27,7 @@ struct LibraryFooter: View {
         }
         .padding(.horizontal, 18)
         .frame(height: 96)
-        .background(Color.black.opacity(0.14))
+        .background(Palette.shadow(0.14))
         .alert("Save Current Sound", isPresented: $isSaving) {
             TextField("Preset name", text: $newName)
             Button("Save") { controller.saveUserPreset(named: newName) }
@@ -163,7 +163,7 @@ private struct FooterButton: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, 11)
             .frame(height: 26)
-            .background(Capsule().fill(Color.white.opacity(isHovering && isEnabled ? 0.09 : 0.05)))
+            .background(Capsule().fill(Palette.ink.opacity(isHovering && isEnabled ? 0.09 : 0.05)))
             .overlay(Capsule().strokeBorder(isHovering && isEnabled ? foreground.opacity(0.5) : Palette.hairline, lineWidth: 1))
             .contentShape(Capsule())
         }

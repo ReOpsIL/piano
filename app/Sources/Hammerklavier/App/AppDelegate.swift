@@ -34,12 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let path = DebugLaunchOptions.snapshotPath {
             DispatchQueue.main.asyncAfter(deadline: .now() + DebugLaunchOptions.snapshotDelay) { Self.snapshot(to: path) }
         }
-        // Give the window a dark appearance and transparent title bar so the
-        // background gradient runs edge to edge behind the traffic lights.
+        // A transparent title bar so the background gradient runs edge to edge behind the
+        // traffic lights, and the theme's appearance and colour behind it.
         for window in NSApp.windows {
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
-            window.backgroundColor = NSColor(red: 0.06, green: 0.058, blue: 0.065, alpha: 1)
+            window.appearance = NSAppearance(named: Theme.current.isDark ? .darkAqua : .aqua)
+            window.backgroundColor = Theme.current.windowColor
         }
     }
 

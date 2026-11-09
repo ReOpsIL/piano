@@ -29,8 +29,8 @@ struct ChoiceControl: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(Palette.well.shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1))))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.05), lineWidth: 1))
+        .background(Capsule().fill(Palette.well.shadow(.inner(color: Palette.shadow(0.8), radius: 2, y: 1))))
+        .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.05), lineWidth: 1))
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedIndex)
         .help(descriptor.description)
         .scrollsChoice(parameter)
@@ -57,7 +57,7 @@ struct ChoiceControl: View {
                 .background {
                     if isSelected {
                         Capsule()
-                            .fill(LinearGradient(colors: [Color(white: 0.2), Palette.surfaceBottom],
+                            .fill(LinearGradient(colors: [Palette.isDark ? Color(white: 0.2) : Palette.surfaceTop, Palette.surfaceBottom],
                                                  startPoint: .top, endPoint: .bottom))
                             .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.45), lineWidth: 1))
                             .shadow(color: Palette.accent.opacity(0.25), radius: 4)
@@ -141,7 +141,7 @@ struct ChoiceMenu: View {
             }
             .padding(.horizontal, 12)
             .frame(width: 118, height: 26)
-            .background(Capsule().fill(Palette.well.shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1))))
+            .background(Capsule().fill(Palette.well.shadow(.inner(color: Palette.shadow(0.8), radius: 2, y: 1))))
             .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
             .contentShape(Capsule())
         }

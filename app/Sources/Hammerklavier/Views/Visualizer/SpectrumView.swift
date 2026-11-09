@@ -60,7 +60,7 @@ struct SpectrumView: View {
         for (frequency, label) in Self.gridFrequencies {
             let x = x(for: frequency, width: size.width, sampleRate: sampleRate)
             context.fill(Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)),
-                         with: .color(.white.opacity(0.045)))
+                         with: .color(Palette.ink.opacity(0.045)))
             context.draw(Text(label)
                             .font(.system(size: 8.5, weight: .medium, design: .rounded))
                             .foregroundStyle(Palette.textTertiary.opacity(0.8)),
@@ -69,7 +69,7 @@ struct SpectrumView: View {
         for fraction in [0.25, 0.5, 0.75] {
             let y = size.height * fraction
             context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)),
-                         with: .color(.white.opacity(0.03)))
+                         with: .color(Palette.ink.opacity(0.03)))
         }
     }
 

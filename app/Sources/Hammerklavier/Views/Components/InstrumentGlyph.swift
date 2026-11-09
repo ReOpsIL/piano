@@ -13,7 +13,7 @@ struct InstrumentGlyph: View {
             .foregroundStyle(isLit ? Palette.accentHot : Palette.accent.opacity(0.85))
             .frame(width: size, height: size)
             .background(Circle().fill(Palette.well))
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .overlay(Circle().strokeBorder(Palette.ink.opacity(0.06), lineWidth: 1))
             .glow(radius: 4, opacity: isLit ? 0.6 : 0)
             .accessibilityLabel(instrument.title)
     }
@@ -34,7 +34,7 @@ struct InstrumentBadge: View {
         .foregroundStyle(isProminent ? Palette.accent : Palette.textSecondary)
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(Capsule().fill(Color.white.opacity(isProminent ? 0.07 : 0.04)))
+        .background(Capsule().fill(Palette.ink.opacity(isProminent ? 0.07 : 0.04)))
         .overlay(Capsule().strokeBorder(isProminent ? Palette.accent.opacity(0.3) : Palette.hairline, lineWidth: 0.5))
         .fixedSize()
     }
@@ -50,7 +50,7 @@ struct TagChip: View {
             .foregroundStyle(Palette.textTertiary)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.035)))
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.ink.opacity(0.035)))
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
             .lineLimit(1)
             .fixedSize()

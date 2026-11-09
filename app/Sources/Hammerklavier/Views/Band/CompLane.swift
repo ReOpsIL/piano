@@ -159,7 +159,7 @@ struct CompLane: View {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: top))
                 line.addLine(to: CGPoint(x: size.width, y: top))
-                gc.stroke(line, with: .color(Color.white.opacity(isBar ? 0.09 : 0.03)), lineWidth: 1)
+                gc.stroke(line, with: .color(Palette.ink.opacity(isBar ? 0.09 : 0.03)), lineWidth: 1)
             }
             beat += 1
         }
