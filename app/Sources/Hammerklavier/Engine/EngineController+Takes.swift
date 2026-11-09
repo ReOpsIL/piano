@@ -40,8 +40,10 @@ extension EngineController {
             try FileManager.default.createDirectory(at: Self.takesDirectory, withIntermediateDirectories: true)
             let name = "Take \(Self.takeDateFormat.string(from: Date()))"
             // Played to the click, from the bar it starts on (the engine starts a take on one), the
-            // take keeps the click's tempo and meter, so it can be shown as a score.
-            let click = practice.saved.metronome && !take.isPlaying
+            // take keeps the click's tempo and meter, so it can be shown as a score. Not while the
+            // band plays: the engine leaves the band's clock alone then, so the take starts
+            // wherever in the bar the band is, and is written in free time like any other.
+            let click = practice.saved.metronome && !take.isPlaying && !band.isPlaying
                 ? (bpm: Double(band.tempo), beatsPerBar: practice.saved.beatsPerBar) : nil
             takeRecorder = try TakeRecorder(engine: engine, baseURL: Self.takesDirectory.appendingPathComponent(name),
                                             formats: take.formats, click: click)

@@ -139,7 +139,7 @@ TEST_CASE("dream: every note is in the key of its moment, notes keep coming, and
             hk::DreamSettings settings;
             settings.key = 2;
             settings.density = density;
-            dream.start(0.0, mood, 7 + static_cast<uint32_t>(mood));
+            dream.start(0.0, mood, 7 + static_cast<uint32_t>(mood), settings);
             std::set<int32_t> homes;
             for (double t = 0.0; t < 40.0 * 60.0; t += kBlock) {
                 out.inner.now = t;
@@ -169,7 +169,7 @@ TEST_CASE("dream: over an hour the sections move the energy, rest the phrases, a
     for (uint32_t seed = 1; seed <= 6; ++seed) {
         hk::Dream dream;
         Recorder out;
-        dream.start(0.0, 0, seed);
+        dream.start(0.0, 0, seed, {});
         float low = 1.0f, high = 0.0f;
         bool rests = false, away = false;
         for (double t = 0.0; t < 60.0 * 60.0; t += 1.0) {
@@ -193,7 +193,7 @@ TEST_CASE("dream: the same seed plays the same piece, and another seed another")
     const auto piece = [](uint32_t seed) {
         hk::Dream dream;
         Recorder out;
-        dream.start(0.0, 0, seed);
+        dream.start(0.0, 0, seed, {});
         run(dream, {}, 300.0, out);
         std::vector<int32_t> midi;
         for (const auto& note : out.notes) midi.push_back(note.midi * 1000 + static_cast<int32_t>(note.at * 10.0));
@@ -203,10 +203,41 @@ TEST_CASE("dream: the same seed plays the same piece, and another seed another")
     CHECK(piece(42) != piece(43));
 }
 
+TEST_CASE("dream: a piece is the same whatever was played before it") {
+    // The first round of every loop is written at the start. It used to be written with the
+    // settings of the piece before, so a seed did not give one piece.
+    hk::DreamSettings busy;
+    busy.density = 1.0f;
+    busy.key = 4;
+    const auto notes = [&](hk::Dream& dream) {
+        Recorder out;
+        dream.start(0.0, 0, 7, busy);
+        CHECK(dream.home() == 4);  // in its key from the start, not from the first chord
+        run(dream, busy, 90.0, out);
+        std::vector<int32_t> midi;
+        for (const auto& note : out.notes) midi.push_back(note.midi * 1000 + static_cast<int32_t>(note.at * 10.0));
+        dream.stop(out);
+        return midi;
+    };
+    hk::Dream fresh;
+    const std::vector<int32_t> first = notes(fresh);
+
+    hk::Dream used;
+    hk::DreamSettings sparse;
+    sparse.density = 0.0f;
+    sparse.key = 9;
+    Recorder before;
+    used.start(0.0, 1, 3, sparse);
+    run(used, sparse, 5.0, before);
+    used.stop(before);
+    CHECK(first.size() > 10);
+    CHECK(notes(used) == first);
+}
+
 TEST_CASE("dream: the chords move, and come home") {
     hk::Dream dream;
     Recorder out;
-    dream.start(0.0, 0, 3);
+    dream.start(0.0, 0, 3, {});
     std::set<int32_t> roots;
     int32_t homes = 0, previous = -1;
     for (double t = 0.0; t < 30.0 * 60.0; t += 5.0) {
@@ -227,7 +258,7 @@ TEST_CASE("dream: a timer fades out and stops inside its time, and a new key wai
     Recorder out;
     hk::DreamSettings settings;
     settings.minutes = 3.0f;
-    dream.start(0.0, 1, 5);
+    dream.start(0.0, 1, 5, settings);
     run(dream, settings, 60.0, out);
     CHECK(dream.playing() && !dream.ending());
     CHECK(dream.level() == 1.0f);
@@ -241,7 +272,7 @@ TEST_CASE("dream: a timer fades out and stops inside its time, and a new key wai
     hk::Dream keyed;
     Recorder heard;
     hk::DreamSettings key;
-    keyed.start(0.0, 0, 9);
+    keyed.start(0.0, 0, 9, key);
     run(keyed, key, 10.0, heard);
     const uint32_t inC = keyed.scale();
     key.key = 1;
@@ -323,7 +354,7 @@ TEST_CASE("dream: what it forecasts for sure is what it plays, and the next chor
         Recorder out;
         hk::DreamSettings settings;
         settings.density = 0.8f;
-        dream.start(0.0, mood, 21);
+        dream.start(0.0, mood, 21, settings);
         int32_t promised = 0, kept = 0, chords = 0, chordsKept = 0;
         for (int32_t look = 0; look < 40; ++look) {
             run(dream, settings, 7.3, out);
@@ -419,13 +450,13 @@ TEST_CASE("dream: playing along, it makes room and waits for you, and comes back
     // The same piece left alone, for its chords.
     hk::Dream alone;
     Recorder aloneOut;
-    alone.start(0.0, mood, 5);
+    alone.start(0.0, mood, 5, settings);
     run(alone, settings, 20.0, aloneOut);
     const int32_t aloneChanges = chordChanges(alone, settings, 120.0, aloneOut);
 
     hk::Dream dream;
     Recorder out;
-    dream.start(0.0, mood, 5);
+    dream.start(0.0, mood, 5, settings);
     run(dream, settings, 20.0, out);
     CHECK(dream.room(voice) == 1.0f);
     dream.hear(64, 0.6f, true, out.now);  // held for two minutes
@@ -453,7 +484,7 @@ TEST_CASE("dream: a chord of the key you hold becomes its chord") {
     for (uint32_t seed = 1; seed <= 6; ++seed) {
         hk::Dream dream;
         Recorder out;
-        dream.start(0.0, 0, seed);  // Sleep in C: Ionian or Lydian, both with A minor and E minor
+        dream.start(0.0, 0, seed, settings);  // Sleep in C: Ionian or Lydian, both with A minor and E minor
         run(dream, settings, 12.0, out);
         // A minor, unless that is the chord already: then E minor.
         const bool onA = chordRoot(dream) == 9;
@@ -478,7 +509,7 @@ TEST_CASE("dream: a phrase you play comes back in a loop, shown ahead as yours, 
     settings.listen = hk::kDreamEchoMe;
     hk::Dream dream;
     Recorder out;
-    dream.start(0.0, mood, 9);
+    dream.start(0.0, mood, 9, settings);
     run(dream, settings, 15.0, out);
     for (int32_t k : {64, 67, 69}) {
         dream.hear(k, 0.7f, true, out.now);
@@ -520,7 +551,7 @@ TEST_CASE("dream: a phrase you play comes back in a loop, shown ahead as yours, 
     settings.listen = 0;
     hk::Dream quiet;
     Recorder quietOut;
-    quiet.start(0.0, mood, 9);
+    quiet.start(0.0, mood, 9, settings);
     run(quiet, settings, 15.0, quietOut);
     for (int32_t k : {64, 67}) {
         quiet.hear(k, 0.7f, true, quietOut.now);

@@ -56,6 +56,7 @@ private:
         int16_t key;
         int8_t bar;
         bool close;
+        bool bounce;    ///< An opening that is part of a closing contact's bounce, not of a release.
     };
 
     void scheduleContacts(int32_t k, bool close) noexcept;

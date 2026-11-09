@@ -19,7 +19,15 @@ enum Scene : int32_t {
 };
 
 constexpr float kOutputGain = 0.35f;
-constexpr float kFadeRate = 0.02f;  ///< Per block: a scene change fades over about 50 ms.
+// Per block at kAmbienceTunedRate. prepare() converts each to the sample rate in use.
+constexpr float kFadeRate = 0.02f;       ///< A scene change fades over about 50 blocks, 67 ms.
+constexpr float kWalkStep = 0.004f;      ///< How fast the slow random walk closes on its target.
+constexpr float kSongGlide = 0.2f;       ///< A songbird reaches its next pitch within a few blocks.
+constexpr float kGullGlide = 0.015f;     ///< A gull's cry falls slowly.
+constexpr float kBirdEnvStep = 0.3f;     ///< Rise and fall of one note of a bird.
+constexpr float kTalkerEnvStep = 0.02f;  ///< Rise and fall of a syllable.
+constexpr float kSweepCap = 1.5f;        ///< Radians per sample: a gliding drop stops rising near 11 kHz.
+constexpr int32_t kSyllableBlocks = 60, kSyllableSpread = 120;  ///< A syllable lasts 80 to 240 ms.
 constexpr double kHumHz = 50.0;
 constexpr float kCaveEchoLeft = 0.23f, kCaveEchoRight = 0.31f;  ///< Seconds.
 constexpr float kCaveFeedback = 0.45f, kCaveEchoLevel = 0.6f;
@@ -28,6 +36,14 @@ constexpr float kPulsesPerChirp = 3.0f;
 constexpr float kFrogPulseFraction = 0.012f;
 constexpr float kFrogPulses = 14.0f;
 constexpr float kUnderwaterCutoff = 0.12f;  ///< Water takes away nearly all the highs.
+/**
+ * The second band of the Underwater scene: a broad hump near 760 Hz, as a filter coefficient at
+ * kAmbienceTunedRate. These are the values a new scene starts with, which is what Underwater had
+ * when it was the first scene chosen. It never set them, so after another scene it kept that
+ * scene's band (after Jungle, a ring at 6.2 kHz).
+ */
+constexpr float kUnderwaterBodyF = 0.1f, kUnderwaterBodyDamping = 1.0f;
+constexpr float kBirdSilent = 1e-4f;        ///< Below this envelope a bird is not heard, and not computed.
 constexpr float kChimeOvertones[] = {1.0f, 2.76f, 5.4f};   ///< Free bending modes of a tube.
 constexpr float kChimeLevels[] = {1.0f, 0.35f, 0.12f};
 constexpr float kChimeSeconds[] = {1.8f, 0.7f, 0.25f};
@@ -56,6 +72,18 @@ void AmbienceScene::Band::tune(float hz, float rate, float damping) noexcept {
 void AmbienceScene::prepare(double sampleRate, uint64_t seed) {
     fs_ = sampleRate;
     rng_.reseed(seed);
+    // A block is shorter at a higher sample rate, so everything that moves once per block takes a
+    // smaller step (see kAmbienceTunedRate). Linear steps and chances scale with the block length.
+    // Exponential ones keep their time constant.
+    blockRatio_ = static_cast<float>(kAmbienceTunedRate / sampleRate);
+    blocksPerTuned_ = static_cast<float>(sampleRate / kAmbienceTunedRate);
+    fadeStep_ = kFadeRate * blockRatio_;
+    walkStep_ = rescaleStep(kWalkStep, blockRatio_);
+    songGlide_ = rescaleStep(kSongGlide, blockRatio_);
+    gullGlide_ = rescaleStep(kGullGlide, blockRatio_);
+    birdEnvStep_ = rescaleStep(kBirdEnvStep, blockRatio_);
+    talkerEnvStep_ = rescaleStep(kTalkerEnvStep, blockRatio_);
+    sweepCap_ = std::min(kSweepCap * blockRatio_, 3.0f);  // the same pitch in hertz, below Nyquist
     toneL_.setCutoff(9000.0, sampleRate);
     toneR_.setCutoff(9000.0, sampleRate);
     hissL_.setCutoff(500.0, sampleRate);
@@ -98,7 +126,8 @@ void AmbienceScene::startDrop(float hz, float decaySeconds, float gain, float pa
     nextDrop_ = (nextDrop_ + 1) % kDrops;
     drop.decay = std::exp(-1.0f / (decaySeconds * static_cast<float>(fs_)));
     drop.omega = static_cast<float>(kTwoPi) * hz / static_cast<float>(fs_);
-    drop.sweep = sweep;
+    // The glide is a ratio per block: over a shorter block the pitch moves by a smaller ratio.
+    drop.sweep = sweep == 1.0f ? 1.0f : rescaleDecay(sweep, blockRatio_);
     drop.re = 0.0f;
     drop.im = gain;
     drop.cosine = drop.decay * std::cos(drop.omega);
@@ -112,7 +141,7 @@ void AmbienceScene::startDrop(float hz, float decaySeconds, float gain, float pa
 void AmbienceScene::updateDrops() noexcept {
     for (Drop& drop : drops_) {
         if (!drop.active || drop.sweep == 1.0f) continue;
-        drop.omega = std::min(drop.omega * drop.sweep, 1.5f);
+        drop.omega = std::min(drop.omega * drop.sweep, sweepCap_);
         drop.cosine = drop.decay * std::cos(drop.omega);
         drop.sine = drop.decay * std::sin(drop.omega);
     }
@@ -135,7 +164,7 @@ float AmbienceScene::tickDrops(float& right) noexcept {
 void AmbienceScene::selectScene(int32_t scene, float level) noexcept {
     // Scenes differ too much to crossfade cheaply, so fade out, swap, fade in.
     if (scene != scene_) {
-        gain_ -= kFadeRate;
+        gain_ -= fadeStep_;
         if (gain_ <= 0.0f) {
             gain_ = 0.0f;
             scene_ = scene;
@@ -152,14 +181,17 @@ void AmbienceScene::selectScene(int32_t scene, float level) noexcept {
         }
     } else {
         const float target = scene == kOff ? 0.0f : level * level;  // level is perceptual
-        gain_ += std::clamp(target - gain_, -kFadeRate, kFadeRate);
+        gain_ += std::clamp(target - gain_, -fadeStep_, fadeStep_);
     }
 }
 
-/** Advances the slow random walk by one block; returns its position, 0..1. */
+/**
+ * Advances the slow random walk by one block; returns its position, 0..1.
+ * @param rate  Chance of a new target in one block at the tuned rate.
+ */
 float AmbienceScene::walk(float rate, float amount) noexcept {
-    if (uniform() < rate) walkTarget_ = 0.5f + amount * (uniform() - 0.5f);
-    walk_ += 0.004f * (walkTarget_ - walk_);
+    if (uniform() < rate * blockRatio_) walkTarget_ = 0.5f + amount * (uniform() - 0.5f);
+    walk_ += walkStep_ * (walkTarget_ - walk_);
     return walk_;
 }
 
@@ -220,6 +252,10 @@ void AmbienceScene::updateBirds(float motion, float blockSeconds, float rate, Bi
     for (size_t index = 0; index < count; ++index) {
         Bird& bird = birds_[index];
         if (!bird.active) {
+            // A phrase can end before its last note has died away (the gap after it may be as short
+            // as 20 ms). Let the note finish: frozen here, it went on as a faint steady whistle
+            // until the bird sang again. Below the audible floor it is left alone, as before.
+            if (bird.env >= kBirdSilent) bird.env -= birdEnvStep_ * bird.env;
             if (uniform() < (0.05f + 0.4f * motion) * blockSeconds) {
                 bird.active = true;
                 bird.baseHz = gull ? 1300.0f + 700.0f * uniform() : 2400.0f + 3400.0f * uniform();
@@ -251,15 +287,15 @@ void AmbienceScene::updateBirds(float motion, float blockSeconds, float rate, Bi
                 bird.blocksLeft = static_cast<int32_t>(seconds * blocksPerSecond);
             }
         }
-        bird.hz += (gull ? 0.015f : 0.2f) * (bird.targetHz - bird.hz);
-        bird.env += 0.3f * (bird.envTarget - bird.env);
+        bird.hz += (gull ? gullGlide_ : songGlide_) * (bird.targetHz - bird.hz);
+        bird.env += birdEnvStep_ * (bird.envTarget - bird.env);
     }
 }
 
 float AmbienceScene::tickBirds(float& right, float rate, BirdKind kind) noexcept {
     float left = 0.0f;
     for (Bird& bird : birds_) {
-        if (bird.env < 1e-4f) continue;
+        if (bird.env < kBirdSilent) continue;
         bird.phase += bird.hz / rate;
         if (bird.phase >= 1.0f) bird.phase -= 1.0f;
         float x = fastSine(bird.phase);
@@ -326,7 +362,8 @@ void AmbienceScene::updateTalkers(float rate) noexcept {
     for (Talker& talker : talkers_) {
         if (--talker.blocksLeft <= 0) {
             // A new syllable: new vowel formants, or a pause for breath.
-            talker.blocksLeft = 60 + static_cast<int32_t>(120.0f * uniform());
+            const int32_t tuned = kSyllableBlocks + static_cast<int32_t>(static_cast<float>(kSyllableSpread) * uniform());
+            talker.blocksLeft = static_cast<int32_t>(static_cast<float>(tuned) * blocksPerTuned_ + 0.5f);
             talker.envTarget = uniform() < 0.25f ? 0.0f : 0.4f + 0.6f * uniform();
             talker.low.tune(300.0f + 500.0f * uniform(), rate, 0.25f);
             talker.high.tune(900.0f + 1300.0f * uniform(), rate, 0.3f);
@@ -334,7 +371,7 @@ void AmbienceScene::updateTalkers(float rate) noexcept {
             talker.left = panLeft(pan);
             talker.right = panRight(pan);
         }
-        talker.env += 0.02f * (talker.envTarget - talker.env);
+        talker.env += talkerEnvStep_ * (talker.envTarget - talker.env);
     }
 }
 
@@ -617,7 +654,12 @@ void AmbienceScene::process(float* left, float* right, int32_t frames, int32_t s
         }
         case kUnderwater: {
             const float current = walk(0.01f, 1.0f);
-            for (size_t c = 0; c < 2; ++c) bandA_[c].tune(120.0f + 140.0f * current, rate, 0.4f);
+            for (size_t c = 0; c < 2; ++c) {
+                bandA_[c].tune(120.0f + 140.0f * current, rate, 0.4f);
+                // For so low a band the coefficient is proportional to hertz over sample rate.
+                bandB_[c].f = kUnderwaterBodyF * blockRatio_;
+                bandB_[c].q = kUnderwaterBodyDamping;
+            }
             bandGain = 0.5f;
             lowGain = 0.5f;
             bubbles(3.0f + 30.0f * motion, 250.0f, 700.0f, 0.12f, blockSeconds);

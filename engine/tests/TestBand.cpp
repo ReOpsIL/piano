@@ -5,6 +5,7 @@
 #include "TestFramework.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "core/MidiFile.h"
 #include "core/Presets.h"
 #include "hk_engine.h"
+#include "instruments/drums/DrumKit.h"
 
 namespace {
 
@@ -101,6 +103,35 @@ TEST_CASE("band: a chart splits bars evenly, and reads back the same") {
     CHECK(chart.bars == 3 && chart.count == 2 && chart.slots[1].bar == 2);
     CHECK(!hk::parseChart("Dm7 | nonsense", 0, chart));
     CHECK(!hk::parseChart("   ", 0, chart));
+}
+
+TEST_CASE("band: a chart reads back the same wherever its chords fall in a bar") {
+    // Five to a bar, a chord on the last sixteenth, thirds beside a half, sevenths: the text must
+    // find a grid every chord of the bar sits on, or the chart the app reads back has lost some.
+    for (const char* text : {"C D E F G | Am", "C . . . . . . . . . . . . . . G | F", "C . G F . . | Dm",
+                             "C . . . . . G | F", "C . . . . G . . . . F . | Dm"}) {
+        hk::BandChart chart, again;
+        CHECK(hk::parseChart(text, 0, chart));
+        CHECK(hk::parseChart(hk::chartText(chart), 0, again));
+        CHECK(again.count == chart.count && again.bars == chart.bars);
+        for (int32_t s = 0; s < std::min(chart.count, again.count); ++s) {
+            const hk::BandChart::Slot& a = chart.slots[static_cast<size_t>(s)];
+            const hk::BandChart::Slot& b = again.slots[static_cast<size_t>(s)];
+            CHECK(a.bar == b.bar && a.position == b.position && a.chord == b.chord);
+        }
+    }
+}
+
+TEST_CASE("band: a bar line that closes a chart adds no bar") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C | G |", 0, chart) && chart.bars == 2);
+    CHECK(hk::parseChart("| C | G |  \n", 0, chart) && chart.bars == 2 && chart.count == 2);
+    CHECK(hk::parseChart("C | G | |", 0, chart) && chart.bars == 2);
+    // A bar that holds is still a bar: an empty one between chords, or a dot or a repeat at the end.
+    CHECK(hk::parseChart("C | | G |", 0, chart) && chart.bars == 3 && chart.slots[1].bar == 2);
+    CHECK(hk::parseChart("C | G | .", 0, chart) && chart.bars == 3);
+    CHECK(hk::parseChart("C | G | % |", 0, chart) && chart.bars == 3 && chart.count == 3);
+    CHECK(hk::chartText(chart) == "C | G | G");
 }
 
 TEST_CASE("band: every progression can be read, in every key") {
@@ -431,6 +462,80 @@ TEST_CASE("band: a left hand takes over the chords, and gives them back") {
     CHECK(heardA);
     band.forgetLeftHand();
     band.stop(out);
+}
+
+TEST_CASE("band: the beat, the bar and the count-in shown are the ones sounding, to the end of the bar") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | G7 | C7", 0, chart));
+    // Eighths, sixteenths, triplets, and three to the bar: the band works its last step out early in
+    // each, and none may take what is shown into the next bar with it.
+    for (const char* name : {"Swing Comp", "Funk", "Slow Blues", "Jazz Waltz"}) {
+        hk::BandSettings settings;
+        settings.style = styleIndex(name);
+        settings.countIn = 1;
+        const int32_t beats = hk::bandStyles()[static_cast<size_t>(settings.style)].beatsPerBar;
+        hk::Band band;
+        Recorder out;
+        band.start(0.0);
+        const double step = 64.0 / 48000.0 * 2.0;
+        int32_t wrongBeat = 0, wrongBar = 0, wrongCount = 0, wrongStart = 0, checked = 0;
+        for (double beat = 0.0; beat < 6.0 * beats; beat += step) {
+            band.tick(beat, 120.0f, &chart, settings, out);
+            const int32_t bar = static_cast<int32_t>(beat / beats);  // the count-in is the first
+            const double into = beat - static_cast<double>(bar * beats);
+            // Not within a block or two of a beat, where either side of it would do.
+            if (into - std::floor(into) < 0.01 || into - std::floor(into) > 0.99) continue;
+            wrongBeat += band.beat() != static_cast<int32_t>(into) ? 1 : 0;
+            wrongCount += band.countingIn() != (bar == 0) ? 1 : 0;
+            if (bar >= 1) wrongBar += band.bar() != (bar - 1) % 4 ? 1 : 0;
+            hk::CompState state;
+            band.compHits(beat, 0.0, nullptr, 0, state);
+            wrongStart += std::abs(state.barStart - static_cast<double>(bar * beats)) > 1e-9 || state.beatsPerBar != beats ? 1 : 0;
+            ++checked;
+        }
+        CHECK(checked > 1000);
+        CHECK(wrongBeat == 0);
+        CHECK(wrongBar == 0);
+        CHECK(wrongCount == 0);
+        CHECK(wrongStart == 0);
+        band.stop(out);
+    }
+}
+
+TEST_CASE("band: a loop past the end of the chart, or back to front, keeps to its bars and still gets its fill") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | G7 | C7", 0, chart));
+    struct Loop {
+        int32_t first, last;
+        std::set<int32_t> bars;  ///< The bars it should go round.
+    };
+    // Set for a longer chart than this one, the loop is its last bar, or all of it; back to front,
+    // it is the one bar it starts on.
+    const std::vector<Loop> loops = {{9, -1, {3}}, {9, 12, {3}}, {0, 9, {0, 1, 2, 3}}, {2, 1, {2}}};
+    for (const Loop& loop : loops) {
+        hk::BandSettings settings;
+        settings.style = styleIndex("Swing Comp");
+        settings.busy = 1.0f;
+        settings.loopFirst = loop.first;
+        settings.loopLast = loop.last;
+        hk::Band band;
+        Recorder out;
+        band.start(0.0);
+        const double step = 64.0 / 48000.0 * 2.0;
+        std::set<int32_t> bars;
+        for (double beat = 0.0; beat < 64.0; beat += step) {
+            band.tick(beat, 120.0f, &chart, settings, out);
+            bars.insert(band.bar());
+        }
+        CHECK(bars == loop.bars);
+        // The drummer fills into the top of the loop and lands on a crash, nine times in ten at
+        // this Busy: over sixteen bars, a loop with no crash is a loop whose last bar was never found.
+        const bool crash = std::any_of(out.notes.begin(), out.notes.end(), [](const Recorder::Note& note) {
+            return note.player == hk::Band::kDrums && note.midi == hk::DrumKit::kCrash;
+        });
+        CHECK(crash);
+        band.stop(out);
+    }
 }
 
 // ---- Through the engine --------------------------------------------------------------------------

@@ -25,6 +25,7 @@ public:
         fs_ = sampleRate;
         // About a second and a half to arrive, for the level and the pitches alike.
         glide_ = 1.0f - std::exp(-1.0f / (1.5f * static_cast<float>(sampleRate)));
+        pitchGlide_ = -std::expm1(-1.0 / (1.5 * sampleRate));
     }
 
     /**
@@ -36,19 +37,23 @@ public:
             gain_ = 0.0f;
             return;
         }
-        if (carrier_ <= 0.0f) carrier_ = carrierHz;
+        if (carrier_ <= 0.0) carrier_ = carrierHz;
         // A beat of 0 is a fade out: it keeps beating as it goes.
         if (beatHz > 0.0f) {
-            if (beat_ <= 0.0f) beat_ = beatHz;
+            if (beat_ <= 0.0) beat_ = beatHz;
             beatTarget_ = beatHz;
         }
         const double step = kTwoPi / fs_;
+        const auto carrierTarget = static_cast<double>(carrierHz);
+        const auto beatTarget = static_cast<double>(beatTarget_);
         for (int32_t n = 0; n < frames; ++n) {
             gain_ += (level - gain_) * glide_;
-            carrier_ += (carrierHz - carrier_) * glide_;
-            beat_ += (beatTarget_ - beat_) * glide_;
-            phaseL_ += step * static_cast<double>(carrier_);
-            phaseR_ += step * static_cast<double>(carrier_ + beat_);
+            carrier_ += (carrierTarget - carrier_) * pitchGlide_;
+            beat_ += (beatTarget - beat_) * pitchGlide_;
+            phaseL_ += step * carrier_;
+            // The right ear's pitch is rounded to single precision as it always was, so a steady
+            // tone is the same to the last bit.
+            phaseR_ += step * static_cast<double>(static_cast<float>(carrier_) + static_cast<float>(beat_));
             if (phaseL_ > kTwoPi) phaseL_ -= kTwoPi;
             if (phaseR_ > kTwoPi) phaseR_ -= kTwoPi;
             left[n] += gain_ * static_cast<float>(std::sin(phaseL_));
@@ -60,7 +65,15 @@ private:
     double fs_ = 48000.0;
     double phaseL_ = 0.0, phaseR_ = 0.0;
     float glide_ = 1e-5f;
-    float gain_ = 0.0f, carrier_ = 0.0f, beat_ = 0.0f, beatTarget_ = 0.0f;
+    /**
+     * The pitches glide in double precision. One step of the glide is a few millionths of the
+     * distance left, and in single precision that step is lost to rounding while the tone is still
+     * half a hertz from a new key at 48 kHz, and two hertz at 192 kHz: it stopped there, out of tune
+     * with the music. The level has no such trouble at the sizes it takes, and stays as it was.
+     */
+    double pitchGlide_ = 1e-5;
+    double carrier_ = 0.0, beat_ = 0.0;
+    float gain_ = 0.0f, beatTarget_ = 0.0f;
 };
 
 }  // namespace hk

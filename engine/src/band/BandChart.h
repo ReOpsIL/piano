@@ -5,7 +5,9 @@
  * A chart is what a player would be handed on a gig: "Dm7 G7 | Cmaj7 | Cmaj7". Bars are split by
  * `|`, and the chords of a bar share it evenly, so "C G7" is two beats each in 4/4. A `.` holds the
  * chord before it for a slot ("C . . G7" is three beats and one), and `%` repeats the bar before.
- * With no bar lines at all, each chord takes a bar.
+ * An empty bar between chords holds the chord before it ("Am | | G"); a bar line before the first
+ * chord or after the last only opens or closes the chart. With no bar lines at all, each chord
+ * takes a bar.
  *
  * Parsing and naming run on the control thread. The result is a plain value with fixed storage, so
  * the audio thread can read it without allocating.

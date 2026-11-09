@@ -92,6 +92,7 @@ void ModalInstrument::strike(Voice& voice, int32_t key, float velocity) noexcept
     const bool fresh = !voice.active;
     int32_t count = 0;
     double total = 0.0;
+    std::array<float, kMaxModes> blow{};  // what this blow gives each mode, before its loudness
     const auto addMode = [&](double ratio, float amplitude, double secondsScale) {
         const double modeHz = hz * ratio;
         if (modeHz >= kMaxModeRatio * fs_ || count >= kMaxModes) return;
@@ -106,9 +107,8 @@ void ModalInstrument::strike(Voice& voice, int32_t key, float velocity) noexcept
         if (fresh) {
             voice.re[i] = gain;
             voice.im[i] = 0.0f;
-        } else {
-            voice.re[i] += gain;  // a second blow on a ringing bar adds to it
         }
+        blow[i] = gain;
         total += gain * gain;
         ++count;
     };
@@ -147,6 +147,11 @@ void ModalInstrument::strike(Voice& voice, int32_t key, float velocity) noexcept
     const auto loudness = static_cast<float>(0.3f + 0.7f * strength) / static_cast<float>(std::sqrt(std::max(total, 1e-9)));
     if (fresh) {
         for (int32_t i = 0; i < count; ++i) voice.re[static_cast<size_t>(i)] *= loudness;
+    } else {
+        // A second blow on a ringing bar adds to it, at the loudness of its own velocity. Added
+        // without that, every repeat landed at the full, unnormalised strength of the model:
+        // a soft note played twice was far louder the second time.
+        for (int32_t i = 0; i < count; ++i) voice.re[static_cast<size_t>(i)] += blow[static_cast<size_t>(i)] * loudness;
     }
     const float pan = std::clamp((static_cast<float>(midi) - 64.5f) / 60.0f, -1.0f, 1.0f);
     voice.left = kOutputGain * std::sqrt(0.5f * (1.0f - pan));
@@ -194,15 +199,19 @@ void ModalInstrument::setPedal(Pedal pedal, float value) noexcept {
 void ModalInstrument::allNotesOff() noexcept {
     keyHeld_.fill(false);
     pedal_ = 0.0f;
-    const float fast = std::exp(-6.9f * static_cast<float>(kBlockSize / fs_) / kStealSeconds);
+    const float fast = stealDamping();
     for (Voice& voice : voices_) {
         voice.held = false;
         voice.damping = fast;
     }
 }
 
+float ModalInstrument::stealDamping() const noexcept {
+    return std::exp(-6.9f * static_cast<float>(kBlockSize / fs_) / kStealSeconds);
+}
+
 int32_t ModalInstrument::shedVoices(int32_t count) noexcept {
-    const float fast = std::exp(-6.9f * static_cast<float>(kBlockSize / fs_) / kStealSeconds);
+    const float fast = stealDamping();
     int32_t shed = 0;
     while (shed < count) {
         Voice* quietest = nullptr;
@@ -225,8 +234,12 @@ int32_t ModalInstrument::shedVoices(int32_t count) noexcept {
 
 int32_t ModalInstrument::limitVoices() noexcept {
     const auto limit = static_cast<int32_t>(params_.get(ParamId::Polyphony));
+    // A voice already taken is on its way out, though it stays active for the few milliseconds of
+    // its fade. Counted, each note of a chord would see the ones stolen for the notes before it
+    // and take as many again: four notes at the limit took ten voices, some of them their own.
+    const float fast = stealDamping();
     int32_t count = 0;
-    for (const Voice& voice : voices_) count += voice.active ? 1 : 0;
+    for (const Voice& voice : voices_) count += voice.active && voice.damping > fast ? 1 : 0;
     return count > limit ? shedVoices(count - limit) : 0;
 }
 

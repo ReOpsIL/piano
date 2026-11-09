@@ -63,6 +63,21 @@ inline float onePoleCoefficient(double timeConstantSec, double updateRateHz) noe
     return static_cast<float>(std::exp(-1.0 / (timeConstantSec * updateRateHz)));
 }
 
+/**
+ * A smoothing step `x += step * (target - x)` that was tuned for updates of one length, converted
+ * to updates `ratio` times as long. The value still covers the same share of the distance in the
+ * same time: what is left after one update is (1 - step), so after `ratio` of them (1 - step)^ratio.
+ * At a ratio of exactly 1 the step comes back untouched, so nothing changes where it was tuned.
+ */
+inline float rescaleStep(float step, float ratio) noexcept {
+    return ratio == 1.0f ? step : 1.0f - std::pow(1.0f - step, ratio);
+}
+
+/** The same for a decay `x *= decay` once per update. */
+inline float rescaleDecay(float decay, float ratio) noexcept {
+    return ratio == 1.0f ? decay : std::pow(decay, ratio);
+}
+
 /** Sine of 2 pi t for t in 0..1: a cheap parabolic approximation refined once. */
 inline float fastSine(float t) noexcept {
     const float x = t < 0.5f ? t : t - 1.0f;  // -0.5 .. 0.5

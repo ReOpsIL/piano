@@ -32,6 +32,7 @@ void EffectsRack::prepare(double sampleRate) {
     for (SmoothedValue* v : {&phaserMix_, &chorusMix_, &echoMix_}) v->setTime(0.05, sampleRate);
     echoTime_.setTime(0.2, sampleRate);
     echoTime_.snap(static_cast<float>(settings_.delayMs * 1e-3 * sampleRate));
+    echoWindow_ = static_cast<int32_t>((kMaxEchoMs + 10.0) * 1e-3 * sampleRate);
     reset();
 }
 
@@ -39,7 +40,8 @@ void EffectsRack::reset() noexcept {
     apState_.fill(0.0f);
     apStateR_.fill(0.0f);
     phaserFeedback_ = phaserFeedbackR_ = 0.0f;
-    echoPeak_ = 0.0f;
+    echoPeak_ = echoPeakBefore_ = 0.0f;
+    echoWindowPos_ = 0;
     chorusL_.clear();
     chorusR_.clear();
     echoL_.clear();
@@ -104,7 +106,7 @@ void EffectsRack::processPhaser(float* left, float* right, int32_t frames) noexc
 bool EffectsRack::idle() const noexcept {
     return settings_.phaser <= 0.0f && settings_.chorus <= 0.0f && settings_.delay <= 0.0f &&
            phaserMix_.value() < 1e-4f && chorusMix_.value() < 1e-4f && echoMix_.value() < 1e-4f &&
-           echoPeak_ < 1e-6f;
+           echoLevel() < 1e-6f;
 }
 
 void EffectsRack::processStereo(float* left, float* right, int32_t frames) noexcept {
@@ -145,13 +147,22 @@ void EffectsRack::processStereo(float* left, float* right, int32_t frames) noexc
         const float tapR = echoR_.readFractional(std::max(2.0f, time));
         const float fbL = echoHighL_.process(echoLowL_.process(tapR)) * feedback;  // cross feedback
         const float fbR = echoHighR_.process(echoLowR_.process(tapL)) * feedback;
-        echoL_.push(em * 0.5f * (l + r) + fbL);  // a send: lowering it lets the repeats ring on
+        const float sendL = em * 0.5f * (l + r) + fbL;  // a send: lowering it lets the repeats ring on
+        echoL_.push(sendL);
         echoR_.push(fbR);
-        peak = std::max({peak, std::abs(tapL), std::abs(tapR)});
+        // What goes in counts as much as what comes out: a note just sent is not heard for a
+        // whole echo time, and must not be taken for silence meanwhile.
+        peak = std::max({peak, std::abs(tapL), std::abs(tapR), std::abs(sendL), std::abs(fbR)});
         left[n] = l + tapL;
         right[n] = r + tapR;
     }
-    echoPeak_ = peak;
+    echoPeak_ = std::max(echoPeak_, peak);
+    echoWindowPos_ += frames;
+    if (echoWindowPos_ >= echoWindow_) {
+        echoPeakBefore_ = echoPeak_;
+        echoPeak_ = 0.0f;
+        echoWindowPos_ = 0;
+    }
 }
 
 }  // namespace hk

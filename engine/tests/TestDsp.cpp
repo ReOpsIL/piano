@@ -1,14 +1,20 @@
 /**
  * @file TestDsp.cpp
- * @brief Tests for FFT, partitioned convolution, filters and the modal kernel.
+ * @brief Tests for FFT, partitioned convolution, filters, the modal kernel and the effects.
  */
+#include <algorithm>
 #include <complex>
 #include <vector>
 
 #include "TestFramework.h"
 #include "dsp/Fft.h"
+#include "dsp/Filters.h"
 #include "dsp/PartitionedConvolver.h"
 #include "dsp/Random.h"
+#include "fx/Ambience.h"
+#include "fx/AmbienceScene.h"
+#include "fx/Binaural.h"
+#include "fx/EffectsRack.h"
 #include "fx/Reverb.h"
 #include "voice/ModalKernel.h"
 
@@ -86,4 +92,220 @@ TEST_CASE("reverb output is finite and decays") {
     }
     CHECK(early > 0.0);
     CHECK(late < early * 1e-3);
+}
+
+// ---- Echo ---------------------------------------------------------------------------------------
+
+TEST_CASE("echo: the repeats of a short note ring on after the echo is turned off") {
+    const double fs = 48000.0;
+    const int32_t B = 64;
+    hk::EffectsRack rack;
+    rack.prepare(fs);
+    CHECK(rack.idle());  // a part with no effects never runs its rack
+
+    // A 20 ms note into a 375 ms echo. A tenth of a second later the echo is turned off, as a
+    // change of patch does. The rack is run as a Part runs it: skipped while idle, cleared once idle.
+    hk::EffectSettings fx;
+    fx.delay = 0.6f;
+    fx.delayMs = 375.0f;
+    fx.delayFeedback = 0.3f;
+    const int32_t noteFrames = 960;
+    const auto blocks = static_cast<int32_t>(8.0 * fs / B);
+    std::vector<float> peaks(static_cast<size_t>(blocks), 0.0f);
+    int32_t frame = 0;
+    for (int32_t b = 0; b < blocks; ++b) {
+        float left[B], right[B];
+        for (int32_t n = 0; n < B; ++n, ++frame) {
+            const float t = static_cast<float>(frame);
+            const float x = frame < noteFrames
+                                ? 0.5f * std::sin(6.2831853f * 440.0f * t / 48000.0f) * std::sin(3.14159265f * t / noteFrames)
+                                : 0.0f;
+            left[n] = right[n] = x;
+        }
+        if (frame > 4800) fx.delay = 0.0f;
+        rack.setSettings(fx);
+        if (!rack.idle()) {
+            rack.processPhaser(left, right, B);
+            rack.processStereo(left, right, B);
+            if (rack.idle()) rack.reset();
+        }
+        for (int32_t n = 0; n < B; ++n) {
+            peaks[static_cast<size_t>(b)] = std::max({peaks[static_cast<size_t>(b)], std::abs(left[n]), std::abs(right[n])});
+        }
+    }
+    const auto peakBetween = [&](double from, double to) {
+        float peak = 0.0f;
+        for (auto b = static_cast<size_t>(from * fs / B); b < static_cast<size_t>(to * fs / B); ++b) peak = std::max(peak, peaks[b]);
+        return peak;
+    };
+    const float first = peakBetween(0.3, 0.68), second = peakBetween(0.68, 1.05), third = peakBetween(1.05, 1.43);
+    CHECK(first > 0.03f);
+    // Between two repeats the echo's outputs are silent for whole blocks. That is not the end of it.
+    CHECK(second > 0.2f * first);
+    CHECK(third > 0.2f * second);
+    // Once the repeats really have died away the rack is skipped again.
+    CHECK(rack.idle());
+    CHECK(peakBetween(7.5, 8.0) == 0.0f);
+}
+
+// ---- Binaural beat ------------------------------------------------------------------------------
+
+namespace {
+
+/** Frequency of a steady tone, from its first and last rising zero crossings. */
+double toneHz(const std::vector<float>& x, double fs) {
+    double first = -1.0, last = -1.0;
+    int32_t crossings = 0;
+    for (size_t i = 1; i < x.size(); ++i) {
+        if (x[i - 1] < 0.0f && x[i] >= 0.0f) {
+            const double at = static_cast<double>(i - 1) + static_cast<double>(-x[i - 1]) / static_cast<double>(x[i] - x[i - 1]);
+            if (crossings == 0) first = at;
+            last = at;
+            ++crossings;
+        }
+    }
+    return crossings > 1 ? (crossings - 1) * fs / (last - first) : 0.0;
+}
+
+}  // namespace
+
+TEST_CASE("binaural beat: the tone arrives at a new key and a new beat") {
+    const double fs = 48000.0;
+    hk::BinauralBeat beat;
+    beat.prepare(fs);
+    std::vector<float> left, right;
+    const auto run = [&](float carrierHz, float beatHz, double seconds, bool keep) {
+        const auto blocks = static_cast<int32_t>(seconds * fs / 64);
+        for (int32_t b = 0; b < blocks; ++b) {
+            float l[64] = {}, r[64] = {};
+            beat.process(l, r, 64, carrierHz, beatHz, 0.05f);
+            if (keep) {
+                left.insert(left.end(), l, l + 64);
+                right.insert(right.end(), r, r + 64);
+            }
+        }
+    };
+    run(130.81f, 2.0f, 5.0, false);  // C3, where the first piece is at home
+    run(196.0f, 6.0f, 50.0, false);  // the next piece is in G, with a faster beat: over 30 glide times
+    run(196.0f, 6.0f, 10.0, true);
+    const double leftHz = toneHz(left, fs), rightHz = toneHz(right, fs);
+    CHECK_NEAR(leftHz, 196.0, 0.02);          // it used to stop half a hertz flat
+    CHECK_NEAR(rightHz - leftHz, 6.0, 0.005);
+}
+
+// ---- Ambience -----------------------------------------------------------------------------------
+
+namespace {
+
+constexpr int32_t kRain = 1, kForest = 9, kJungle = 20, kUnderwater = 28;
+
+/** Milliseconds a scene takes to fade out once it is turned off. */
+double sceneFadeOutMs(double fs) {
+    hk::AmbienceScene scene;
+    scene.prepare(fs, 1);
+    float left[64], right[64];
+    for (int32_t b = 0; b < static_cast<int32_t>(0.5 * fs / 64); ++b) {
+        scene.process(left, right, 64, kRain, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f);
+    }
+    int32_t blocks = 0;
+    while (scene.running(0) && blocks < 100000) {
+        scene.process(left, right, 64, 0, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f);
+        ++blocks;
+    }
+    return blocks * 64 / fs * 1e3;
+}
+
+/** Level of a scene that follows the playing, 0.2 to 0.4 s after the playing starts, against its full level. */
+double followShare(double fs) {
+    hk::Ambience ambience;
+    ambience.prepare(fs);
+    hk::AmbienceSettings s;
+    s.scene = kRain;
+    s.level = 1.0f;
+    s.detail = 0.0f;      // the steady bed only
+    s.evolve = 0.0f;
+    s.follow = 1.0f;
+    s.lowCutHz = 800.0f;  // without the slow rumble, a short stretch has a steady level
+    const double blocksPerSecond = fs / 64;
+    double early = 0.0, late = 0.0;
+    const auto run = [&](double from, double to, float playing, double* energy) {
+        for (auto b = static_cast<int32_t>(from * blocksPerSecond); b < static_cast<int32_t>(to * blocksPerSecond); ++b) {
+            float left[64] = {}, right[64] = {};
+            ambience.process(left, right, 64, s, playing);
+            if (energy != nullptr) {
+                for (int32_t n = 0; n < 64; ++n) *energy += static_cast<double>(left[n]) * left[n] + static_cast<double>(right[n]) * right[n];
+            }
+        }
+    };
+    run(0.0, 1.0, 0.0f, nullptr);  // the scene comes up unheard
+    run(0.0, 0.2, 1.0f, nullptr);
+    run(0.2, 0.4, 1.0f, &early);
+    run(0.4, 2.0, 1.0f, nullptr);
+    run(2.0, 4.0, 1.0f, &late);
+    return std::sqrt((early / 0.2) / (late / 2.0));
+}
+
+}  // namespace
+
+TEST_CASE("ambience: a scene moves at the same speed at 48 and 192 kHz") {
+    // The slow parts of a scene step once per block, and a block is a quarter as long at 192 kHz.
+    // A scene fades in 50 blocks at 48 kHz, 67 ms.
+    CHECK_NEAR(sceneFadeOutMs(48000.0), 67.0, 3.0);
+    CHECK_NEAR(sceneFadeOutMs(192000.0), 67.0, 3.0);
+    CHECK_NEAR(sceneFadeOutMs(44100.0), 67.0, 3.0);
+    // Follow brings a scene up over 0.9 s of playing: a third of the way after 0.3 s.
+    CHECK_NEAR(followShare(48000.0), 0.34, 0.07);
+    CHECK_NEAR(followShare(192000.0), 0.34, 0.07);
+}
+
+TEST_CASE("ambience: a bird falls silent when its phrase ends") {
+    const double fs = 48000.0;
+    hk::AmbienceScene scene;
+    scene.prepare(fs, 0xA3B1E7ull);
+    // Detail at 1 leaves only the birds, so between two phrases the scene is silent. A bird whose
+    // last note never finishes fading is a faint steady tone there instead.
+    int32_t loud = 0, faintRun = 0, longestFaintRun = 0;
+    for (int32_t b = 0; b < static_cast<int32_t>(120.0 * fs / 64); ++b) {
+        float left[64] = {}, right[64] = {};
+        scene.process(left, right, 64, kForest, 1.0f, 0.0f, 0.5f, 1.0f, 0.0f);
+        float peak = 0.0f;
+        for (int32_t n = 0; n < 64; ++n) peak = std::max({peak, std::abs(left[n]), std::abs(right[n])});
+        if (peak > 2e-3f) ++loud;
+        faintRun = peak > 1e-7f && peak < 5e-4f ? faintRun + 1 : 0;
+        longestFaintRun = std::max(longestFaintRun, faintRun);
+    }
+    CHECK(loud > 500);              // birds sang
+    CHECK(longestFaintRun < 150);   // and nothing hung on for 0.2 s (a note's own fade takes 20 ms)
+}
+
+TEST_CASE("ambience: Underwater does not keep the scene before it") {
+    // Energy around 6.2 kHz, where the Jungle's insects ring, in the bed of Underwater.
+    const auto insectBand = [](int32_t before) {
+        const double fs = 48000.0;
+        hk::AmbienceScene scene;
+        scene.prepare(fs, 7);
+        hk::Biquad band;
+        band.setBandpass(6200.0, 3.0, fs);
+        float left[64], right[64];
+        const auto run = [&](int32_t which, double seconds, double* energy) {
+            for (int32_t b = 0; b < static_cast<int32_t>(seconds * fs / 64); ++b) {
+                std::fill_n(left, 64, 0.0f);
+                std::fill_n(right, 64, 0.0f);
+                scene.process(left, right, 64, which, 1.0f, 0.0f, 0.5f, 0.0f, 0.0f);
+                for (int32_t n = 0; n < 64; ++n) {
+                    const double y = band.process(left[n]);
+                    if (energy != nullptr) *energy += y * y;
+                }
+            }
+        };
+        if (before != 0) run(before, 2.0, nullptr);
+        double energy = 0.0;
+        run(kUnderwater, 1.0, nullptr);  // the change of scene, and its fade
+        run(kUnderwater, 8.0, &energy);
+        return energy;
+    };
+    const double alone = insectBand(0), afterJungle = insectBand(kJungle);
+    CHECK(alone > 0.0);
+    CHECK(afterJungle < 1.3 * alone);
+    CHECK(afterJungle > 0.7 * alone);
 }

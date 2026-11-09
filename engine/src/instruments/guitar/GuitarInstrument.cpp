@@ -275,8 +275,16 @@ GuitarInstrument::GuitarInstrument(const ParameterStore& params, double sampleRa
     tuneOpenStrings(0);
 }
 
+bool GuitarInstrument::openStringsInTune() const noexcept {
+    return openA4_ == params_.get(ParamId::TuningA4) && openTemperament_ == params_.get(ParamId::Temperament) &&
+           openTemperamentKey_ == params_.get(ParamId::TemperamentKey);
+}
+
 void GuitarInstrument::tuneOpenStrings(size_t type) noexcept {
     openType_ = type;
+    openA4_ = params_.get(ParamId::TuningA4);
+    openTemperament_ = params_.get(ParamId::Temperament);
+    openTemperamentKey_ = params_.get(ParamId::TemperamentKey);
     const Tuning& tuning = tuningOf(type);
     openZr_.fill(0.0f);
     openZi_.fill(0.0f);
@@ -288,7 +296,10 @@ void GuitarInstrument::tuneOpenStrings(size_t type) noexcept {
                 continue;
             }
             const double order = static_cast<double>(p + 1);
-            const double hz = midiToHz(static_cast<double>(tuning.strings[s].midi), 440.0) * order;
+            // Tuned as the played notes are. `wakeOpenStrings` finds the partials that coincide at
+            // that tuning, so strings left at A = 440 were woken by a note and then rang beside
+            // it: most of a semitone sharp at A = 415.
+            const double hz = tuned(tuning.strings[s].midi) * order;
             const double radius = std::exp(-kLn1000 / (kOpenRingSeconds / std::sqrt(order) * fs_));
             openAr_[i] = static_cast<float>(radius * std::cos(kTwoPi * hz / fs_));
             openAi_[i] = static_cast<float>(radius * std::sin(kTwoPi * hz / fs_));
@@ -459,7 +470,7 @@ void GuitarInstrument::noteOn(int32_t key, float velocity) noexcept {
     const auto k = static_cast<size_t>(key);
 
     const auto type = static_cast<size_t>(params_.get(ParamId::GuitarType)) % kBodyShapes.size();
-    if (type != openType_) tuneOpenStrings(type);
+    if (type != openType_ || !openStringsInTune()) tuneOpenStrings(type);
     const Tuning& tuning = tuningOf(type);
 
     // It has no notes outside its range, so they sound in the nearest octave it has.

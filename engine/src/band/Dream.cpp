@@ -188,8 +188,10 @@ uint32_t Dream::random() noexcept {
     return random_;
 }
 
-void Dream::start(double now, int32_t mood, uint32_t seed) noexcept {
+void Dream::start(double now, int32_t mood, uint32_t seed, const DreamSettings& settings) noexcept {
     mood_ = std::clamp(mood, 0, static_cast<int32_t>(kMoods.size()) - 1);
+    settings_ = settings;
+    key_ = std::clamp(settings.key, 0, 11);  // home from the first block, before the first chord
     plan_ = dreamPlan(mood_, seed);
     random_ = mix(seed);
     playing_ = true;

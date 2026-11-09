@@ -707,7 +707,13 @@ enum BandChartText {
         var entries: [(name: String, chart: String)] = []
         var block: [String] = []
         func finish() {
-            if block.count >= 2 { entries.append((block[0], block.dropFirst().joined(separator: " | "))) }
+            // Lines are joined with a bar line, so one a line already opens or closes with comes
+            // off first. Left on, the two would make an empty bar at every line break, and the
+            // engine reads an empty bar as the chord before it held for a bar more.
+            let lines = block.dropFirst()
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "| \t")) }
+                .filter { !$0.isEmpty }
+            if !lines.isEmpty { entries.append((block[0], lines.joined(separator: " | "))) }
             block = []
         }
         for line in text.components(separatedBy: .newlines) {

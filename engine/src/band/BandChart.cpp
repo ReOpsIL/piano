@@ -88,6 +88,28 @@ bool addSlot(BandChart& chart, const BandChord& chord, const std::string& name, 
     return true;
 }
 
+/**
+ * The fewest equal cells a bar can be printed in with every one of its chords starting on a cell.
+ *
+ * The chords are slots `first` to `first + words - 1`. A chart is read with a bar's words sharing
+ * it evenly, so its chords sit at i/n for the n words it was written with, and n always fits; a
+ * smaller count that fits prints the same bar shorter ("C . G ." as "C G"). It has to fit all of
+ * them at once: taking each chord's own grid and the largest of those drops any chord the largest
+ * does not divide, such as a half beside a third, and any on a grid that was not thought of.
+ */
+int32_t cellsOf(const BandChart& chart, int32_t first, int32_t words) noexcept {
+    for (int32_t cells = 1; cells <= BandChart::kMaxSlots; ++cells) {
+        bool fits = true;
+        for (int32_t s = first; s < first + words && fits; ++s) {
+            const float scaled = chart.slots[static_cast<size_t>(s)].position * static_cast<float>(cells);
+            // Off a cell it misses by 1/n at least, and n is at most kMaxSlots: well clear of this.
+            fits = std::abs(scaled - std::round(scaled)) < 1e-3f;
+        }
+        if (fits) return cells;
+    }
+    return 1;
+}
+
 }  // namespace
 
 ChordTones chordTones(ChordKind kind) noexcept {
@@ -230,9 +252,18 @@ bool parseChart(std::string_view text, int32_t transpose, BandChart& chart) {
 
     std::vector<std::string_view> previous;
     bool heard = false;
+    // Empty bars not yet counted. One between chords holds the chord before it. With nothing after
+    // them they are only the bar line that closes the chart ("C | G |"), which is how a chart is
+    // usually written and must not make the form a bar longer.
+    int32_t empty = 0;
     for (const std::string_view bar : bars) {
         std::vector<std::string_view> words = splitWords(bar);
-        if (words.empty() && !heard) continue;  // nothing before the first bar line
+        if (words.empty()) {
+            if (heard) ++empty;  // and nothing before the first bar line
+            continue;
+        }
+        chart.bars += empty;
+        empty = 0;
         if (words.size() == 1 && words[0] == "%") words = previous;
         const auto slots = static_cast<float>(words.size());
         for (size_t i = 0; i < words.size(); ++i) {
@@ -259,17 +290,7 @@ std::string chartText(const BandChart& chart) {
         int32_t words = 0;
         for (int32_t s = slot; s < chart.count && chart.slots[static_cast<size_t>(s)].bar == bar; ++s) ++words;
         // Slots a bar's chords do not start on come back as dots, so the timing survives.
-        int32_t cells = 1;
-        for (int32_t s = slot; s < slot + words; ++s) {
-            const float position = chart.slots[static_cast<size_t>(s)].position;
-            for (const int32_t candidate : {1, 2, 3, 4, 6, 8, 12}) {
-                const float scaled = position * static_cast<float>(candidate);
-                if (std::abs(scaled - static_cast<float>(static_cast<int32_t>(scaled + 0.5f))) < 1e-3f) {
-                    cells = std::max(cells, candidate);
-                    break;
-                }
-            }
-        }
+        const int32_t cells = cellsOf(chart, slot, words);
         for (int32_t cell = 0; cell < cells; ++cell) {
             const float at = static_cast<float>(cell) / static_cast<float>(cells);
             const BandChart::Slot* here = nullptr;

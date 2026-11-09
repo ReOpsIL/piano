@@ -110,8 +110,12 @@ public:
 
     /** Forgets everything: a new start, or the lesson switched off. */
     void reset() noexcept;
-    /** Forgets every hit not yet due, so the bars ahead can be planned again. */
-    void dropUnsent() noexcept;
+    /**
+     * Forgets every hit not yet due from `from` on, so the bars from there can be planned again.
+     * One still to come before `from` stays: it is in a bar that will not be planned again, which
+     * the band has already worked out, so forgetting it would leave it neither shown nor played.
+     */
+    void dropUnsent(double from) noexcept;
     /** Where the last hit sent was due, or a long way back if none was. */
     double lastSentAt() const noexcept;
 

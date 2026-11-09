@@ -25,6 +25,13 @@ constexpr double kReedT60[] = {6.0, 4.6, 3.0, 2.2, 1.4, 0.8, 0.5};
 constexpr double kContactMidi[] = {21, 60, 108};
 constexpr double kContactMs[] = {4.0, 1.8, 0.5};
 
+/**
+ * The longest a hammer stays on the tine. The pulse used to be capped at 256 samples whatever the
+ * rate, which is this long at 48 kHz but half of it at 96 kHz, where the bottom two octaves were
+ * therefore struck shorter, and brighter. It stays a cap, in time, so 48 kHz sounds as it did.
+ */
+constexpr double kLongestContactSeconds = 256.0 / 48000.0;
+
 constexpr double kDamperRate = 18.0;      ///< 1/s at damper strength 1 (T60 ~ 0.4 s).
 constexpr float kKillRate = 300.0f;       ///< 1/s fade for stolen voices.
 constexpr float kSilence = 1e-9f;
@@ -64,7 +71,9 @@ void EpVoice::strike(int32_t key, const EpStrike& s) noexcept {
     // Hammer pulse: unit-area half-sine. Harder tips and harder blows are shorter: brighter.
     const double contact = interpolateTable(kContactMidi, kContactMs, midi) * 1e-3 *
                            (1.6 - 1.1 * s.hardness) * (1.15 - 0.3 * v);
-    const auto len = std::clamp(static_cast<int32_t>(contact * fs_), 1, kPulseCapacity / 2);
+    // A pulse still playing is never longer than this either, so the two always fit the buffer.
+    const int32_t longest = std::min(kPulseCapacity, static_cast<int32_t>(kLongestContactSeconds * fs_ + 0.5));
+    const auto len = std::clamp(static_cast<int32_t>(contact * fs_), 1, longest);
     std::array<double, kPulseCapacity> shape{};
     double area = 0.0;
     for (int32_t i = 0; i < len; ++i) {

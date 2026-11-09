@@ -5,7 +5,8 @@
  * Why this is not a thread pool. A pool wakes threads for each task and blocks while waiting, and
  * either can stall past an audio deadline. Here the helpers sleep between audio callbacks, and
  * during a callback they spin, so handing over a block costs a few atomics instead of a system
- * call. Nothing takes a lock.
+ * call. Rendering takes no lock. The one lock here guards the workgroup pointer, and is taken only
+ * when the audio device changes.
  *
  * Why a late helper cannot cause a click by itself. Parts are claimed one at a time, and the audio
  * thread claims them too. If a helper wakes late or never, the audio thread just renders everything
@@ -21,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <thread>
 
 namespace hk {
@@ -74,7 +76,8 @@ private:
     alignas(64) std::atomic<int32_t> finished_{0};
     alignas(64) std::atomic<bool> active_{false};
     std::atomic<bool> stopping_{false};
-    std::atomic<void*> workgroup_{nullptr};
+    std::mutex workgroupMutex_;  ///< Held to swap workgroup_, and to read and retain it as one step.
+    void* workgroup_ = nullptr;
     std::atomic<uint32_t> workgroupGeneration_{0};
     uint64_t generation_ = 0;  ///< Audio thread only.
 };

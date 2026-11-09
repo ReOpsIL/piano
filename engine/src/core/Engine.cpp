@@ -46,7 +46,7 @@ void applyGain(float* left, float* right, float& gainL, float& gainR, float targ
 }  // namespace
 
 Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
-    : fs_(sampleRate), looper_(std::make_unique<Looper>(sampleRate)) {
+    : fs_(sampleRate), looper_(std::make_unique<Looper>(sampleRate)), live_(sampleRate) {
     resetLayout();
     main_ = &ensurePart(HK_PART_MAIN);
     ambience_.prepare(sampleRate);
@@ -289,6 +289,7 @@ void Engine::playBand() {
             applyPartPreset(part, findPreset(sounds[static_cast<size_t>(player)]));
         }
     }
+    bandPartsWanted_.store((1u << Band::kPlayers) - 1u, std::memory_order_release);
     bandCommand_.store(kBandPlay, std::memory_order_release);
 }
 
@@ -318,6 +319,7 @@ void Engine::playDream() {
     const int32_t moodIndex = dreamMood_.load(std::memory_order_relaxed);
     const DreamMood& mood = dreamMoods()[static_cast<size_t>(moodIndex)];
     const DreamPlan plan = dreamPlan(moodIndex, dreamSeed_.load(std::memory_order_relaxed));
+    uint32_t wanted = 0;
     for (int32_t voice = 0; voice < Dream::kVoices; ++voice) {
         const DreamVoice& v = mood.voices[static_cast<size_t>(voice)];
         const int32_t part = kNumKeyboardParts + voice;
@@ -326,6 +328,7 @@ void Engine::playDream() {
         if (preset >= 0) applyPartPreset(part, preset);
         PartSettings s = partSettings(part);
         s.enabled = preset >= 0;
+        if (s.enabled) wanted |= 1u << voice;
         s.receivePedals = false;
         s.levelDb = v.levelDb;
         s.pan = 0.0f;  // the dream circles a voice itself
@@ -333,6 +336,7 @@ void Engine::playDream() {
     }
     tuneDreamParts(dreamA4_.load(std::memory_order_relaxed));
     dreamOwnsParts_ = true;
+    bandPartsWanted_.store(wanted, std::memory_order_release);
     dreamCommand_.store(kDreamPlay, std::memory_order_release);
 }
 
@@ -406,28 +410,45 @@ void Engine::render(float* left, float* right, int32_t frames) noexcept {
 }
 
 void Engine::updateParts() noexcept {
-    for (size_t p = 0; p < routes_.size(); ++p) {
-        PartRoute& route = routes_[p];
-        const PartControl& control = controls_[p];
-        route.part = parts_[p].load(std::memory_order_acquire);
-        if (route.part == nullptr) continue;
-        const bool wanted = control.enabled.load(std::memory_order_acquire);
-        if (wanted != route.live) {
-            route.live = wanted;
-            if (wanted) {
-                route.ringing = false;
-                if (control.receivePedals.load(std::memory_order_relaxed)) {
-                    for (size_t i = 0; i < pedals_.size(); ++i) route.part->setPedal(static_cast<Pedal>(i), pedals_[i]);
-                }
-                route.part->setExpression(expressionApplied_);
-            } else {
-                route.part->allNotesOff();
-                clearRoute(route);
-                route.ringing = true;
+    for (size_t p = 0; p < routes_.size(); ++p) updateRoute(p);
+}
+
+void Engine::updateRoute(size_t p) noexcept {
+    PartRoute& route = routes_[p];
+    const PartControl& control = controls_[p];
+    route.part = parts_[p].load(std::memory_order_acquire);
+    if (route.part == nullptr) return;
+    const bool wanted = control.enabled.load(std::memory_order_acquire);
+    if (wanted != route.live) {
+        route.live = wanted;
+        if (wanted) {
+            route.ringing = false;
+            if (control.receivePedals.load(std::memory_order_relaxed)) {
+                for (size_t i = 0; i < pedals_.size(); ++i) route.part->setPedal(static_cast<Pedal>(i), pedals_[i]);
             }
+            route.part->setExpression(expressionApplied_);
+        } else {
+            route.part->allNotesOff();
+            clearRoute(route);
+            route.ringing = true;
         }
-        if (route.ringing && route.part->isSilent()) route.ringing = false;
-        if (route.live || route.ringing) route.part->beginBlock();
+    }
+    if (route.ringing && route.part->isSilent()) route.ringing = false;
+    if (route.live || route.ringing) route.part->beginBlock();
+}
+
+void Engine::wakeBandParts() noexcept {
+    // When the band or a dream stops by itself, this thread turns its parts off. A Play asked for
+    // in that same moment has already turned them on, and would lose them again: the band would
+    // then play into parts that are off, in silence. So the Play itself, when it gets here, puts
+    // back what it asked for. The parts also go live at once rather than at the next block, so the
+    // first notes, which are due now, have somewhere to go.
+    const uint32_t wanted = bandPartsWanted_.load(std::memory_order_acquire);
+    for (int32_t i = 0; i < kNumParts - kNumKeyboardParts; ++i) {
+        const auto p = static_cast<size_t>(kNumKeyboardParts + i);
+        if (((wanted >> i) & 1u) == 0) continue;
+        controls_[p].enabled.store(true, std::memory_order_release);
+        if (!routes_[p].live) updateRoute(p);
     }
 }
 
@@ -559,8 +580,10 @@ void Engine::updateBand(BandOutput& output) noexcept {
     if (command == kBandPlay) {
         // The band's first beat is now: the shared clock moves to it, so arpeggios land with the band.
         beat_ = std::ceil(beat_);
+        bandOrigin_ = beat_;
         dream_.stop(output);
         band_.stop(output);
+        wakeBandParts();
         band_.start(beat_);
     } else if (command == kBandEnd) {
         band_.end();
@@ -628,7 +651,9 @@ void Engine::updateDream(BandOutput& output) noexcept {
         // The parts are the band's: it stops, and what it held lets go.
         band_.stop(output);
         dream_.stop(output);
-        dream_.start(clockSeconds_, dreamMood_.load(std::memory_order_relaxed), dreamSeed_.load(std::memory_order_relaxed));
+        wakeBandParts();
+        dream_.start(clockSeconds_, dreamMood_.load(std::memory_order_relaxed), dreamSeed_.load(std::memory_order_relaxed),
+                     readDreamSettings());
         dreamBus_ = 1.0f;
     } else if (command == kDreamEnd) {
         dream_.end(dreamFade_.load(std::memory_order_relaxed));
@@ -750,7 +775,8 @@ void Engine::stopKey(PartRoute& route, int32_t key) noexcept {
     sounding = -1;
 }
 
-void Engine::refreshLowNote(PartRoute& route, const PartControl& control) noexcept {
+void Engine::refreshLowNote(size_t part) noexcept {
+    PartRoute& route = routes_[part];
     int32_t lowest = -1;
     for (int32_t k = 0; k < kNumKeys; ++k) {
         if (route.lowHeld[static_cast<size_t>(k)] > 0.0f) {
@@ -759,9 +785,11 @@ void Engine::refreshLowNote(PartRoute& route, const PartControl& control) noexce
         }
     }
     if (lowest == route.lowKey) return;
-    if (route.lowKey >= 0) stopKey(route, route.lowKey);
+    // Through soundKey and silenceKey, as every other note goes, so the looper records the bass
+    // line a low-note part plays. It used to be left out of every loop.
+    if (route.lowKey >= 0) silenceKey(part, route.lowKey);
     route.lowKey = lowest;
-    if (lowest >= 0) startKey(route, control, lowest, route.lowHeld[static_cast<size_t>(lowest)]);
+    if (lowest >= 0) soundKey(part, lowest, route.lowHeld[static_cast<size_t>(lowest)]);
 }
 
 void Engine::routeNoteOn(size_t part, int32_t key, float velocity) noexcept {
@@ -780,7 +808,7 @@ void Engine::routeNoteOn(size_t part, int32_t key, float velocity) noexcept {
         route.performer.keyOn(key, velocity, sink);
     } else if (control.lowNotePriority.load(std::memory_order_relaxed)) {
         route.lowHeld[static_cast<size_t>(key)] = velocity;
-        refreshLowNote(route, control);
+        refreshLowNote(part);
     } else {
         soundKey(part, key, velocity);
     }
@@ -798,7 +826,7 @@ void Engine::routeNoteOff(size_t part, int32_t key) noexcept {
         return;
     }
     silenceKey(part, key);
-    if (control.lowNotePriority.load(std::memory_order_relaxed)) refreshLowNote(route, control);
+    if (control.lowNotePriority.load(std::memory_order_relaxed)) refreshLowNote(part);
 }
 
 void Engine::dispatch(const PerformanceEvent& e) noexcept {
@@ -818,7 +846,11 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             {
                 // Right notes: while a dream plays, a key outside its scale plays the nearest one in it.
                 int32_t key = e.index;
-                if (dream_.playing() && (dreamListen_.load(std::memory_order_relaxed) & kDreamRightNotes) != 0) {
+                if (rightKey_[e.index] != 0) {
+                    // Struck again without a release between (a sequence and a hand on one key):
+                    // the note it already sounds, because that is the one its release will stop.
+                    key = rightKey_[e.index] - 1;
+                } else if (dream_.playing() && (dreamListen_.load(std::memory_order_relaxed) & kDreamRightNotes) != 0) {
                     uint32_t chord = 0;
                     int32_t root = 0;
                     dream_.chord(chord, root);
@@ -860,20 +892,27 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             break;
         case PerformanceEvent::Type::Pedal:
             if (e.index < pedals_.size()) {
-                pedals_[e.index] = e.value;
-                if (e.index == 0) looper_->recordSustain(e.value);
+                // A foot and a sequence can hold the same pedal. It is down as far as the further
+                // of the two, so a sequence letting go (at its end, or going round a loop) leaves
+                // the pedal under the player's foot where it is.
+                (fromPlayer_ ? playerPedals_ : footPedals_)[e.index] = e.value;
+                const float value = std::max(footPedals_[e.index], playerPedals_[e.index]);
+                pedals_[e.index] = value;
+                if (e.index == 0) looper_->recordSustain(value);
                 static constexpr std::array<uint8_t, 3> kPedalControllers = {64, 66, 67};
-                capture_.addMidi(0xB0, kPedalControllers[e.index], byte(e.value));
-            }
-            for (size_t p = 0; p < routes_.size(); ++p) {
-                if (routes_[p].live && controls_[p].receivePedals.load(std::memory_order_relaxed)) {
-                    routes_[p].part->setPedal(static_cast<Pedal>(e.index), e.value);
+                capture_.addMidi(0xB0, kPedalControllers[e.index], byte(value));
+                for (size_t p = 0; p < routes_.size(); ++p) {
+                    if (routes_[p].live && controls_[p].receivePedals.load(std::memory_order_relaxed)) {
+                        routes_[p].part->setPedal(static_cast<Pedal>(e.index), value);
+                    }
                 }
             }
             break;
         case PerformanceEvent::Type::AllNotesOff:
             keyHeld_.fill(false);
             pedals_.fill(0.0f);
+            footPedals_.fill(0.0f);
+            playerPedals_.fill(0.0f);
             capture_.addMidi(0xB0, 123, 0);
             bandKeys_.fill(false);
             rightKey_.fill(0);
@@ -908,9 +947,12 @@ void Engine::releasePlayer() noexcept {
         }
     }
     playerHeld_.fill(false);
+    // Only what the sequence pressed: a pedal the player is holding stays down.
+    fromPlayer_ = true;
     for (uint8_t pedal = 0; pedal < pedals_.size(); ++pedal) {
-        if (pedals_[pedal] > 0.0f) dispatch({PerformanceEvent::Type::Pedal, pedal, 0.0f});
+        if (playerPedals_[pedal] > 0.0f) dispatch({PerformanceEvent::Type::Pedal, pedal, 0.0f});
     }
+    fromPlayer_ = false;
 }
 
 void Engine::updatePlayer() noexcept {
@@ -955,7 +997,9 @@ void Engine::updatePlayer() noexcept {
         const PerformanceEvent& e = events[playerIndex_].event;
         if (e.type == PerformanceEvent::Type::NoteOn) playerHeld_[e.index] = true;
         if (e.type == PerformanceEvent::Type::NoteOff) playerHeld_[e.index] = false;
+        fromPlayer_ = true;
         dispatch(e);
+        fromPlayer_ = false;
         ++playerIndex_;
     }
     playerPosition_ += advance;
@@ -1008,8 +1052,10 @@ void Engine::tickMetronome() noexcept {
         const double beatsPerFrame = static_cast<double>(main_->params().get(ParamId::Tempo)) / 60.0 / fs_;
         start = playerBlockStart_ * beatsPerFrame;
         end = start + static_cast<double>(kBlockSize) * static_cast<double>(playerSpeed_.load(std::memory_order_relaxed)) * beatsPerFrame;
-    } else if (started) {
-        // Switched on: the bar starts at the top of this block.
+    } else if (started && !band_.playing()) {
+        // Switched on: the bar starts at the top of this block. Not under a playing band, though:
+        // moving the clock would make it play every step it skipped at once, and leave it out of
+        // place. There the click joins the band's beats instead.
         const int32_t bar = metronomeBar_.load(std::memory_order_relaxed);
         beat_ = std::ceil(start / bar) * bar + (end - start);
         metronome_.trigger(0, true);
@@ -1019,7 +1065,10 @@ void Engine::tickMetronome() noexcept {
     if (beat >= end || end <= start) return;
     const auto offset = static_cast<int32_t>((beat - start) / (end - start) * kBlockSize);
     const auto bar = static_cast<int64_t>(metronomeBar_.load(std::memory_order_relaxed));
-    metronome_.trigger(std::clamp(offset, 0, kBlockSize - 1), static_cast<int64_t>(beat) % bar == 0);
+    // The band's bars count from where it started, so the high click falls on its first beat.
+    const int64_t first = band_.playing() && !playing_ ? static_cast<int64_t>(bandOrigin_) : 0;
+    const int64_t inBar = ((static_cast<int64_t>(beat) - first) % bar + bar) % bar;
+    metronome_.trigger(std::clamp(offset, 0, kBlockSize - 1), inBar == 0);
 }
 
 void Engine::processEvents() noexcept {
@@ -1213,7 +1262,8 @@ void Engine::renderBlock() noexcept {
         capturedMorph_ = -1.0f;
         // With the click on, a take starts on the first beat of a bar, so played back with the
         // click (which counts from a sequence's start) it keeps the time it was played to.
-        if (metronomeOn_.load(std::memory_order_relaxed) && !playing_) {
+        // (A playing band keeps its place: see tickMetronome.)
+        if (metronomeOn_.load(std::memory_order_relaxed) && !playing_ && !band_.playing()) {
             const int32_t bar = metronomeBar_.load(std::memory_order_relaxed);
             beat_ = std::ceil(beat_ / bar) * bar;
             beatAtBlockStart_ = beat_;

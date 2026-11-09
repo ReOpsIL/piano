@@ -2,6 +2,7 @@
  * @file TestModel.cpp
  * @brief Tests for the physical model: scale design, unison eigen-solver, hammer, key models.
  */
+#include <algorithm>
 #include <cmath>
 
 #include "TestFramework.h"
@@ -197,4 +198,33 @@ TEST_CASE("hammers: bass felt follows a gentle trend, with no cliff between neig
     };
     for (int midi = 21; midi < 45; ++midi) CHECK(force(midi + 1) / force(midi) < 1.2);
     CHECK(force(45) / force(21) < 2.5);
+}
+
+TEST_CASE("hammer: the force is smooth at fortissimo in the treble") {
+    // The felt's damping depends on the string's velocity, which depends on the force. Solved a
+    // step late, that loop is unstable once the force is large against the string's impedance:
+    // from C5 up at full velocity the force flipped between zero and several times its value on
+    // alternate steps of the simulation. A smooth pulse has almost the same peak before and after
+    // averaging down to the audio rate (a contact lasts hundreds of steps). A flipping one loses
+    // half of it.
+    hk::HammerSimulator sim(48000.0);
+    hk::DesignParams p;
+    for (int idx = 39; idx < 88; idx += 4) {
+        hk::KeyDesign key = hk::designKey(idx, p);
+        key.hammer.stiffness = sim.fitStiffness(key);
+        hk::HammerStrike played;
+        played.speed = hk::calib::kHammerSpeedMax;
+        played.struckStrings = key.stringCount;
+        hk::HammerStrike hard = played;  // Hardness 1, Mass 2, Hardening 1
+        hard.stiffnessScale = 6.3;
+        hard.massScale = 2.0;
+        hard.exponentOffset = 0.4;
+        for (const hk::HammerStrike& strike : {played, hard}) {
+            hk::ForcePulse pulse;
+            sim.simulate(key, strike, pulse);
+            const float heard = *std::max_element(pulse.force.begin(), pulse.force.begin() + pulse.length);
+            CHECK(pulse.length > 0);
+            CHECK(pulse.peakForceN < 1.15 * static_cast<double>(heard));
+        }
+    }
 }

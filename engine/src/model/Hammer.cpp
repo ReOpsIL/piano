@@ -162,16 +162,26 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
         reflL = reflL1 + lpLeft * (reflL - reflL1);
         reflR = reflR1 + lpRight * (reflR - reflR1);
 
+        // The felt's damping term depends on how fast it is being compressed, and so on the string's
+        // velocity, which the force itself sets in this same instant (the string moves away at
+        // F / 2Z):
+        //     F = Fs (1 + alpha (vHammer - passing - F / 2Z)),   Fs = K c^p
+        // That is linear in F, so it is solved exactly here. Taking the string's velocity from the
+        // step before instead closes a loop of gain alpha Fs / 2Z through a one-step delay. At
+        // fortissimo in the treble that gain passes 1, and the force then flipped between zero and
+        // two or three times its value at every step: jagged pulses, and single keys that came out
+        // 13 dB louder than their neighbours with a hard, heavy hammer.
         const double compression = yHammer - yString;
+        const double passing = reflL + reflR;
         double force = 0.0;
         if (compression > 0.0) {
-            const double rate = vHammer - vString;
-            force = std::max(0.0, k * std::pow(compression, p) * (1.0 + alpha * rate));
+            const double spring = k * std::pow(compression, p);
+            force = std::max(0.0, spring * (1.0 + alpha * (vHammer - passing)) / (1.0 + alpha * spring / twoZ));
         }
 
         // Point force on a string: emits F/2Z each way on top of the passing waves.
         const double emitted = force / twoZ;
-        vString = reflL + reflR + emitted;
+        vString = passing + emitted;
         leftWave_[static_cast<uint32_t>(t) & mask_] = static_cast<float>(reflR + emitted);
         rightWave_[static_cast<uint32_t>(t) & mask_] = static_cast<float>(reflL + emitted);
 

@@ -338,6 +338,10 @@ private:
     void pushEvent(const PerformanceEvent& e) noexcept;
     void renderBlock() noexcept;
     void updateParts() noexcept;
+    /** Brings one part's route in line with its settings, and begins its block if it sounds. */
+    void updateRoute(size_t part) noexcept;
+    /** A Play has arrived: the band's parts it asked for are on, and live from this block. */
+    void wakeBandParts() noexcept;
     void processEvents() noexcept;
     void dispatch(const PerformanceEvent& e) noexcept;
     void updatePlayer() noexcept;
@@ -354,7 +358,7 @@ private:
     void routeNoteOff(size_t part, int32_t key) noexcept;
     void startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept;
     void stopKey(PartRoute& route, int32_t key) noexcept;
-    void refreshLowNote(PartRoute& route, const PartControl& control) noexcept;
+    void refreshLowNote(size_t part) noexcept;
     void clearRoute(PartRoute& route) noexcept;
     void mixParts() noexcept;
     /** Renders one entry of renderOrder_. Runs on any of the render threads. */
@@ -413,7 +417,9 @@ private:
     bool metronomeWasOn_ = false;
     double beatAtBlockStart_ = 0.0;
     float capturedMorph_ = -1.0f;  ///< Last Morph written to a take, to notice moves.
-    std::array<float, 3> pedals_{};
+    std::array<float, 3> pedals_{};  ///< What the parts have: the higher of the foot and the sequence.
+    std::array<float, 3> footPedals_{}, playerPedals_{};  ///< Who holds each pedal, so one can let go alone.
+    bool fromPlayer_ = false;        ///< The event being dispatched comes from the sequence.
     float expressionApplied_ = 1.0f;
     std::array<bool, kNumKeys> keyHeld_{};
     Ambience ambience_;
@@ -467,6 +473,7 @@ private:
     const BandChart* bandChart_ = nullptr;
     std::array<bool, kNumKeys> bandKeys_{};  ///< Keys the left hand gave to the band, not the parts.
     bool bandFollowing_ = false;
+    double bandOrigin_ = 0.0;  ///< The shared clock's beat at the band's first bar, for the click's accent.
     LiveBuffer live_;         ///< What the parts played, for Particles.
     bool liveWanted_ = false; ///< Some part is reading it.
     AlignedBuffer liveL_, liveR_;
@@ -492,6 +499,7 @@ private:
     std::atomic<int32_t> bandLoopFirst_{-1}, bandLoopLast_{-1}, bandCountIn_{0}, bandChoruses_{0};
     std::atomic<int32_t> bandCompVoicing_{0}, bandCompRhythm_{0};
     std::atomic<float> bandBalance_{0.0f};
+    std::atomic<uint32_t> bandPartsWanted_{0};  ///< A bit per band part the last Play asked for.
     std::atomic<uint32_t> statBandChordNotes_{0}, statBandChordScale_{0};
     std::atomic<int32_t> statBandChordRoot_{-1};
     float keysBus_ = 1.0f, bandBus_ = 1.0f;  ///< Audio thread: the balance, glided so a move never clicks.

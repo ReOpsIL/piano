@@ -57,6 +57,10 @@ void Band::start(double beat) noexcept {
     chartBar_ = 0;
     step_ = 0;
     shownBeat_ = 0;
+    soundingStart_ = 0.0;
+    soundingBeats_ = 4;
+    shownBar_ = 0;
+    shownCounting_ = false;
     slot_ = 0;
     style_ = nullptr;
     compCursor_ = nullptr;
@@ -350,8 +354,10 @@ void Band::beginBar() noexcept {
     if (startPending_) {
         startPending_ = false;
         countLeft_ = std::max(0, settings_.countIn);
-        const int32_t loop = settings_.loopFirst;
-        if (loop > 0) bar_ = loop;
+        // From the loop's first bar, as endBar comes back to it: a bar the chart has.
+        int32_t first = 0, last = 0;
+        loopBars(first, last);
+        if (first > 0) bar_ = first;
     }
     if (countLeft_ > 0) {
         // Sticks on every beat, whoever is muted, so you know where one is.
@@ -377,7 +383,7 @@ void Band::beginBar() noexcept {
         note(kDrums, DrumKit::kCrash, 0.7f, at, 0.2);
     }
     if (lessonOn()) {
-        lesson_.dropUnsent();
+        lesson_.dropUnsent(barStart_);
         lesson_.planEnding(barStart_, style_->beatsPerBar * 1.4, home, chart_->slots[0].name.data(),
                            settings_.compVoicing, pass_);
         planning_ = false;
@@ -436,7 +442,8 @@ void Band::playStep() noexcept {
     }
     if (drumBar_ != nullptr && hears(kDrums)) {
         // A fill leads into the top of the chart, from the end of the last bar.
-        const int32_t lastBar = settings_.loopLast >= 0 ? settings_.loopLast : chart_->bars - 1;
+        int32_t firstBar = 0, lastBar = 0;
+        loopBars(firstBar, lastBar);
         const int32_t fillFrom = stepsPerBar - style_->stepsPerBeat * 2;
         if (step_ == fillFrom && chartBar_ == lastBar && uniform() < 0.3f + 0.6f * settings_.busy) crashNext_ = true;
         if (crashNext_ && step_ >= fillFrom && chartBar_ == lastBar) {
@@ -570,16 +577,14 @@ void Band::endBar() noexcept {
         --countLeft_;  // the chart has not started yet
         return;
     }
-    ++bar_;
-    const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
-    const int32_t at = bar_ % bars;
-    const int32_t first = settings_.loopFirst >= 0 ? std::min(settings_.loopFirst, bars - 1) : 0;
-    const int32_t last = settings_.loopLast >= 0 ? std::min(settings_.loopLast, bars - 1) : bars - 1;
-    const bool wrapped = at == 0 || at > last;
-    if (wrapped || at < first) {
+    bool round = false;
+    const int32_t following = followingBar(bar_, round);
+    if (round) {
         ++pass_;
-        bar_ = first;
+        bar_ = following;
         if (settings_.choruses > 0 && pass_ >= settings_.choruses) endWanted_ = true;
+    } else {
+        ++bar_;
     }
 }
 
@@ -641,8 +646,20 @@ void Band::tick(double beat, float tempo, const BandChart* chart, const BandSett
         }
         if (!ending_) ++step_;
     }
-    if (style_ != nullptr && !ending_) {
-        shownBeat_ = std::clamp(static_cast<int32_t>(position - barStart_), 0, style_->beatsPerBar - 1);
+    if (style_ != nullptr) {
+        // What is shown goes by the bar `position` is in. The loop above has already moved barStart_,
+        // the count-in and (a moment before the bar line) the chart bar on to the next one, and
+        // counting from those showed beat one for the end of every bar.
+        const bool begun = position >= barStart_;
+        if (begun) {
+            soundingStart_ = barStart_;
+            soundingBeats_ = style_->beatsPerBar;
+            shownBar_ = chartBar_;
+            shownCounting_ = countLeft_ > 0;
+        }
+        // A last chord is held on its first beat, not counted through.
+        const double into = ending_ && begun ? 0.0 : position - soundingStart_;
+        shownBeat_ = std::clamp(static_cast<int32_t>(into), 0, soundingBeats_ - 1);
     }
     if (lessonOn() && style_ != nullptr) {
         const bool changed = chart_ != planChart_ || settings_.compVoicing != planVoicing_ ||
@@ -661,13 +678,24 @@ void Band::tick(double beat, float tempo, const BandChart* chart, const BandSett
 
 // ---- Comping lessons --------------------------------------------------------------------------
 
-int32_t Band::followingBar(int32_t bar) const noexcept {
-    // As endBar goes round, so the plan and the band agree on where the next bar is.
+void Band::loopBars(int32_t& first, int32_t& last) const noexcept {
+    const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
+    first = settings_.loopFirst >= 0 ? std::min(settings_.loopFirst, bars - 1) : 0;
+    last = settings_.loopLast >= 0 ? std::min(settings_.loopLast, bars - 1) : bars - 1;
+    // Back to front, the band has always gone round the first bar alone; say so, so that the fill
+    // into the top of the loop looks for that bar and not for one it never reaches.
+    if (last < first) last = first;
+}
+
+int32_t Band::followingBar(int32_t bar, bool& round) const noexcept {
     const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
     const int32_t at = (bar + 1) % bars;
-    const int32_t first = settings_.loopFirst >= 0 ? std::min(settings_.loopFirst, bars - 1) : 0;
-    const int32_t last = settings_.loopLast >= 0 ? std::min(settings_.loopLast, bars - 1) : bars - 1;
-    return at == 0 || at > last || at < first ? first : at;
+    int32_t first = 0, last = 0;
+    loopBars(first, last);
+    // Off the end of the chart or the loop, and also from a bar before a loop set while it played:
+    // going to the loop's first bar is a time round whichever side it is reached from.
+    round = at == 0 || at > last || at < first;
+    return round ? first : at;
 }
 
 int32_t Band::chordsOfBar(int32_t chartBar, std::span<CompChange> out) const noexcept {
@@ -699,10 +727,12 @@ double Band::lessonSwing() const noexcept {
 }
 
 void Band::replanLesson() noexcept {
-    lesson_.dropUnsent();
     const int32_t bars = chart_->bars > 0 ? chart_->bars : 1;
     // From the bar begun last: during a count-in, the chart's first bar after it.
     planStart_ = barStart_ + countLeft_ * style_->beatsPerBar;
+    // That is the next bar once the last step of this one is worked out, and what this one still
+    // has to play is kept: it goes with notes the band has already sent on their way.
+    lesson_.dropUnsent(planStart_);
     planBar_ = bar_ % bars;
     planPass_ = pass_;
     planFirst_ = lesson_.lastSentAt() < planStart_ - 1.0;
@@ -722,12 +752,13 @@ void Band::planLesson(double until) noexcept {
     const int32_t beats = style_->beatsPerBar;
     for (int32_t guard = 0; planStart_ < until && guard < 4; ++guard) {
         const int32_t count = chordsOfBar(planBar_, changes);
-        const int32_t following = followingBar(planBar_);
+        bool round = false;
+        const int32_t following = followingBar(planBar_, round);
         chordsOfBar(following, next);
         lesson_.planBar(planStart_, beats, std::span<const CompChange>(changes.data(), static_cast<size_t>(count)), next[0],
                         *chart_, settings_.compVoicing, settings_.compRhythm, planSwing_, planPass_, planFirst_);
         planFirst_ = false;
-        if (following <= planBar_) ++planPass_;
+        if (round) ++planPass_;
         planBar_ = following;
         planStart_ += beats;
     }
@@ -754,8 +785,9 @@ int32_t Band::compHits(double beat, double ahead, CompHit* out, int32_t capacity
     if (!playing_ || style_ == nullptr) return 0;
     const double position = beat - origin_;
     state.position = position;
-    state.barStart = barStart_;
-    state.beatsPerBar = style_->beatsPerBar;
+    // The bar `position` is in, as the beat shown is: barStart_ may already be the next one.
+    state.barStart = soundingStart_;
+    state.beatsPerBar = soundingBeats_;
     state.tempo = tempo_;
     state.score = lesson_.score();
     state.lastScore = lesson_.lastScore();

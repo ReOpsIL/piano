@@ -16,6 +16,7 @@ namespace {
 constexpr float kOutputGain = 0.3f;  ///< Sets the library level (preset_levels.py).
 constexpr float kSilent = 3e-5f;
 constexpr float kGlideSeconds = 0.035f;
+constexpr float kGlideEnd = 1e-3f;   ///< Under two cents: the head is taken as settled.
 constexpr double kMaxModeRatio = 0.45;
 
 /** A struck circular membrane, from its first mode. These are ratios of zeros of Bessel functions. */
@@ -125,11 +126,16 @@ void DrumKit::setMode(Voice& voice, size_t index, double hz, double rate, float 
 void DrumKit::membrane(Voice& voice, double hz, double seconds, float gain, int32_t modes) noexcept {
     const double ring = static_cast<double>(params_.get(ParamId::DrumRing));
     const double rate = kLn1000 / (seconds * ring);
+    // `hz` is where the head comes to rest. The blow has stretched it, so it starts above that by
+    // the voice's glide, which must be set before this is called, and render lets it fall back.
+    // Started at `hz` itself, a drum fell from its pitch instead of to it: a hard kick settled an
+    // octave flat, and a soft one less, so the same drum had a different note at every velocity.
+    const double struck = hz * (1.0 + static_cast<double>(voice.glide));
     for (int32_t m = 0; m < modes && m < static_cast<int32_t>(kMembrane.size()); ++m) {
         const auto i = static_cast<size_t>(m);
         // The higher modes are struck less at the usual spot off-centre, and lose energy to air faster.
         const float share = gain / (1.0f + 1.1f * static_cast<float>(m));
-        setMode(voice, i, hz * kMembrane[i], rate * (1.0 + 0.7 * static_cast<double>(m)), share, false);
+        setMode(voice, i, struck * kMembrane[i], rate * (1.0 + 0.7 * static_cast<double>(m)), share, false);
     }
     voice.padded = std::max(voice.padded, (modes + 3) & ~3);
 }
@@ -190,8 +196,8 @@ void DrumKit::hit(Voice& voice, Sound sound, float strength) noexcept {
     switch (sound) {
         case Sound::Kick: {
             // The felt pushes the head out of tune, and it settles back within a few tens of milliseconds.
-            membrane(voice, kit.kickHz * tune, kit.kickSeconds, 1.1f * loud * kick, 5);
             voice.glide = 0.28f + 0.5f * strength;
+            membrane(voice, kit.kickHz * tune, kit.kickSeconds, 1.1f * loud * kick, 5);
             noise(voice, (0.1f + 0.5f * hard) * kit.kickClick * loud * kick, 0.012, 600.0, 2500.0 + 5000.0 * static_cast<double>(hard));
             break;
         }
@@ -201,8 +207,8 @@ void DrumKit::hit(Voice& voice, Sound sound, float strength) noexcept {
                 membrane(voice, kit.snareHz * tune, 0.07, 0.16f * loud * snare, 4);
                 noise(voice, 0.55f * loud * snare, 0.1, 700.0, kit.noiseTop, 0.004);
             } else {
-                membrane(voice, kit.snareHz * tune, kit.snareSeconds, 0.55f * loud * snare, 8);
                 voice.glide = 0.06f;
+                membrane(voice, kit.snareHz * tune, kit.snareSeconds, 0.55f * loud * snare, 8);
                 noise(voice, (0.15f + 0.85f * wires) * 0.7f * loud * snare, (0.06 + 0.18 * static_cast<double>(wires)) * ring, 1500.0, kit.noiseTop);
             }
             break;
@@ -226,8 +232,8 @@ void DrumKit::hit(Voice& voice, Sound sound, float strength) noexcept {
             break;
         case Sound::TomLow: case Sound::TomMid: case Sound::TomHigh: {
             const double base = sound == Sound::TomLow ? 88.0 : sound == Sound::TomMid ? 124.0 : 168.0;
-            membrane(voice, base * kit.tomScale * tune, kit.tomSeconds, 0.95f * loud, 6);
             voice.glide = 0.12f + 0.12f * strength;
+            membrane(voice, base * kit.tomScale * tune, kit.tomSeconds, 0.95f * loud, 6);
             noise(voice, 0.1f * (0.3f + hard) * loud, 0.012, 500.0, 5000.0);
             break;
         }
@@ -387,9 +393,13 @@ void DrumKit::render(float* left, float* right) noexcept {
             renderModes(bank, nullptr, out.data(), kBlockSize);
         }
 
-        // A stretched head settles back to pitch: turn every mode by a little less each block.
-        if (voice.glide > 1e-3f) {
-            const float step = voice.glide * (glideDecay - 1.0f);
+        // A stretched head settles back to pitch: turn every mode by a little less each block. The
+        // modes stand at 1 + glide times their pitch, so going to the next glide is a step of the
+        // difference over that, and the last step takes what is left: the head ends on its pitch.
+        if (voice.glide > 0.0f) {
+            float next = voice.glide * glideDecay;
+            if (next <= kGlideEnd) next = 0.0f;
+            const float step = (next - voice.glide) / (1.0f + voice.glide);
             for (auto m = 0; m < voice.padded; ++m) {
                 const auto i = static_cast<size_t>(m);
                 const float angle = std::atan2(voice.ai[i], voice.ar[i]);
@@ -397,7 +407,7 @@ void DrumKit::render(float* left, float* right) noexcept {
                 voice.ar[i] = ar - voice.ai[i] * angle * step;
                 voice.ai[i] += ar * angle * step;
             }
-            voice.glide *= glideDecay;
+            voice.glide = next;
         }
 
         if (voice.noise > 1e-5f) {

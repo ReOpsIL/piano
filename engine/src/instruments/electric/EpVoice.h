@@ -52,7 +52,8 @@ struct EpPickup {
 class EpVoice {
 public:
     static constexpr int32_t kModes = 4;
-    static constexpr int32_t kPulseCapacity = 512;
+    /** Room for the longest hammer contact (kLongestContactSeconds in the source) at 192 kHz. */
+    static constexpr int32_t kPulseCapacity = 1024;
 
     void prepare(double sampleRate) noexcept { fs_ = sampleRate; }
 

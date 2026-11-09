@@ -265,6 +265,53 @@ TEST_CASE("comp: a change of lesson or chart is planned again, and off leaves th
     CHECK(lesson.hits().empty());
 }
 
+TEST_CASE("comp: a loop set from a bar before it keeps the lesson's times round in step with the band's") {
+    Lesson lesson("Dm7 | G7 | Cmaj7 | A7", hk::CompVoicing::GuideTones, hk::CompRhythm::OnTheChange);
+    while (lesson.beat < 1.0) lesson.tick();
+    // From the first bar, a loop of the last two: the band goes to it at the bar line and counts
+    // that as a time round, and so must the hits planned across it.
+    lesson.settings.loopFirst = 2;
+    lesson.settings.loopLast = 3;
+    int32_t checked = 0, wrong = 0;
+    while (lesson.beat < 30.0) {
+        lesson.tick();
+        // Early in a bar: the band counts its next time round as soon as the last bar's steps are
+        // worked out, to give the app time to change key for it.
+        const double into = std::fmod(lesson.beat, 4.0);
+        if (lesson.beat < 4.0 || into < 0.5 || into > 2.5) continue;
+        const double barStart = lesson.beat - into;
+        for (const hk::CompHit& hit : lesson.hits()) {
+            if (hit.at < barStart - 1e-6 || hit.at >= barStart + 4.0 - 1e-6) continue;
+            wrong += hit.pass != lesson.band.pass() ? 1 : 0;
+            ++checked;
+        }
+    }
+    CHECK(checked > 100);
+    CHECK(wrong == 0);
+    CHECK(lesson.band.pass() >= 3);
+}
+
+TEST_CASE("comp: a change made as a bar ends keeps the hits left in it") {
+    // The G comes on the last sixteenth, after the last eighth the band's players count. By then the
+    // band has worked the bar out and looks to the next, and a lesson planned again from there must
+    // not forget the hit still to come in this one.
+    Lesson lesson("Dm7 | C . . . . . . . . . . . . . . G", hk::CompVoicing::GuideTones, hk::CompRhythm::OnTheChange);
+    while (lesson.beat < 7.45) lesson.tick();
+    const auto before = lesson.hits();
+    const bool shown = std::any_of(before.begin(), before.end(), [](const hk::CompHit& hit) { return std::abs(hit.at - 7.75) < 1e-6; });
+    CHECK(shown);
+    lesson.settings.compRhythm = hk::CompRhythm::Charleston;
+    while (lesson.beat < 9.0) lesson.tick();
+    const bool played = std::any_of(lesson.out.notes.begin(), lesson.out.notes.end(), [](const Recorder::Note& note) {
+        return note.player == hk::Band::kKeys && std::abs(note.beat - 7.75) < 4.0 * Lesson::kStep;
+    });
+    CHECK(played);
+    // And the bars after it are in the new rhythm: one, and the and of two.
+    const auto after = lesson.hits();
+    const bool charleston = std::any_of(after.begin(), after.end(), [](const hk::CompHit& hit) { return std::abs(hit.at - 9.5) < 1e-6; });
+    CHECK(charleston);
+}
+
 // ---- Your Turn -----------------------------------------------------------------------------------
 
 TEST_CASE("comp: your turn is judged on the notes and the time") {

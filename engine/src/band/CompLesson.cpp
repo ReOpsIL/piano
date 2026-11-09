@@ -190,10 +190,11 @@ void CompLesson::reset() noexcept {
     scorePass_ = -1;
 }
 
-void CompLesson::dropUnsent() noexcept {
+void CompLesson::dropUnsent(double from) noexcept {
     int32_t kept = 0;
     for (int32_t i = 0; i < count_; ++i) {
-        if (hits_[static_cast<size_t>(i)].sent) hits_[static_cast<size_t>(kept++)] = hits_[static_cast<size_t>(i)];
+        const CompHit& hit = hits_[static_cast<size_t>(i)];
+        if (hit.sent || hit.at < from) hits_[static_cast<size_t>(kept++)] = hit;
     }
     count_ = kept;
     last_ = kept > 0 ? hits_[static_cast<size_t>(kept - 1)].voice : CompVoice{};

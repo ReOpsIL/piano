@@ -20,6 +20,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -63,8 +64,15 @@ public:
 
     /** True when every effect is off and no echo remains, so processing can be skipped. */
     bool idle() const noexcept;
-    /** Largest echo sample in the last block, to tell when repeats have died away. */
-    float echoLevel() const noexcept { return echoPeak_; }
+    /**
+     * Largest sample that may still be in the echo, to tell when the repeats have died away.
+     *
+     * One quiet block says nothing: the delay holds up to a second, and between two repeats of a
+     * short note its outputs are silent while the next repeat is still on its way. So this is the
+     * peak of everything that went into or came out of the delay over at least one full pass
+     * through it, and it falls to zero only after the delay has been silent for that long.
+     */
+    float echoLevel() const noexcept { return std::max(echoPeak_, echoPeakBefore_); }
 
 private:
     /** All-pass coefficient at the current LFO position; advances the LFO one sample. */
@@ -87,7 +95,11 @@ private:
     Biquad echoLowL_, echoLowR_, echoHighL_, echoHighR_;
     SmoothedValue echoMix_, echoTime_;
     double wowPhase_ = 0.0;
-    float echoPeak_ = 0.0f;
+    // Peak in the delay over the current window and the one before it. A window is as long as the
+    // delay line, so the two together always cover what the line can still hold.
+    float echoPeak_ = 0.0f, echoPeakBefore_ = 0.0f;
+    int32_t echoWindow_ = 1;       ///< Frames in a window.
+    int32_t echoWindowPos_ = 0;
 };
 
 }  // namespace hk

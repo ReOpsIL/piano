@@ -325,6 +325,17 @@ final class BandChartTextTests: XCTestCase {
         XCTAssertEqual(parsed[0].chart, "Dm7 G7 | Cmaj7")
         XCTAssertEqual(parsed[1].chart, "Am | F | C | G")
     }
+
+    func testBarLinesAtTheEndsOfALineAddNoBars() {
+        // Written as on paper, every line closed with a bar line. An empty bar inside a line is
+        // meant, and stays.
+        let parsed = BandChartText.parse("""
+        Tune
+        | Am | F |
+        | C | | G |
+        """)
+        XCTAssertEqual(parsed.map(\.chart), ["Am | F | C | | G"])
+    }
 }
 
 @MainActor

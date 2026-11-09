@@ -460,3 +460,27 @@ the fitted grand stays where it was. Each family then got its own Case and Fulln
 
 Now, with the case on against off, uprights and harpsichords move C2 and C3 by about 2 dB or less,
 and the low ring under C6 is about 15 dB below the note or better. The grands are unchanged.
+
+## The hammer at fortissimo in the treble
+
+Until 2026-11-10 the hammer simulation took the string's velocity for the felt's damping term from
+the step before. That closes a loop of gain α·K·cᵖ/2Z through one step of delay. At fortissimo
+from about C6 up the gain passed 1 and the force flipped between zero and two or three times its
+value at every step. The pulse came out jagged, the top octave reached the limiter on a single
+forte note, and with a hard, heavy hammer one key could be 13 dB louder than its neighbours. The
+term is linear in the force, so it is now solved in the same step (`HammerSimulator::run`).
+
+Against both reference sets (`compare.py`, before and after):
+
+- Mezzo-forte and softer are unchanged on every key (under 0.1 dB, residual 40 dB or more below
+  the note), so the felt fit, which runs at 2 m/s, moved by under 0.1 % and `voice_keys.py` finds
+  nothing to regulate (largest error 0.1 dB).
+- Fortissimo below C6 is unchanged.
+- Fortissimo from A6 up is quieter and darker, and closer to the recordings. Level of the model
+  against Iowa, in dB: A6 +15.0 before and +11.3 after, C7 +4.2 and +1.8, C8 +29.5 and +20.5.
+  Against Salamander: A6 +8.1 and +4.0, C8 +14.1 and +8.8, and C7 from +4.2 to -3.8. Attack tilt
+  at C7 against Iowa's -33.7 dB/octave went from -20.5 to -27.4.
+- C6 at Salamander's loudest layer is 1.3 dB further below the recording than it was.
+
+The top octave still rises steeply with velocity. That is the model itself now, and is the next
+thing to look at there.

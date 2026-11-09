@@ -70,25 +70,32 @@ void TonewheelOrgan::scheduleContacts(int32_t k, bool close) noexcept {
     // (close, open briefly, close again) — the source of the key click.
     for (int32_t bar = 0; bar < kDrawbars; ++bar) {
         const auto t = now_ + static_cast<int64_t>(rng_.uniform() * kMaxBounceMs * 1e-3 * fs_);
-        auto push = [&](int64_t when, bool c) {
+        auto push = [&](int64_t when, bool c, bool bouncing) {
             if (contactCount_ < static_cast<int32_t>(contacts_.size())) {
                 contacts_[static_cast<size_t>(contactCount_++)] = {when, static_cast<int16_t>(k),
-                                                                   static_cast<int8_t>(bar), c};
+                                                                   static_cast<int8_t>(bar), c, bouncing};
             }
         };
-        push(t, close);
+        push(t, close, false);
         if (close && clickLevel_ > 0.3f && rng_.uniform() < clickLevel_) {
             const auto bounce = static_cast<int64_t>((0.1 + 0.3 * rng_.uniform()) * 1e-3 * fs_);
-            push(t + bounce, false);
-            push(t + 2 * bounce, true);
+            push(t + bounce, false, true);
+            push(t + 2 * bounce, true, false);
         }
     }
 }
 
 void TonewheelOrgan::applyContact(const Contact& c) noexcept {
     auto& state = contact_[static_cast<size_t>(c.key)][static_cast<size_t>(c.bar)];
-    // A closing contact only counts if the key is still down (it may have been released already).
-    const bool close = c.close && keyCount_[static_cast<size_t>(c.key)] > 0;
+    // Each contact changes at its own moment, up to a few milliseconds after the key moved, so the
+    // key may have moved again by then. A closing contact only counts if the key is still down, and
+    // the opening of a release only if it is still up: a key pressed again at once (a repeated
+    // note in a sequence ends and starts on the same sample) would otherwise have the contacts
+    // whose opening came last left open under a held key, and lose those drawbars. The opening
+    // in a bounce is the contact itself chattering under a held key, so it always counts.
+    const bool down = keyCount_[static_cast<size_t>(c.key)] > 0;
+    if (!c.close && !c.bounce && down) return;
+    const bool close = c.close && down;
     if (state == close) return;
     state = close;
     gainsDirty_ = true;

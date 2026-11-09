@@ -13,6 +13,7 @@
 #include "core/Engine.h"
 #include "instruments/guitar/GuitarInstrument.h"
 #include "core/Looper.h"
+#include "core/MidiFile.h"
 #include "core/Performer.h"
 #include "core/Presets.h"
 #include "hk_engine.h"
@@ -170,6 +171,27 @@ TEST_CASE("arpeggiator: releasing the keys ends it, and hold keeps it going") {
     CHECK(held.ons().back() == 50);
 }
 
+TEST_CASE("arpeggiator: a chord held high folds back instead of falling silent") {
+    // C7, E7, G7 climbing four octaves: three of its twelve steps fit below the top key. The rest
+    // used to be skipped, leaving most of every round silent.
+    Recorder out;
+    Performer p = arpeggiator(out, Performer::Mode::Up, 4, 4);
+    double beat = 1.0;
+    p.tick(beat, 0.0, out);
+    p.keyOn(75, 0.7f, out);
+    p.keyOn(79, 0.7f, out);
+    p.keyOn(82, 0.7f, out);
+    run(p, out, beat, 6.0);
+    const std::vector<int> played = out.ons();
+    CHECK(played.size() >= 23);  // a note on every one of the 24 steps, give or take the edge
+    for (const int key : played) {
+        CHECK(key < hk::kNumKeys);
+        CHECK(key >= 75);  // folded into the top octaves, never below what was held
+        const int pitch = key % 12;
+        CHECK(pitch == 75 % 12 || pitch == 79 % 12 || pitch == 82 % 12);
+    }
+}
+
 TEST_CASE("arpeggiator: turning it off leaves nothing sounding") {
     Recorder out;
     Performer p = arpeggiator(out, Performer::Mode::Up);
@@ -178,6 +200,173 @@ TEST_CASE("arpeggiator: turning it off leaves nothing sounding") {
     p.configure(Performer::Settings{}, out);
     CHECK(out.down() == 0);
     CHECK(p.idle());
+}
+
+TEST_CASE("arpeggiator: a slower rate keeps it going") {
+    // The grid is counted in steps of the rate. Going from eight a beat to one, the old count was
+    // eight times too far ahead, and the arpeggio waited for a clock that would never get there.
+    Recorder out;
+    Performer p;
+    Performer::Settings s;
+    s.arpeggiate = true;
+    s.stepsPerBeat = 8;
+    p.configure(s, out);
+    double beat = 1000.0;  // the shared clock has been running a while
+    p.tick(beat, 0.0, out);
+    p.keyOn(40, 0.7f, out);
+    p.keyOn(44, 0.7f, out);
+    run(p, out, beat, 4.0);
+    const size_t before = out.ons().size();
+    CHECK(before >= 30);
+    s.stepsPerBeat = 1;
+    p.configure(s, out);
+    run(p, out, beat, 8.0);
+    const size_t slow = out.ons().size() - before;
+    CHECK(slow >= 7);
+    CHECK(slow <= 9);
+    // And faster again, without a burst to catch up.
+    s.stepsPerBeat = 4;
+    p.configure(s, out);
+    const size_t middle = out.ons().size();
+    run(p, out, beat, 2.0);
+    CHECK(out.ons().size() - middle >= 7);
+    CHECK(out.ons().size() - middle <= 9);
+}
+
+TEST_CASE("arpeggiator: hold switched off lets go of the keys already up") {
+    Performer::Settings s;
+    s.arpeggiate = true;
+    s.stepsPerBeat = 4;
+    s.hold = true;
+
+    // Every key up: the arpeggio ends with the hold.
+    Recorder out;
+    Performer p;
+    p.configure(s, out);
+    double beat = 10.0;
+    p.tick(beat, 0.0, out);
+    p.keyOn(40, 0.7f, out);
+    p.keyOff(40, out);
+    run(p, out, beat, 2.0);
+    CHECK(out.ons().size() >= 7);
+    Performer::Settings off = s;
+    off.hold = false;
+    p.configure(off, out);
+    CHECK(out.down() == 0);
+    const size_t count = out.ons().size();
+    run(p, out, beat, 4.0);
+    CHECK(out.ons().size() == count);
+    CHECK(!p.tracks(40));
+
+    // One key still down: it carries on alone, and ends when that key does.
+    Recorder some;
+    Performer q;
+    q.configure(s, some);
+    q.tick(beat, 0.0, some);
+    q.keyOn(40, 0.7f, some);
+    q.keyOn(47, 0.7f, some);
+    q.keyOff(40, some);
+    run(q, some, beat, 2.0);
+    q.configure(off, some);
+    const size_t from = some.ons().size();
+    run(q, some, beat, 2.0);
+    const std::vector<int> played = some.ons();
+    CHECK(played.size() >= from + 7);
+    for (size_t i = from; i < played.size(); ++i) CHECK(played[i] == 47);
+    q.keyOff(47, some);
+    CHECK(some.down() == 0);
+    const size_t ended = some.ons().size();
+    run(q, some, beat, 2.0);
+    CHECK(some.ons().size() == ended);
+}
+
+TEST_CASE("chord follow: switched on or off under an arpeggio, nothing runs on") {
+    Performer::Settings arp;
+    arp.arpeggiate = true;
+    arp.stepsPerBeat = 4;
+    Performer::Settings both = arp;
+    both.follow = Performer::Follow::RootFifth;
+
+    // Off: the bass notes it fed the arpeggiator go with it.
+    {
+        Recorder out;
+        Performer p;
+        p.configure(both, out);
+        double beat = 10.0;
+        p.tick(beat, 0.0, out);
+        p.keyOn(39, 0.7f, out);
+        p.keyOn(43, 0.7f, out);
+        run(p, out, beat, 2.0);
+        CHECK(out.ons().size() >= 7);
+        p.configure(arp, out);
+        CHECK(out.down() == 0);
+        // The keys are not the arpeggiator's, so their release goes past it.
+        CHECK(!p.tracks(39));
+        CHECK(!p.tracks(43));
+        const size_t count = out.ons().size();
+        run(p, out, beat, 4.0);
+        CHECK(out.ons().size() == count);
+    }
+    // On: the keys the arpeggiator was holding are no longer its to release, so it lets them go.
+    {
+        Recorder out;
+        Performer p;
+        p.configure(arp, out);
+        double beat = 10.0;
+        p.tick(beat, 0.0, out);
+        p.keyOn(39, 0.7f, out);
+        p.keyOn(43, 0.7f, out);
+        run(p, out, beat, 2.0);
+        p.configure(both, out);
+        CHECK(out.down() == 0);
+        CHECK(!p.tracks(39));
+        const size_t count = out.ons().size();
+        run(p, out, beat, 4.0);
+        CHECK(out.ons().size() == count);
+    }
+    // The arpeggiator switched off under Chord Follow: the bass notes sound held instead, and end
+    // with the keys.
+    {
+        Recorder out;
+        Performer p;
+        p.configure(both, out);
+        double beat = 10.0;
+        p.tick(beat, 0.0, out);
+        p.keyOn(39, 0.7f, out);
+        p.keyOn(43, 0.7f, out);
+        run(p, out, beat, 2.0);
+        Performer::Settings follow = both;
+        follow.arpeggiate = false;
+        p.configure(follow, out);
+        CHECK(out.down() == 2);  // root and fifth
+        p.keyOff(39, out);
+        p.keyOff(43, out);
+        CHECK(out.down() == 0);
+        CHECK(p.idle() == false);  // still following, with nothing down
+        const size_t count = out.ons().size();
+        run(p, out, beat, 2.0);
+        CHECK(out.ons().size() == count);
+    }
+}
+
+TEST_CASE("strum: a key waiting its turn when the arpeggiator comes on sounds, so it can be stopped") {
+    Recorder out;
+    Performer p;
+    Performer::Settings s;
+    s.strumSeconds = 0.05f;
+    p.configure(s, out);
+    p.tick(1.0, 1.0, out);
+    p.keyOn(40, 0.7f, out);
+    p.keyOn(44, 0.7f, out);
+    CHECK(out.ons().size() == 1);
+    s.arpeggiate = true;
+    p.configure(s, out);
+    CHECK((out.ons() == std::vector<int>{40, 44}));
+    // Neither is the arpeggiator's: the engine stops them itself, and nothing more arrives late.
+    CHECK(!p.tracks(40));
+    CHECK(!p.tracks(44));
+    p.tick(1.0, 2.0, out);
+    CHECK(out.ons().size() == 2);
 }
 
 TEST_CASE("strum: a chord spreads out, in the order played") {
@@ -331,6 +520,38 @@ TEST_CASE("looper: overdubs join on the next pass, in time order") {
     CHECK(out.events == expected);
 }
 
+TEST_CASE("looper: an overdub ended with a key still down does not hang") {
+    for (const hk::Looper::Command ending : {hk::Looper::Command::Next, hk::Looper::Command::Stop}) {
+        hk::Looper loop(48000.0);
+        LoopOut out;
+        loop.command(hk::Looper::Command::Next, out);
+        loop.recordNoteOn(0, 40, 0.7f);
+        loop.process(500, out);
+        loop.recordNoteOff(0, 40);
+        loop.process(1500, out);
+        loop.command(hk::Looper::Command::Next, out);  // playing, 2000 frames
+        loop.command(hk::Looper::Command::Next, out);  // overdubbing
+        loop.process(1000, out);
+        loop.recordNoteOn(1, 50, 0.7f);
+        loop.process(200, out);
+        loop.command(ending, out);  // key 50 is still down
+        loop.recordNoteOff(1, 50);  // and comes up afterwards, too late to be recorded
+        if (ending == hk::Looper::Command::Stop) loop.command(hk::Looper::Command::Next, out);
+        loop.process(ending == hk::Looper::Command::Stop ? 2000 : 800, out);  // to the end of a pass
+        out.events.clear();
+        out.down = 0;
+        for (int pass = 0; pass < 3; ++pass) loop.process(2000, out);
+        int ons = 0, offs = 0;
+        for (const auto& [key, kind] : out.events) {
+            if (key != 50) continue;
+            (kind > 0 ? ons : offs) += 1;
+        }
+        CHECK(ons == 3);
+        CHECK(offs == 3);  // each pass ends the note where the overdub ended
+        CHECK(out.down == 0);
+    }
+}
+
 TEST_CASE("looper: stop releases everything, and clear forgets") {
     hk::Looper loop(48000.0);
     LoopOut out;
@@ -376,6 +597,103 @@ TEST_CASE("playing: the engine loops what was played, and the patch can change u
     engine.loopCommand(hk::Looper::Command::Clear);
     energyOver(3.0);
     CHECK(engine.status().activeVoices == 0);
+}
+
+TEST_CASE("playing: a loop keeps the bass line a low-note part played") {
+    hk::Engine engine(48000.0, 256);
+    std::vector<float> l(256), r(256);
+    const auto run = [&](double seconds) {
+        for (int i = 0; i < static_cast<int>(seconds * 48000.0 / 256.0); ++i) engine.render(l.data(), r.data(), 256);
+    };
+    hk::PartSettings pedal = engine.partSettings(HK_PART_PEDAL);
+    pedal.enabled = true;  // lowest note only, as the Pedal part is by default
+    engine.setPart(HK_PART_PEDAL, pedal);
+    CHECK(pedal.lowNotePriority);
+    run(0.2);
+    engine.loopCommand(hk::Looper::Command::Next);
+    run(0.1);
+    engine.noteOn(40, 0.8f);
+    run(0.5);
+    CHECK(engine.partStatus(HK_PART_PEDAL).activeVoices == 1);
+    engine.noteOff(40);
+    run(1.5);
+    engine.loopCommand(hk::Looper::Command::Next);  // a two-second loop
+    run(1.9);  // the first pass rings out
+    int32_t voices = 0;
+    for (int i = 0; i < 40; ++i) {  // the second
+        run(0.05);
+        voices = std::max(voices, engine.partStatus(HK_PART_PEDAL).activeVoices);
+    }
+    CHECK(voices == 1);
+    engine.loopCommand(hk::Looper::Command::Clear);
+    run(3.0);
+    CHECK(engine.status().activeVoices == 0);
+}
+
+TEST_CASE("playing: a sequence going round leaves the player's own pedal down") {
+    hk::Engine engine(48000.0, 256);
+    std::vector<float> l(256), r(256);
+    const auto run = [&](double seconds) {
+        for (int i = 0; i < static_cast<int>(seconds * 48000.0 / 256.0); ++i) engine.render(l.data(), r.data(), 256);
+    };
+    // A second of music with its own pedal, in a file two and a half seconds long.
+    const std::vector<hk::TimedMidi> take = {{0, 0x90, 60, 100},    {4800, 0xB0, 64, 127}, {24000, 0x80, 60, 0},
+                                             {43200, 0xB0, 64, 0}, {96000, 0x90, 62, 100}, {120000, 0x80, 62, 0}};
+    const std::vector<uint8_t> file = hk::encodeMidiFile(take.data(), take.size(), 48000.0);
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    engine.setPlaybackLoop(true, 0.0, 1.0);
+    engine.startPlayback();
+    run(0.3);
+    CHECK(engine.status().sustain == 1.0f);  // the sequence's pedal
+    run(0.65);
+    CHECK(engine.status().sustain == 0.0f);  // and it lets go by itself
+    engine.setPedal(hk::Pedal::Sustain, 1.0f);  // the player's foot goes down and stays down
+    run(2.5);  // round the loop, twice
+    CHECK(engine.status().sustain == 1.0f);
+    engine.stopPlayback();
+    run(0.1);
+    CHECK(engine.status().sustain == 1.0f);  // stopping leaves it too
+    engine.setPedal(hk::Pedal::Sustain, 0.0f);
+    run(0.1);
+    CHECK(engine.status().sustain == 0.0f);
+
+    // The other way round: the sequence holds its pedal while the foot comes up.
+    engine.setPlaybackLoop(false, 0.0, 0.0);
+    engine.startPlayback();
+    run(0.3);
+    engine.setPedal(hk::Pedal::Sustain, 0.5f);
+    run(0.05);
+    engine.setPedal(hk::Pedal::Sustain, 0.0f);
+    run(0.05);
+    CHECK(engine.status().sustain == 1.0f);
+    engine.stopPlayback();
+    run(0.1);
+    CHECK(engine.status().sustain == 0.0f);  // what the sequence held, it lets go of
+}
+
+TEST_CASE("playing: the click switched on under the band leaves the band where it is") {
+    hk::Engine engine(48000.0, 256);
+    std::vector<float> l(256), r(256);
+    const auto run = [&](double seconds) {
+        for (int i = 0; i < static_cast<int>(seconds * 48000.0 / 256.0); ++i) engine.render(l.data(), r.data(), 256);
+    };
+    engine.setBandSettings(hk::BandSettings{}, 120.0f);
+    engine.playBand();
+    run(2.6);  // into the second bar, at two beats a second
+    CHECK(engine.bandPlaying());
+    const int32_t bar = engine.bandBar(), beat = engine.bandBeat();
+    engine.setMetronome(true, 0.5f, 4);
+    run(0.1);
+    CHECK(engine.bandBar() == bar);
+    CHECK(engine.bandBeat() == beat);
+    // A take started with the click on does not move it either.
+    engine.startCapture();
+    run(0.1);
+    CHECK(engine.bandBar() == bar);
+    CHECK(engine.bandBeat() == beat);
+    engine.stopCapture();
+    engine.stopBand();
+    run(0.1);
 }
 
 TEST_CASE("playing: an arpeggio follows the shared tempo") {

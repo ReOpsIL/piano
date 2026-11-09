@@ -124,8 +124,12 @@ public:
     /** How long a timer's fade takes, ending inside the time asked for. */
     static constexpr double kTimerFadeSeconds = 90.0;
 
-    /** Begins a new piece now. The same mood, seed and settings play the same piece. */
-    void start(double now, int32_t mood, uint32_t seed) noexcept;
+    /**
+     * Begins a new piece now. The same mood, seed and settings play the same piece: the settings
+     * come in here because the first round of every loop is written before the first tick, and
+     * would otherwise be written with whatever the piece before left behind.
+     */
+    void start(double now, int32_t mood, uint32_t seed, const DreamSettings& settings) noexcept;
     /** Fades out over `seconds`, then stops by itself. */
     void end(double seconds) noexcept;
     /** Stops at once, releasing every note. */

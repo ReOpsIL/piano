@@ -57,6 +57,8 @@ private:
     void strike(Voice& voice, int32_t key, float velocity) noexcept;
     void release(Voice& voice) noexcept;
     int32_t limitVoices() noexcept;
+    /** Gain per block of a voice being stolen. At or below it, a voice is already on its way out. */
+    float stealDamping() const noexcept;
 
     const ParameterStore& params_;
     double fs_;

@@ -94,8 +94,10 @@ private:
     void cut(Voice& voice, float seconds) noexcept;
     double bodyPull(double hz) const noexcept;
     double tuned(int32_t midi) const noexcept;
-    /** Sets the open strings ringing in sympathy to those of an instrument. */
+    /** Sets the open strings ringing in sympathy to those of an instrument, at the tuning in use. */
     void tuneOpenStrings(size_t type) noexcept;
+    /** False once A4 or the temperament has moved since the open strings were tuned. */
+    bool openStringsInTune() const noexcept;
 
     const ParameterStore& params_;
     double fs_;
@@ -105,6 +107,7 @@ private:
     std::array<bool, kNumKeys> keyHeld_{};
     float pedal_ = 0.0f;
     size_t openType_ = 0;
+    float openA4_ = 0.0f, openTemperament_ = 0.0f, openTemperamentKey_ = 0.0f;  ///< What the open strings are tuned to.
 
     alignas(64) std::array<float, kOpenModes + 4> openZr_{}, openZi_{}, openAr_{}, openAi_{};
     std::array<std::array<BodyMode, kBodyModes>, kBodyTypeCount> body_{};

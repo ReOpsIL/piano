@@ -34,6 +34,7 @@ constexpr int32_t kAirSource = 4;
 constexpr double kLiveReferenceHz = 261.626;  ///< Middle C plays live sound back at its own pitch.
 constexpr float kLiveGain = 6.0f;             ///< Live sound is quieter than the full-scale tables.
 constexpr int32_t kAloneSource = 1;           ///< What a Live cloud is made of with no other part: bells.
+constexpr double kShortestLiveGrain = 0.005;  ///< With less sound than this to read, a live grain is left out.
 
 }  // namespace
 
@@ -131,14 +132,32 @@ void Particles::spawn(const Cloud& cloud, float gain) noexcept {
 
     const float scatter = params_.get(ParamId::ParticleScatter);
     const float pan = scatter * rng_.bipolar();
-    const float seconds = params_.get(ParamId::ParticleSize) * 1e-3f * (0.7f + 0.6f * static_cast<float>(rng_.uniform()));
+    float seconds = params_.get(ParamId::ParticleSize) * 1e-3f * (0.7f + 0.6f * static_cast<float>(rng_.uniform()));
 
     if (fromLive) {
+        // The buffer is a ring: only the last `frames` written are in it, and fewer just after the
+        // engine starts. A grain must stay inside them from its first sample to its last. Reading
+        // past the write head, or so far back that the read wraps round to it, plays the newest
+        // sound and the oldest end to end: a step in the middle of the grain, heard as a click.
+        const double written = static_cast<double>(live_->position);
+        const double history = std::min(written, static_cast<double>(live_->frames));
+        // A high note reads many frames for each one it plays. If the grain needs more than there
+        // are, it is shortened to what there is, which keeps its pitch. Two frames are kept spare:
+        // interpolation reads one further, and the shortened time is rounded to a float.
+        const double fits = (history - 2.0) / (fs_ * increment);  // seconds of grain there is sound for
+        if (static_cast<double>(seconds) > fits) {
+            if (fits < kShortestLiveGrain) return;
+            seconds = static_cast<float>(fits);
+        }
         // Far enough back that a grain playing forward cannot catch up with the writing.
-        const double reach = params_.get(ParamId::ParticleRegion) * fs_;
-        const double length = seconds * fs_ * increment;
-        const double newest = static_cast<double>(live_->position) - length - 1.0;
-        slot->phase = std::max(0.0, newest - rng_.uniform() * reach);
+        const double newest = written - seconds * fs_ * increment - 1.0;
+        // A grain slower than the writing is caught up from behind instead: by its end the oldest
+        // sound it could have started in has been written over.
+        const double overtaken = std::max(0.0, seconds * fs_ * (1.0 - increment));
+        const double oldest = std::max(0.0, written - static_cast<double>(live_->frames) + overtaken);
+        // Memory reaches back from there, as far as the buffer goes.
+        const double reach = std::min<double>(params_.get(ParamId::ParticleRegion) * fs_, std::max(0.0, newest - oldest));
+        slot->phase = newest - rng_.uniform() * reach;
     } else {
         slot->phase = rng_.uniform() * kTableSize;
     }

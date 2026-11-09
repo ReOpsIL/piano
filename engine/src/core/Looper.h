@@ -65,6 +65,8 @@ private:
     bool capturing() const noexcept { return state_ == State::Recording || state_ == State::Overdubbing; }
     void add(uint8_t kind, int32_t part, int32_t key, float value) noexcept;
     void closeLoop() noexcept;
+    /** Ends, where the loop is now, the notes an overdub still has down. */
+    void endOverdub() noexcept;
     void mergeOverdub() noexcept;
     void releaseSounding(Sink& sink) noexcept;
     void send(const Event& event, Sink& sink) noexcept;

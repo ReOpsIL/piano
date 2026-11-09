@@ -59,6 +59,14 @@ namespace hk {
 /** Number of scenes, including "off". Matches the labels of the scene parameters. */
 inline constexpr int32_t kNumAmbienceScenes = 31;
 
+/**
+ * The slow parts of a scene (fades, gusts, a bird's glide, the length of a syllable) move once per
+ * block, and their rates were tuned by ear with the engine's 64-frame block at this sample rate.
+ * A block lasts a quarter as long at 192 kHz, so each rate is converted in `prepare()` to keep the
+ * same time in seconds. At this rate the conversion is exact and changes nothing.
+ */
+inline constexpr double kAmbienceTunedRate = 48000.0;
+
 class AmbienceScene {
 public:
     void prepare(double sampleRate, uint64_t seed);
@@ -169,6 +177,11 @@ private:
     float tickTalkers(float excitation, float& right) noexcept;
 
     double fs_ = 48000.0;
+    // Per-block rates at the current sample rate (see kAmbienceTunedRate), set in prepare().
+    float blockRatio_ = 1.0f;     ///< Length of a block relative to one at the tuned rate.
+    float blocksPerTuned_ = 1.0f; ///< Blocks that fit in one block at the tuned rate.
+    float fadeStep_ = 0.0f, walkStep_ = 0.0f, sweepCap_ = 0.0f;
+    float songGlide_ = 0.0f, gullGlide_ = 0.0f, birdEnvStep_ = 0.0f, talkerEnvStep_ = 0.0f;
     Random rng_{1};
     int32_t scene_ = 0;
     float gain_ = 0.0f;

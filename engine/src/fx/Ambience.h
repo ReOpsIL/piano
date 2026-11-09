@@ -72,6 +72,10 @@ private:
     double driftPhase_ = 0.0, swellPhase_ = 0.0;
     float followEnvelope_ = 0.0f;
     Random rng_{0xE70DAull};
+    // Per-block rates at the current sample rate (see kAmbienceTunedRate), set in prepare().
+    float duckRelease_ = 1.0f, duckSmoothing_ = 0.0f, wanderStep_ = 0.0f;
+    float followRise_ = 0.0f, followFall_ = 1.0f;
+    double wanderChance_ = 0.0;
     float duckEnvelope_ = 0.0f, duckGain_ = 1.0f;
     float wander_ = 0.0f, wanderTarget_ = 0.0f;
     float currentDistance_ = -1.0f;

@@ -68,7 +68,8 @@ RenderWorkers::~RenderWorkers() {
     for (int32_t i = 0; i < count_; ++i) threads_[static_cast<size_t>(i)].join();
 #if defined(__APPLE__)
     for (int32_t i = 0; i < count_; ++i) semaphore_destroy(mach_task_self(), semaphores_[static_cast<size_t>(i)]);
-    if (void* workgroup = workgroup_.exchange(nullptr)) os_release(workgroup);
+    if (workgroup_ != nullptr) os_release(workgroup_);
+    workgroup_ = nullptr;
 #endif
 }
 
@@ -96,8 +97,14 @@ void RenderWorkers::start(int32_t count, double callbackSeconds, Job job, void* 
 void RenderWorkers::setWorkgroup(void* workgroup) noexcept {
 #if defined(__APPLE__)
     if (workgroup != nullptr) os_retain(workgroup);
-    void* previous = workgroup_.exchange(workgroup, std::memory_order_acq_rel);
-    if (previous != nullptr) os_release(previous);
+    {
+        // Under the lock, so a helper cannot read the old group, have it released here, and then
+        // retain an object that may already be gone.
+        const std::lock_guard<std::mutex> lock(workgroupMutex_);
+        void* previous = workgroup_;
+        workgroup_ = workgroup;
+        if (previous != nullptr) os_release(previous);
+    }
     workgroupGeneration_.fetch_add(1, std::memory_order_acq_rel);
     // Wake the helpers so they change groups now, and not during the next audio callback.
     for (int32_t i = 0; i < count_; ++i) semaphore_signal(semaphores_[static_cast<size_t>(i)]);
@@ -126,10 +133,15 @@ void RenderWorkers::workerLoop(int32_t index) noexcept {
                 os_release(joined);
                 joined = nullptr;
             }
-            // Retained here, so the group outlives setWorkgroup() replacing it.
-            if (void* next = workgroup_.load(std::memory_order_acquire)) {
-                auto candidate = static_cast<os_workgroup_t>(next);
-                os_retain(candidate);
+            // Retained here, so the group outlives setWorkgroup() replacing it. Read and retained
+            // under the lock: between the two, setWorkgroup() could otherwise release it.
+            os_workgroup_t candidate = nullptr;
+            {
+                const std::lock_guard<std::mutex> lock(workgroupMutex_);
+                candidate = static_cast<os_workgroup_t>(workgroup_);
+                if (candidate != nullptr) os_retain(candidate);
+            }
+            if (candidate != nullptr) {
                 if (os_workgroup_join(candidate, &token) == 0) {
                     joined = candidate;
                 } else {

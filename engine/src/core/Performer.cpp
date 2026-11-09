@@ -33,19 +33,57 @@ bool Performer::tracks(int32_t key) const noexcept {
 
 void Performer::configure(const Settings& settings, PerformerSink& sink) noexcept {
     if (settings == settings_) return;
-    const bool wasArpeggiating = settings_.arpeggiate;
-    const bool wasFollowing = settings_.follow != Follow::Off;
-    settings_ = settings;
-    if (wasArpeggiating && !settings.arpeggiate) stopArpeggio(sink);
-    if (wasFollowing && settings.follow == Follow::Off) {
-        for (int32_t& note : followNotes_) {
-            if (note >= 0) sink.noteOff(note);
-            note = -1;
+    const Settings before = settings_;
+    const bool wasFollowing = before.follow != Follow::Off;
+    const bool following = settings.follow != Follow::Off;
+
+    // Switching the arpeggiator or Chord Follow changes which tool a key belongs to, and so which
+    // one its release will reach. Everything the old arrangement holds is let go here, by the
+    // route it came in on, or a chord left in the arpeggiator would run on with no key down.
+    const bool rerouted = before.arpeggiate != settings.arpeggiate || wasFollowing != following;
+    if (rerouted) {
+        if (wasFollowing) {
+            for (int32_t& note : followNotes_) {
+                if (note >= 0) release(note, sink);
+                note = -1;
+            }
         }
+        // A key waiting its turn in a strum sounds now. Its release may no longer come through
+        // here, and whoever handles it can only stop a note that has started.
+        flushPending(sink);
+        if (before.arpeggiate) stopArpeggio(sink);
+    }
+    settings_ = settings;
+
+    if (!following) {
         followKeys_.fill(0.0f);
     } else if (wasFollowing) {
-        refreshFollow(sink);
+        refreshFollow(sink);  // the same keys, by the new route or with the new notes
     }
+    if (!rerouted && settings.arpeggiate) {
+        if (before.hold && !settings.hold) dropReleased(sink);
+        // The grid is counted in steps, so a new rate needs a new count. Without it a slower rate
+        // waits for the clock to reach the old, larger number: the arpeggio stops for good.
+        if (before.stepsPerBeat != settings.stepsPerBeat) {
+            lastGrid_ = static_cast<int64_t>(std::floor(beat_ * settings.stepsPerBeat));
+        }
+    }
+}
+
+void Performer::flushPending(PerformerSink& sink) noexcept {
+    for (int32_t i = 0; i < pendingCount_; ++i) {
+        sink.noteOn(pending_[static_cast<size_t>(i)].key, pending_[static_cast<size_t>(i)].velocity);
+    }
+    pendingCount_ = 0;
+}
+
+void Performer::dropReleased(PerformerSink& sink) noexcept {
+    int32_t kept = 0;
+    for (int32_t i = 0; i < heldCount_; ++i) {
+        if (held_[static_cast<size_t>(i)].down) held_[static_cast<size_t>(kept++)] = held_[static_cast<size_t>(i)];
+    }
+    heldCount_ = kept;
+    if (heldCount_ == 0) stopArpeggio(sink);
 }
 
 void Performer::keyOn(int32_t key, float velocity, PerformerSink& sink) noexcept {
@@ -102,7 +140,17 @@ void Performer::press(int32_t key, float velocity, PerformerSink& sink) noexcept
 void Performer::release(int32_t key, PerformerSink& sink) noexcept {
     if (settings_.arpeggiate) {
         keysDown_ = std::max(0, keysDown_ - 1);
-        if (settings_.hold) return;
+        if (settings_.hold) {
+            // It stays in the chord, marked, so switching hold off knows to let it go.
+            for (int32_t i = 0; i < heldCount_; ++i) {
+                Held& held = held_[static_cast<size_t>(i)];
+                if (held.key == key && held.down) {
+                    held.down = false;
+                    break;
+                }
+            }
+            return;
+        }
         for (int32_t i = 0; i < heldCount_; ++i) {
             if (held_[static_cast<size_t>(i)].key == key) {
                 for (int32_t j = i + 1; j < heldCount_; ++j) held_[static_cast<size_t>(j - 1)] = held_[static_cast<size_t>(j)];
@@ -171,7 +219,11 @@ Performer::Held Performer::arpeggioNote(int32_t position) noexcept {
         }
     }
     const Held note = order[static_cast<size_t>(position % heldCount_)];
-    return {note.key + 12 * (position / heldCount_), note.velocity};
+    // An octave that would climb past the top key folds back down by octaves, so a chord held
+    // high still fills every step. Skipping it left whole runs of silence in the pattern.
+    int32_t key = note.key + 12 * (position / heldCount_);
+    while (key >= kNumKeys) key -= 12;
+    return {key, note.velocity, note.down};
 }
 
 void Performer::step(PerformerSink& sink) noexcept {

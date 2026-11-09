@@ -42,7 +42,7 @@ struct BandSettings {
 /** Where a comping lesson has got to, for drawing it. */
 struct CompState {
     double position = 0.0;     ///< Now, in the band's beats.
-    double barStart = 0.0;     ///< Where the current bar began.
+    double barStart = 0.0;     ///< Where the bar `position` is in began.
     int32_t beatsPerBar = 4;
     float tempo = 0.0f;        ///< Beats per minute.
     CompScore score, lastScore;
@@ -88,11 +88,17 @@ public:
 
     bool playing() const noexcept { return playing_; }
     bool ending() const noexcept { return endWanted_ || ending_; }
-    int32_t bar() const noexcept { return chartBar_; }
+    /** The chart bar and the beat of it now sounding, for showing where the band is. */
+    int32_t bar() const noexcept { return shownBar_; }
     int32_t beat() const noexcept { return shownBeat_; }
     int32_t slot() const noexcept { return slot_; }
+    /**
+     * Times round the chart. Unlike the bar and the beat this is the band's own count, which moves
+     * on as soon as the last bar's steps are worked out, up to a step before the bar line: the app
+     * changes key or tempo for the next time round when it does, and needs that long to do it.
+     */
     int32_t pass() const noexcept { return pass_; }
-    bool countingIn() const noexcept { return countLeft_ > 0; }
+    bool countingIn() const noexcept { return shownCounting_; }
     /**
      * The chord being played, for showing on the keys. Before the first chord, such as in a
      * count-in, it is the chart's first. False if there is nothing to show.
@@ -152,8 +158,18 @@ private:
     bool hears(int32_t player) const noexcept { return (settings_.muted >> player & 1u) == 0; }
     int32_t nearestBass(int32_t pitchClass, int32_t target) const noexcept;
     void fire(double position, Sink& sink) noexcept;
-    /** The bar after `bar`, going round the loop or the chart. */
-    int32_t followingBar(int32_t bar) const noexcept;
+    /**
+     * The loop's first and last bars, as bars the chart has: all of it with no loop. A loop set for a
+     * longer chart is brought inside this one, and one that ends before it begins is its first bar
+     * alone. Everything that asks where the loop is asks here, so no two of them can disagree.
+     */
+    void loopBars(int32_t& first, int32_t& last) const noexcept;
+    /**
+     * The bar after `bar`, going round the loop or the chart. `round` is set if that begins a new
+     * time round. endBar moves the band by this and a lesson plans ahead by it, so the two agree on
+     * where the next bar is and on which time round it belongs to.
+     */
+    int32_t followingBar(int32_t bar, bool& round) const noexcept;
     bool lessonOn() const noexcept {
         return settings_.compVoicing > CompVoicing::Off && settings_.compVoicing < CompVoicing::Count;
     }
@@ -174,6 +190,12 @@ private:
 
     double origin_ = 0.0, barStart_ = 0.0, endAt_ = 0.0;
     int32_t bar_ = 0, chartBar_ = 0, step_ = 0, shownBeat_ = 0, slot_ = 0;
+    // The bar now sounding, for what is shown. barStart_, chartBar_ and countLeft_ are the players'
+    // own and run ahead of it: they move to the next bar as soon as the last step of this one is
+    // worked out, which with eighths is half a beat before the bar is over.
+    double soundingStart_ = 0.0;
+    int32_t soundingBeats_ = 4, shownBar_ = 0;
+    bool shownCounting_ = false;
 
     const char* compCursor_ = nullptr;
     const char* bassCursor_ = nullptr;

@@ -59,6 +59,18 @@ void Looper::closeLoop() noexcept {
     state_ = State::Playing;
 }
 
+void Looper::endOverdub() noexcept {
+    // As when the loop closes: a key still down when the overdub ends would be a note with no end,
+    // struck again on every pass and never let go, because its release comes after the recording.
+    for (int32_t p = 0; p < kParts; ++p) {
+        for (int32_t k = 0; k < kKeys; ++k) {
+            bool& held = held_[static_cast<size_t>(p)][static_cast<size_t>(k)];
+            if (held) add(1, p, k, 0.0f);
+            held = false;
+        }
+    }
+}
+
 void Looper::mergeOverdub() noexcept {
     if (overdubCount_ == 0) return;
     // Both lists are in time order: an overdub only ever moves forward through one pass.
@@ -114,7 +126,10 @@ void Looper::command(Command command, Sink& sink) noexcept {
                 case State::Armed: state_ = State::Empty; break;
                 case State::Recording: closeLoop(); break;
                 case State::Playing: state_ = State::Overdubbing; break;
-                case State::Overdubbing: state_ = State::Playing; break;
+                case State::Overdubbing:
+                    endOverdub();
+                    state_ = State::Playing;
+                    break;
                 case State::Stopped:
                     position_ = 0;
                     next_ = 0;
@@ -125,6 +140,7 @@ void Looper::command(Command command, Sink& sink) noexcept {
         case Command::Stop:
             if (state_ == State::Recording) closeLoop();
             if (state_ == State::Playing || state_ == State::Overdubbing) {
+                if (state_ == State::Overdubbing) endOverdub();
                 mergeOverdub();
                 releaseSounding(sink);
                 state_ = State::Stopped;

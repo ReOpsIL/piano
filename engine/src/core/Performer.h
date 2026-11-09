@@ -83,6 +83,7 @@ private:
     struct Held {
         int32_t key = 0;
         float velocity = 0.0f;
+        bool down = true;  ///< Still under a finger. Under hold a key stays in the chord after it is let go.
     };
     struct Pending {
         int32_t key = 0;
@@ -95,6 +96,10 @@ private:
     void refreshFollow(PerformerSink& sink) noexcept;
     void step(PerformerSink& sink) noexcept;
     void stopArpeggio(PerformerSink& sink) noexcept;
+    /** Sounds, now, the notes of a strum still waiting their turn. */
+    void flushPending(PerformerSink& sink) noexcept;
+    /** Hold was switched off: the chord shrinks to the keys still down. */
+    void dropReleased(PerformerSink& sink) noexcept;
     int32_t arpeggioLength() const noexcept;
     Held arpeggioNote(int32_t position) noexcept;
 
