@@ -288,6 +288,16 @@ final class DreamModel {
         apply()
     }
 
+    /// Puts back settings taken earlier (the assistant's Undo this turn). A playing dream in another
+    /// mood or piece starts again in the one restored.
+    func restoreSettings(_ settings: Saved) {
+        guard settings != saved else { return }
+        let restarts = settings.mood != saved.mood || settings.seed != saved.seed
+        saved = settings
+        apply()
+        if restarts, isPlaying, !isEnding { start() }
+    }
+
     /// A new mood needs new sounds, so a playing dream starts again in it.
     func choose(mood: Int) {
         guard moods.indices.contains(mood), mood != saved.mood else { return }

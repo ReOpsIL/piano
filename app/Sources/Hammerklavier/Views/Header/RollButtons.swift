@@ -5,9 +5,40 @@ struct RollButtons: View {
     @Environment(EngineController.self) private var controller
 
     var body: some View {
-        DiceButton {
-            controller.rollSound()
+        HStack(spacing: 8) {
+            DiceButton {
+                controller.rollSound()
+            }
+            AssistantButton()
         }
+    }
+}
+
+/// Opens and closes the assistant (⌘K).
+private struct AssistantButton: View {
+    @Environment(EngineController.self) private var controller
+    @State private var isHovering = false
+
+    var body: some View {
+        let assistant = controller.assistant
+        let lit = assistant.isOpen || isHovering
+        Button {
+            assistant.isOpen.toggle()
+        } label: {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(lit ? Palette.accent : Palette.textSecondary)
+                .symbolEffect(.pulse, isActive: assistant.isBusy)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Palette.well))
+                .overlay { Circle().strokeBorder(lit ? Palette.accent.opacity(0.45) : Palette.hairline, lineWidth: 1) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .onHover { isHovering = $0 }
+        .help("The assistant: ask for a sound, a split, a band or a Dream (⌘K).")
+        .accessibilityLabel(assistant.isOpen ? "Close the assistant" : "Open the assistant")
     }
 }
 

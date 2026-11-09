@@ -25,9 +25,23 @@ A new feature belongs here if it passes all three:
 3. **It helps on stage.** It needs no wheels, no second pedal and no menu diving mid-song. The
    setup is an ES120 with one on/off pedal.
 
-The second exception, on trial since 2026-11-08: **Dream**, music that plays itself for listening
+The second exception, tried from 2026-11-08 and made permanent on 2026-11-09: **Dream**, music that plays itself for listening
 or sleep. Like the band it is a player and not a sequencer: a mood, a key, a density and a timer,
 and nothing else to set. It plays on the band's parts, so the keyboard stays the player's.
+
+The third exception, agreed on 2026-11-09: **the assistant**, a chat inside the app that designs
+sounds, sets up the band and Dream, and later writes songs, through OpenRouter with the player's own
+key. It writes data the engine already plays (patches, charts, settings) and goes through the same
+calls as the controls, so everything it does can be undone. It prepares music and stays out of
+performing. Plan: `docs/ai-next-steps.md`.
+
+- [ ] **Assistant (built 2026-11-09, to be tried with a real key).** A drawer (⌘K or the sparkles in
+      the header) where the player asks for sounds, splits, the band or Dream. Through OpenRouter with
+      the player's key (from `OPENROUTER_API_KEY` or the Keychain), Claude Opus by default, any
+      model that uses tools on offer. Twelve tools: read the setup and knobs, set knobs, search and
+      load presets, set parts, audition (an offline render, measured), play a preview, save (asks
+      first), set the band and Dream, start and stop them. Undo takes a whole request back. Not yet:
+      the Song document and timeline (phase 4 of the plan).
 
 **Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
 depend on what the engine can do, and every physics change means re-checking them. Real-time
@@ -241,7 +255,7 @@ work, M a few days, L a week or more.
 - [x] **Fitted to a sampled grand.** Midnight Grand and Midnight Felt. See "Comparison with a
       sampled grand" in `CALIBRATION.md`, which lists what a patch could not reach.
 - [x] **Demos.** A button that plays seven recorded pieces made from the instrument's own patches.
-- [ ] **Dream (trial, 2026-11-08).** Slow music that plays itself, on the band's parts
+- [x] **Dream (permanent since 2026-11-09, after a trial from 2026-11-08).** Slow music that plays itself, on the band's parts
       (`engine/src/band/Dream`, a tab of its own beside Band). Eno-style phrase loops of
       lengths that never line up, over a pad that rests on a chord for half a minute, with the
       mood's own room and surroundings.

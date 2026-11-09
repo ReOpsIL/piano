@@ -38,6 +38,8 @@ struct RootView: View {
                     .padding(.top, 58)
             }
         }
+        // The assistant's drawer, under Stage View, which hides it.
+        .overlay { AssistantOverlay() }
         .overlay { if controller.isStageViewOpen { StageView() } }
         .overlay { LibraryOverlay() }
         .ignoresSafeArea()

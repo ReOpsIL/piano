@@ -9,6 +9,8 @@
 #   --clean       remove previous build outputs first (CMake build dir and SwiftPM .build)
 #   --no-launch   build only, do not start the app
 #   --console     run the app binary attached to this terminal (shows its log output)
+#
+# OPENROUTER_API_KEY, if exported, is passed on to the app for the assistant.
 #   -h, --help    show this help
 set -euo pipefail
 
@@ -85,7 +87,10 @@ if [[ $CONSOLE -eq 1 ]]; then
 fi
 
 step "Launching Hammerklavier"
-open "$APP"
+# An app started with `open` does not see this shell's variables: pass on the assistant's key.
+OPEN_ENV=()
+if [[ -n "${OPENROUTER_API_KEY:-}" ]]; then OPEN_ENV=(--env "OPENROUTER_API_KEY=$OPENROUTER_API_KEY"); fi
+open ${OPEN_ENV[@]+"${OPEN_ENV[@]}"} "$APP"
 # Bring it to the front (open usually does; this also covers an already-registered instance).
 osascript -e "tell application id \"$BUNDLE_ID\" to activate" >/dev/null 2>&1 || true
 echo "Running: $APP"

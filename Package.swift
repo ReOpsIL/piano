@@ -2,11 +2,13 @@
 //
 // Hammerklavier — physical-modelling piano.
 //
-// Three targets:
+// The targets:
 //  * PianoEngine       — the portable C++20 synthesis engine (engine/), exposed
 //                        to Swift through the plain-C header engine/include/hk_engine.h.
 //  * ChordTheory       — chord naming, pure Swift (app/Sources/ChordTheory).
 //  * Notation          — a MIDI file's notes as a score, pure Swift (app/Sources/Notation).
+//  * AssistantKit      — the assistant's connection to models through OpenRouter, Foundation only
+//                        (app/Sources/AssistantKit).
 //  * Hammerklavier     — the SwiftUI macOS front end (app/Sources/Hammerklavier).
 //
 // The same engine sources are also built by CMake (engine tests, offline
@@ -48,6 +50,16 @@ let package = Package(
             dependencies: ["Notation"],
             path: "app/Tests/NotationTests"
         ),
+        // The assistant's model client, with no app dependencies, so its tests build in seconds.
+        .target(
+            name: "AssistantKit",
+            path: "app/Sources/AssistantKit"
+        ),
+        .testTarget(
+            name: "AssistantKitTests",
+            dependencies: ["AssistantKit"],
+            path: "app/Tests/AssistantKitTests"
+        ),
         .testTarget(
             name: "HammerklavierTests",
             dependencies: ["Hammerklavier"],
@@ -60,7 +72,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory", "Notation"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation", "AssistantKit"],
             path: "app/Sources/Hammerklavier",
             resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
         ),

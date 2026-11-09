@@ -77,7 +77,7 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     one character a step, and the tests check each fits its bar.
   - `Band`: the player, on the audio thread with fixed storage. It works each step out just before it
     is due and sends notes straight to the `HK_PART_BAND_*` parts.
-  - `Dream`: slow music that plays itself on the same four parts (a trial, see the Direction). A mood
+  - `Dream`: slow music that plays itself on the same four parts (an exception to the Direction, permanent since 2026-11-09). A mood
     lists alternatives for its sounds, modes and surroundings; `dreamPlan` picks a piece's from its
     seed, and the engine and the player must use the same plan. While it plays the engine uses the
     mood's room and ambience in place of the patch's, tunes the dream's parts, and adds the
@@ -162,6 +162,23 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   them in `ScoreModel`, and draws them in `Views/Score/ScoreStrip` with Bravura (SIL OFL, in
   `Resources/Fonts`). Its large-print size and high contrast are in `ScoreModel`; the strip draws
   at the size chosen or as large as its height fits, so everything drawn in points scales with it. A file needs a beat to be shown: a tempo, and a meter or notes on the grid.
+- `app/Sources/AssistantKit/`: the assistant's connection to models through OpenRouter (Chat
+  Completions, streamed), Foundation only, tested in `app/Tests/AssistantKitTests` without a
+  network. Plan: `docs/ai-next-steps.md`. Requests are encoded with sorted keys (`APIJSON`) so a
+  prompt cache sees the same bytes; a reply's `reasoning_details` go back unchanged; the history
+  is only appended to; the key lives in the Keychain (`KeyStore`) and is never logged. The live
+  round trip runs only with `OPENROUTER_LIVE=1 OPENROUTER_API_KEY=…` (it costs money).
+- `app/Sources/Hammerklavier/Assistant/`: the assistant in the app. `AssistantSession` runs the
+  conversation (stream a reply, run the tools it asks for, send the results, repeat; a snapshot of
+  the whole setup before each message for Undo). `AssistantTools` defines the tools and carries them
+  out through the controller's own calls (`EngineController+Assistant`); every argument is checked
+  there. `AssistantPrompt` builds the system prompt from the app's tables (knobs, presets, styles,
+  charts, moods), so new knobs and presets reach it unchanged; keep it free of anything that changes
+  while the app runs, or the prompt cache misses. `AssistantAudition` renders a sound offline and
+  measures it. The drawer is `Views/Assistant/` (⌘K). The key comes from `OPENROUTER_API_KEY`, else
+  the Keychain. `HK_ASSISTANT=1` opens the drawer and `HK_ASSISTANT_PROMPT=path` writes the prompt.
+  A new tool needs a definition, a case in `run`, a status line in `AssistantPanel.toolTitle`, and
+  must go through the controller like the controls do.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
 

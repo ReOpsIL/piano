@@ -33,6 +33,11 @@ struct HammerklavierApp: App {
             }
             // The theme, and large print for the score, in the View menu.
             CommandGroup(after: .toolbar) {
+                Button(controller.assistant.isOpen ? "Close Assistant" : "Assistant") {
+                    controller.assistant.isOpen.toggle()
+                }
+                .keyboardShortcut("k", modifiers: .command)
+                Divider()
                 Picker("Theme", selection: Binding(get: { controller.appearance.theme.id },
                                                    set: { controller.appearance.select($0) })) {
                     Section("Dark") {

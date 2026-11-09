@@ -119,6 +119,8 @@ final class EngineController {
     let score = ScoreModel()
     /// The colour theme the window is drawn in.
     let appearance = ThemeStore()
+    /// The chat that designs sounds and sets up the band and Dream.
+    let assistant = AssistantSession()
     let midi = MIDIStatusModel()
     let computerKeyboard = ComputerKeyboard()
     let setLists: SetListModel
@@ -209,6 +211,7 @@ final class EngineController {
         browser.attach(self)
         preview.attach(self)
         scroller.attach(self)
+        assistant.attach(self)
         setLists.loadPatch = { [weak self] reference in self?.loadSetPatch(reference) }
         setLists.onStepControlChange = { [router] control in router.setStepControl(control) }
         router.setStepControl(setLists.step)

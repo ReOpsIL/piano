@@ -144,7 +144,7 @@ extension EngineController {
 
     /// Applies id-keyed values to the selected part: unknown ids are ignored,
     /// missing ids get defaults. On any part but Main, Room and Output stay put.
-    private func apply(values: [String: Float]) {
+    func apply(values: [String: Float]) {
         for parameter in parameters where selectedPart == .main || !parameter.descriptor.isShared {
             let value = values[parameter.descriptor.id].map(parameter.descriptor.clamped)
                 ?? parameter.descriptor.defaultValue

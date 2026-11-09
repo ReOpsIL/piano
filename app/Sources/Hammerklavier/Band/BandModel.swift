@@ -365,6 +365,21 @@ final class BandModel {
 
     func clearChartProblem() { chartProblem = nil }
 
+    /// The settings as they stand (style, chart, key, tempo, sounds, levels…), to put back later:
+    /// the assistant's Undo this turn. Playing or not is left alone.
+    var settingsSnapshot: Data? { try? JSONEncoder().encode(saved) }
+
+    /// Puts back settings taken with `settingsSnapshot`.
+    func restoreSettings(_ snapshot: Data) {
+        guard let restored = try? JSONDecoder().decode(Saved.self, from: snapshot) else { return }
+        saved = restored
+        clearLoop()
+        applySounds()
+        applyChart()
+        applySettings()
+        onTempoChange?(saved.tempo)
+    }
+
     func setTempo(_ value: Float) {
         saved.tempo = min(max(value.rounded(), 40), 300)
         applySettings()
