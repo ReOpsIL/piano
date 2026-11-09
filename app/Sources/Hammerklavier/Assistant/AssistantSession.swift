@@ -400,12 +400,15 @@ final class AssistantSession {
         var messages: [ChatMessage]
         var entries: [Entry]
         var historyModel: String?
+        /// Only the cost was kept before the token counts were; such files still load.
         var cost: Double?
+        var usage: Usage?
     }
 
     private func saveConversation() {
         guard let fileURL else { return }
-        let saved = Saved(id: conversationID, messages: messages, entries: entries, historyModel: historyModel, cost: usage.cost)
+        let saved = Saved(id: conversationID, messages: messages, entries: entries, historyModel: historyModel,
+                          cost: usage.cost, usage: usage)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try APIJSON.encoder().encode(saved).write(to: fileURL, options: .atomic)
@@ -421,7 +424,11 @@ final class AssistantSession {
         messages = saved.messages
         entries = saved.entries
         historyModel = saved.historyModel
-        usage.cost = saved.cost
+        if let kept = saved.usage {
+            usage = kept
+        } else {
+            usage.cost = saved.cost
+        }
         // A conversation saved halfway through a tool call ends with calls nobody answered.
         if let last = messages.last, last.role == .assistant, let calls = last.toolCalls, !calls.isEmpty {
             messages.append(contentsOf: calls.map { .toolResult(callID: $0.id, #"{"error":"The app closed before this ran."}"#) })

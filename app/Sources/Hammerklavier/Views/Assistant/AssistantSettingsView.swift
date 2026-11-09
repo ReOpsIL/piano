@@ -5,7 +5,7 @@ import SwiftUI
 struct AssistantSettingsView: View {
     @Environment(EngineController.self) private var controller
     @Environment(\.dismiss) private var dismiss
-    @State private var filter = ""
+    @State private var modelFilter = ModelFilter()
     @State private var newKey = ""
     @State private var problem: String?
     @State private var isChecking = false
@@ -35,9 +35,38 @@ struct AssistantSettingsView: View {
             }
 
             section("Model") {
-                TextField("Filter models", text: $filter)
+                let shown = modelFilter.apply(to: assistant.models)
+                TextField("Filter models", text: $modelFilter.words)
                     .textFieldStyle(.roundedBorder)
-                List(filteredModels(assistant), id: \.id, selection: Binding(get: { assistant.modelID },
+                HStack(spacing: 8) {
+                    Picker("Vendor", selection: $modelFilter.vendor) {
+                        Text("All vendors").tag(String?.none)
+                        Divider()
+                        ForEach(vendors(assistant), id: \.id) { vendor in
+                            Text("\(vendor.name) (\(vendor.count))").tag(String?.some(vendor.id))
+                        }
+                    }
+                    Picker("Input price per M", selection: $modelFilter.price) {
+                        ForEach(ModelFilter.PriceRange.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Sort", selection: $modelFilter.order) {
+                        ForEach(ModelFilter.Order.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .font(.system(size: 12))
+                HStack {
+                    Toggle("Text models only", isOn: $modelFilter.textOnly)
+                        .help("Hides models that make images or sound, or that are built to take in audio or video.")
+                    Spacer()
+                    if !assistant.models.isEmpty {
+                        Text("\(shown.count) of \(assistant.models.count) models · prices in and out, per million tokens")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 11))
+                List(shown, id: \.id, selection: Binding(get: { assistant.modelID },
                                                                              set: { if let id = $0 { assistant.modelID = id } })) { model in
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
@@ -54,6 +83,8 @@ struct AssistantSettingsView: View {
                     Text(problem).font(.system(size: 11)).foregroundStyle(.red)
                 } else if assistant.models.isEmpty {
                     Text("Loading the models…").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if shown.isEmpty {
+                    Text("No model matches these filters.").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Text("Every model here can use tools, but they follow instructions differently: Claude models are the ones the assistant is written and checked with.")
                     .font(.system(size: 11))
@@ -107,18 +138,17 @@ struct AssistantSettingsView: View {
         }
     }
 
-    private func filteredModels(_ assistant: AssistantSession) -> [ModelInfo] {
-        let words = filter.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return assistant.models }
-        return assistant.models.filter { model in
-            let text = (model.name + " " + model.id).lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+    /// The vendors to choose from: those with a model the text-only switch lets through.
+    private func vendors(_ assistant: AssistantSession) -> [(id: String, name: String, count: Int)] {
+        ModelFilter.vendors(in: modelFilter.textOnly ? assistant.models.filter(\.isTextModel) : assistant.models)
     }
 
     private func price(_ model: ModelInfo) -> String {
-        guard let input = model.promptPrice, let output = model.completionPrice else { return "" }
-        return String(format: "$%.2f / $%.2f per M", input * 1_000_000, output * 1_000_000)
+        if model.isFree { return "Free" }
+        guard let input = model.promptPricePerMillion, let output = model.completionPrice, output >= 0 else {
+            return "Varies"
+        }
+        return String(format: "$%.2f / $%.2f per M", input, output * 1_000_000)
     }
 
     private func save() {

@@ -227,7 +227,7 @@ public struct ChatRequest: Sendable, Encodable {
 // MARK: Reply
 
 /// What a reply cost.
-public struct Usage: Sendable, Equatable, Decodable {
+public struct Usage: Sendable, Equatable, Codable {
     public var promptTokens = 0
     public var completionTokens = 0
     /// Prompt tokens read from the cache: zero on every turn means the cache is not working.
@@ -270,6 +270,19 @@ public struct Usage: Sendable, Equatable, Decodable {
         }
     }
 
+    /// Writes the same shape it reads, so a saved conversation keeps its running totals.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(promptTokens, forKey: .promptTokens)
+        try container.encode(completionTokens, forKey: .completionTokens)
+        try container.encodeIfPresent(cost, forKey: .cost)
+        var prompt = container.nestedContainer(keyedBy: PromptKeys.self, forKey: .promptDetails)
+        try prompt.encode(cachedTokens, forKey: .cachedTokens)
+        try prompt.encode(cacheWriteTokens, forKey: .cacheWriteTokens)
+        var completion = container.nestedContainer(keyedBy: CompletionKeys.self, forKey: .completionDetails)
+        try completion.encode(reasoningTokens, forKey: .reasoningTokens)
+    }
+
     /// Adds another reply's usage, for a conversation's running total.
     public mutating func add(_ other: Usage) {
         promptTokens += other.promptTokens
@@ -305,14 +318,22 @@ public struct ModelInfo: Sendable, Equatable, Decodable, Identifiable {
     public var promptPrice: Double?
     public var completionPrice: Double?
     public var supportedParameters: [String]
+    /// What it reads and writes: "text", "image", "file", "audio", "video". Empty when not listed.
+    public var inputModalities: [String] = []
+    public var outputModalities: [String] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, pricing, created
+        case id, name, pricing, created, architecture
         case contextLength = "context_length"
         case supportedParameters = "supported_parameters"
     }
 
     enum PricingKeys: String, CodingKey { case prompt, completion }
+
+    enum ArchitectureKeys: String, CodingKey {
+        case inputModalities = "input_modalities"
+        case outputModalities = "output_modalities"
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -326,7 +347,39 @@ public struct ModelInfo: Sendable, Equatable, Decodable, Identifiable {
             promptPrice = (try? pricing.decode(String.self, forKey: .prompt)).flatMap(Double.init)
             completionPrice = (try? pricing.decode(String.self, forKey: .completion)).flatMap(Double.init)
         }
+        if let architecture = try? container.nestedContainer(keyedBy: ArchitectureKeys.self, forKey: .architecture) {
+            inputModalities = (try? architecture.decodeIfPresent([String].self, forKey: .inputModalities)) ?? []
+            outputModalities = (try? architecture.decodeIfPresent([String].self, forKey: .outputModalities)) ?? []
+        }
     }
 
     public var supportsTools: Bool { supportedParameters.contains("tools") }
+
+    /// The company behind it, from its id: "anthropic" for "anthropic/claude-opus-5.5".
+    public var vendorID: String { id.split(separator: "/").first.map(String.init) ?? id }
+
+    /// The company's name as OpenRouter writes it before the colon ("Anthropic: Claude …"),
+    /// else its id.
+    public var vendorName: String {
+        if let colon = name.range(of: ": ") { return String(name[..<colon.lowerBound]) }
+        return vendorID
+    }
+
+    /// The input price in US dollars per million tokens, when it is known. Routers that pick a
+    /// model per request list a negative price, which means "it depends".
+    public var promptPricePerMillion: Double? {
+        guard let promptPrice, promptPrice >= 0 else { return nil }
+        return promptPrice * 1_000_000
+    }
+
+    /// Costs nothing to ask or to answer.
+    public var isFree: Bool { promptPrice == 0 && completionPrice == 0 }
+
+    /// Writes only text, and reads nothing but text, images and files. Models built for audio or
+    /// video, or that make pictures or sound, are of no use to the assistant. A model that does
+    /// not list its modalities is given the benefit of the doubt.
+    public var isTextModel: Bool {
+        outputModalities.allSatisfy { $0 == "text" }
+            && !inputModalities.contains { $0 == "audio" || $0 == "video" }
+    }
 }

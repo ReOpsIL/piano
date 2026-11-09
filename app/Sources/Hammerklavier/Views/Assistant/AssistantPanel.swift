@@ -33,7 +33,7 @@ struct AssistantOverlay: View {
 struct AssistantPanel: View {
     @Environment(EngineController.self) private var controller
     @State private var draft = ""
-    @State private var showsSettings = false
+    @State private var showsSettings = DebugLaunchOptions.opensAssistantSettings
     @FocusState private var isTyping: Bool
 
     private static let suggestions = [
