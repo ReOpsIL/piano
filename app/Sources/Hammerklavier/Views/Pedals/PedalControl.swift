@@ -53,6 +53,7 @@ struct PedalControl: View {
         .contentShape(Capsule())
         .onHover { isHovering = $0 }
         .gesture(pressGesture)
+        .blocksWindowDrag()
         .onChange(of: down) { _, isDown in
             // A pedal released elsewhere (MIDI, Space) cancels our latch.
             if !isDown, pressStart == nil { latched = false }

@@ -29,6 +29,54 @@ final class ScoreModel {
 
     func toggle() { isShown.toggle() }
 
+    // MARK: Large print
+
+    private static let scaleKey = "scoreScale"
+    private static let contrastKey = "scoreHighContrast"
+
+    /// The sizes the score can be drawn at, against the normal size: large print for a reader who
+    /// needs it. The strip grows to fit, taking room from the page above it; the keys keep theirs.
+    static let scales: [Double] = [1, 1.5, 2, 2.5, 3]
+
+    /// How much larger than normal the score is drawn. Where the window is too short for it, the
+    /// strip draws as large as fits.
+    private(set) var scale: Double = ScoreModel.savedScale {
+        didSet { UserDefaults.standard.set(scale, forKey: Self.scaleKey) }
+    }
+
+    /// Full-strength ink on a black ground, staff lines as dark as the notes, and every line and
+    /// glyph drawn heavier: for a reader with low vision, at any size.
+    private(set) var isHighContrast = DebugLaunchOptions.scoreHighContrast
+        || UserDefaults.standard.bool(forKey: ScoreModel.contrastKey) {
+        didSet { UserDefaults.standard.set(isHighContrast, forKey: Self.contrastKey) }
+    }
+
+    func setScale(_ value: Double) { scale = Self.nearestScale(to: value) }
+
+    /// One size larger (`steps` > 0) or smaller, stopping at the ends.
+    func stepScale(by steps: Int) {
+        let index = Self.scales.firstIndex(of: scale) ?? 0
+        scale = Self.scales[min(max(index + steps, 0), Self.scales.count - 1)]
+    }
+
+    func toggleHighContrast() { isHighContrast.toggle() }
+
+    var canEnlarge: Bool { scale < Self.scales[Self.scales.count - 1] }
+    var canReduce: Bool { scale > Self.scales[0] }
+
+    /// A size as it is shown in the menus.
+    static func title(of scale: Double) -> String { scale == 1 ? "Normal Size" : "\(Int((scale * 100).rounded())) %" }
+
+    static func nearestScale(to value: Double) -> Double {
+        scales.min { abs($0 - value) < abs($1 - value) } ?? 1
+    }
+
+    private static var savedScale: Double {
+        if let debug = DebugLaunchOptions.scoreScale { return nearestScale(to: debug) }
+        let saved = UserDefaults.standard.double(forKey: scaleKey)
+        return saved > 0 ? nearestScale(to: saved) : 1
+    }
+
     /// Reads a take just opened or recorded.
     func load(_ data: Data, name: String) {
         self.name = name

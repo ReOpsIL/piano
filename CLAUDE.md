@@ -156,7 +156,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   note values, spelling, chords) and its layout in staff spaces (`ScoreLayout`), pure Swift and
   tested in `app/Tests/NotationTests`. The app reads files with `hk_midi_file_read_score`, keeps
   them in `ScoreModel`, and draws them in `Views/Score/ScoreStrip` with Bravura (SIL OFL, in
-  `Resources/Fonts`). A file needs a beat to be shown: a tempo, and a meter or notes on the grid.
+  `Resources/Fonts`). Its large-print size and high contrast are in `ScoreModel`; the strip draws
+  at the size chosen or as large as its height fits, so everything drawn in points scales with it. A file needs a beat to be shown: a tempo, and a meter or notes on the grid.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
 

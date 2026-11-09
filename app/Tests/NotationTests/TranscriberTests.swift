@@ -107,6 +107,16 @@ final class TranscriberTests: XCTestCase {
         XCTAssertEqual(score?.staves[0].voices[1].first?.notes.map(\.midi), [67])
     }
 
+    func testTheHigherVoiceIsTheUpperOneWhicheverCameFirst() {
+        // A held C, and an E entering a sixteenth later above it (Bach's left hand in the Prelude).
+        let input = notes([(0, 2, 48), (0.25, 1.75, 52), (2, 2, 48), (2.25, 1.75, 52)])
+        let score = Transcriber.score(of: ScoreInput(notes: input, key: (0, false)))
+        let voices = score?.staves[1].voices ?? []
+        XCTAssertEqual(voices.count, 2)
+        XCTAssertEqual(voices.first?.first { !$0.isRest }?.notes.map(\.midi), [52])
+        XCTAssertEqual(voices.last?.first { !$0.isRest }?.notes.map(\.midi), [48])
+    }
+
     func testSpellingFollowsTheKey() {
         let flats = Transcriber.Speller(fifths: -3, minor: false)  // E♭ major
         XCTAssertEqual(flats.spell(3).letter, 2)   // E♭
@@ -174,6 +184,10 @@ final class TranscriberTests: XCTestCase {
             last = x
         }
         XCTAssertFalse(layout.glyphs.isEmpty)
+        // And back: the moment at an x is the one placed there.
+        for units in [0.0, 12, 24, 30, 48, 72] {
+            XCTAssertEqual(layout.units(atX: layout.x(atUnits: units)), units, accuracy: 1e-6)
+        }
         XCTAssertEqual(layout.staffTops.count, 2)
     }
 }

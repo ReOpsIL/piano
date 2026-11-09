@@ -62,6 +62,7 @@ struct Knob: View {
                 .onDisappear { canvas?.knobDisappeared(descriptor.id) }
                 .contentShape(Circle())
                 .gesture(dragGesture)
+                .blocksWindowDrag()
                 .onHover(perform: hover)
                 .help(descriptor.description)
 

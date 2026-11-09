@@ -27,8 +27,11 @@ import Foundation
 ///     HK_COMP=guide            turn on a comping lesson in this voicing (shells, guide, three, rootless, triads);
 ///                              HK_TURN=1 makes it your turn
 ///     HK_TAKE=/path.mid        open this MIDI file as the take, and show it as a score;
-///                              HK_PLAYTAKE=1 plays it
-///     HK_SNAPSHOT=/path.png    after six seconds, draw the window into this file from inside the app
+///                              HK_PLAYTAKE=1 plays it; HK_SECTION=4.1,8.3 marks a passage (seconds)
+///                              and goes round it; HK_SCORE_SCALE=2 draws it at twice the size,
+///                              HK_SCORE_CONTRAST=1 in high contrast
+///     HK_SNAPSHOT=/path.png    after six seconds (HK_SNAPSHOT_AFTER), draw the window into this file
+///                              from inside the app, at Retina size
 ///     HK_CHORD=2               show the chart's third chord on the keys, as a click on it does
 ///     HK_STRESS=20             play dense chords on the real audio thread, report on stderr, quit
 enum DebugLaunchOptions {
@@ -80,10 +83,24 @@ enum DebugLaunchOptions {
 
     static var snapshotPath: String? { value("HK_SNAPSHOT") }
 
+    /// Seconds after launch to take the snapshot (HK_SNAPSHOT_AFTER), six by default.
+    static var snapshotDelay: Double { value("HK_SNAPSHOT_AFTER").flatMap(Double.init) ?? 6 }
+
     /// A MIDI file to open as the take at launch, shown as a score.
     static var takePath: String? { value("HK_TAKE") }
 
     static var playsTake: Bool { value("HK_PLAYTAKE") == "1" }
+
+    /// The size to draw the score at, against normal (snapped to one of the sizes offered).
+    static var scoreScale: Double? { value("HK_SCORE_SCALE").flatMap(Double.init) }
+
+    static var scoreHighContrast: Bool { value("HK_SCORE_CONTRAST") == "1" }
+
+    /// A passage of the take to mark and go round, in seconds.
+    static var section: (Double, Double)? {
+        guard let parts = value("HK_SECTION")?.split(separator: ",").compactMap({ Double($0) }), parts.count == 2 else { return nil }
+        return (parts[0], parts[1])
+    }
 
     /// A chord of the chart to show on the keys at launch, from 0.
     static var shownChord: Int? { value("HK_CHORD").flatMap(Int.init) }

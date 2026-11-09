@@ -185,7 +185,36 @@ public enum Transcriber {
             }
             voices[target].append(chord)
         }
-        return voices
+        return upperFirst(voices)
+    }
+
+    /// Where the two voices sound together, the higher is the upper voice, whichever came in first:
+    /// a held bass under a line that enters after it keeps its stems down. Each stretch in which the
+    /// voices overlap is swapped as a whole, so a voice stays one voice through it.
+    static func upperFirst(_ voices: [[Chord]]) -> [[Chord]] {
+        guard voices.count == 2, !voices[1].isEmpty else { return voices }
+        let tagged = (voices[0].map { (voice: 0, chord: $0) } + voices[1].map { (voice: 1, chord: $0) })
+            .sorted { $0.chord.start < $1.chord.start }
+        var result: [[Chord]] = [[], []]
+        var cluster: [(voice: Int, chord: Chord)] = []
+        var clusterEnd = Int.min
+        func flush() {
+            let mean = { (v: Int) -> Double? in
+                let pitches = cluster.filter { $0.voice == v }.flatMap(\.chord.pitches)
+                return pitches.isEmpty ? nil : Double(pitches.reduce(0, +)) / Double(pitches.count)
+            }
+            let swap = (mean(0).flatMap { upper in mean(1).map { upper < $0 } }) ?? false
+            for item in cluster { result[swap ? 1 - item.voice : item.voice].append(item.chord) }
+            cluster = []
+        }
+        for item in tagged {
+            if !cluster.isEmpty && item.chord.start >= clusterEnd { flush() }
+            cluster.append(item)
+            clusterEnd = max(clusterEnd == Int.min ? item.chord.end : clusterEnd, item.chord.end)
+            if cluster.count == 1 { clusterEnd = item.chord.end }
+        }
+        flush()
+        return result.map { $0.sorted { $0.start < $1.start } }
     }
 
     // MARK: Spelling
@@ -362,7 +391,11 @@ public enum Transcriber {
         var beat = 0
         while beat < total {
             let end = beat + beatUnits
-            let sounding = accompaniment.filter { ($0.start <= beat && $0.end > beat) || ($0.start >= beat && $0.start < end) }
+            let inBeat = { (note: Placed) in (note.start <= beat && note.end > beat) || (note.start >= beat && note.start < end) }
+            var sounding = accompaniment.filter(inBeat)
+            // An accompaniment too thin to name a chord (a left hand of two notes under a right hand
+            // that spells the harmony out) takes the melody's notes as well.
+            if Set(sounding.map { $0.midi % 12 }).count < 3 { sounding = notes.filter(inBeat) }
             let classes = Set(sounding.map { $0.midi % 12 })
             defer { beat = end }
             // Too little to name, or only filling in the chord already named.

@@ -29,6 +29,22 @@ struct HammerklavierApp: App {
                     .keyboardShortcut("b", modifiers: [.command, .option])
                     .disabled(!controller.canCompare)
             }
+            // Large print for the score, in the View menu.
+            CommandGroup(after: .toolbar) {
+                let score = controller.score
+                Button(score.isShown ? "Hide Score" : "Show Score") { score.toggle() }
+                Button("Larger Score") { score.stepScale(by: 1) }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .disabled(!score.isShown || !score.canEnlarge)
+                Button("Smaller Score") { score.stepScale(by: -1) }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(!score.isShown || !score.canReduce)
+                Button("Score at Normal Size") { score.setScale(1) }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(!score.isShown || score.scale == 1)
+                Toggle("High-Contrast Score", isOn: Binding(get: { score.isHighContrast }, set: { _ in score.toggleHighContrast() }))
+                Divider()
+            }
             CommandMenu("Play") {
                 Button("All Notes Off") { controller.allNotesOff() }
                     .keyboardShortcut(".", modifiers: .command)

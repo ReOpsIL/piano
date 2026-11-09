@@ -6,6 +6,7 @@ played with a little life: dynamics that follow the harmony, a slowing at the en
 timing. Output: a Standard MIDI File for Open Take, and a --seq string for hk_render.
 
 Usage: python3 -P tools/analysis/make_demo.py demos/prelude_in_c.mid [--seq out.txt] [--bpm 66]
+       python3 -P tools/analysis/make_demo.py prelude_written.mid --written   (as notated, for a score)
 """
 from __future__ import annotations
 
@@ -140,12 +141,63 @@ def write_midi(path: str, notes: list[tuple[float, int, float, float]]) -> None:
         f.write(b"MTrk" + struct.pack(">I", len(track)) + track)
 
 
+def written() -> list[tuple[float, int, float, float, int]]:
+    """The first 32 bars as notated, in quarter notes rather than seconds, with no human timing:
+    (start beat, note, velocity, length in beats, hand). As Bach wrote it, the left hand (1) holds
+    the two lower notes and the right (0) plays the three upper ones as sixteenths."""
+    bars = [[midi(n) for n in bar.split()] for bar in BARS.replace("\n", "|").split("|") if bar.strip()]
+    notes = []
+    for bar, chord in enumerate(bars):
+        for half in range(2):
+            start = bar * 4 + half * 2
+            for index, voice in enumerate(PATTERN):
+                left = voice < 2
+                notes.append((start + index * 0.25, chord[voice], 0.6, (8 - index) * 0.25 if left else 0.25,
+                              1 if left else 0))
+    return notes
+
+
+def write_written_midi(path: str, notes: list[tuple[float, int, float, float, int]], bpm: float) -> None:
+    """A score-ready file (format 1): its tempo and a 4/4 time signature, the notes on the beat,
+    a track for each hand."""
+    ticks = 480
+    tracks = []
+    for hand in (0, 1):
+        events = []
+        for start, note, velocity, length, which in notes:
+            if which != hand:
+                continue
+            events.append((round(start * ticks), 0x90, note, max(1, round(velocity * 127))))
+            events.append((round((start + length) * ticks), 0x80, note, 64))
+        events.sort(key=lambda e: (e[0], e[1] == 0x90))
+        track = bytearray()
+        if hand == 0:
+            tempo_us = round(60e6 / bpm)
+            track += vlq(0) + b"\xff\x51\x03" + tempo_us.to_bytes(3, "big") + vlq(0) + b"\xff\x58\x04\x04\x02\x18\x08"
+        last = 0
+        for tick, status, note, value in events:
+            track += vlq(tick - last) + bytes([status, note, value])
+            last = tick
+        track += vlq(0) + b"\xff\x2f\x00"
+        tracks.append(track)
+    with open(path, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 1, len(tracks), ticks))
+        for track in tracks:
+            f.write(b"MTrk" + struct.pack(">I", len(track)) + track)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out")
     ap.add_argument("--seq", help="also write a --seq string for hk_render")
     ap.add_argument("--bpm", type=float, default=66)
+    ap.add_argument("--written", action="store_true",
+                    help="write the notes as notated, in time with a 4/4 meter, for the score view")
     a = ap.parse_args()
+    if a.written:
+        write_written_midi(a.out, written(), a.bpm)
+        print(f"written, {a.out}")
+        return
     notes = performance(a.bpm)
     write_midi(a.out, notes)
     if a.seq:

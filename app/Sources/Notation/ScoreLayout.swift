@@ -85,6 +85,21 @@ public struct ScoreLayout: Sendable {
         return a.x + t * (b.x - a.x)
     }
 
+    /// The moment of the score at `x`: the inverse of `x(atUnits:)`.
+    public func units(atX x: Double) -> Double {
+        guard let first = columns.first, let last = columns.last else { return 0 }
+        if x <= first.x { return Double(first.units) }
+        if x >= last.x { return Double(last.units) }
+        var low = 0, high = columns.count - 1
+        while high - low > 1 {
+            let mid = (low + high) / 2
+            if columns[mid].x <= x { low = mid } else { high = mid }
+        }
+        let a = columns[low], b = columns[high]
+        guard b.x > a.x else { return Double(a.units) }
+        return Double(a.units) + (x - a.x) / (b.x - a.x) * Double(b.units - a.units)
+    }
+
     // MARK: Building
 
     static let noteWidth = 1.18
@@ -271,9 +286,18 @@ private struct Builder {
                 for (i, event) in voice.enumerated() {
                     if event.isRest {
                         if v > 0 && !playing.contains(event.start / score.barUnits) { continue }
+                        // With two voices, a rest sits where its own voice's notes are.
+                        var near: Int?
+                        if twoVoices {
+                            let neighbour = voice[i...].first { !$0.isRest } ?? voice[..<i].last { !$0.isRest }
+                            near = neighbour.map { event in
+                                let positions = event.notes.map { staff.position(ofStep: $0.step) }
+                                return v == 0 ? (positions.max() ?? 6) : (positions.min() ?? 2)
+                            }
+                        }
                         rest(event, x: event.wholeBar ? (barX(event.start / score.barUnits) + barX(event.start / score.barUnits + 1)) / 2 - 0.7
                                                        : at[event.start] ?? 0,
-                             staff: s, voice: twoVoices ? v + 1 : 0)
+                             staff: s, voice: twoVoices ? v + 1 : 0, near: near)
                         continue
                     }
                     let x = at[event.start] ?? 0
@@ -303,9 +327,15 @@ private struct Builder {
         return last
     }
 
-    mutating func rest(_ event: ScoreEvent, x: Double, staff: Int, voice: Int) {
-        // Voices move their rests out of each other's way.
-        let shift = voice == 1 ? 2 : voice == 2 ? -4 : 0
+    mutating func rest(_ event: ScoreEvent, x: Double, staff: Int, voice: Int, near: Int? = nil) {
+        // Voices move their rests out of each other's way: the upper at least a space up, the lower
+        // two down, and each towards its own notes. Even shifts keep a rest on its usual lines.
+        var shift = voice == 1 ? 2 : voice == 2 ? -4 : 0
+        if let near {
+            // Clear of its own voice's notes, on the far side from the other voice.
+            let toward = ((near + (voice == 1 ? 3 : -3)) - 4) / 2 * 2
+            shift = voice == 1 ? max(shift, min(toward, 12)) : min(shift, max(toward, -12))
+        }
         let glyph: L.Glyph
         var position = 4 + shift
         if event.wholeBar || event.value == .whole {

@@ -17,9 +17,11 @@ struct RootView: View {
             // The page takes whatever height is left; the keyboard is served first.
             ParameterArea()
                 .frame(maxHeight: .infinity, alignment: .top)
-            // The take opened, as a score, when its switch is on.
+            // The take opened, as a score, when its switch is on. Drawn large, it is served after
+            // the keyboard and before the page, whose cards scroll in what is left.
             if controller.score.isShown {
                 ScoreStrip()
+                    .layoutPriority(0.5)
             }
             PedalRow()
             KeyboardView()

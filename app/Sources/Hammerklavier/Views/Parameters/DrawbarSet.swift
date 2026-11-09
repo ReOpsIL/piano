@@ -92,6 +92,7 @@ private struct Drawbar: View {
         .frame(width: DrawbarSet.barWidth, height: travel + DrawbarSet.capHeight, alignment: .top)
         .contentShape(Rectangle())
         .gesture(dragGesture)
+        .blocksWindowDrag()
         .onHover(perform: hover)
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: steps)
         .help("\(descriptor.name) — \(descriptor.description) Drag down to pull out.")

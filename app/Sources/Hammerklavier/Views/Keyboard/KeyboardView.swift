@@ -25,6 +25,7 @@ struct KeyboardView: View {
                 draw(layout: layout, size: size, in: &context)
             }
             .gesture(playGesture(layout: layout))
+            .blocksWindowDrag()
         }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6, style: .continuous))
         .shadow(color: .black.opacity(0.6), radius: 12, y: 6)

@@ -279,8 +279,11 @@ work, M a few days, L a week or more.
       Not yet: Wait for Me (the band holds until you play the chord), and a part mode that voices
       what you hold the same way.
 - [x] **Score of a take.** The score switch in the transport shows the take opened as a grand staff
-      above the keys, with its chords named, following playback (scroll it when stopped; the
-      practice loop is shaded). Only files with a beat to write on: a tempo, and a time signature
+      above the keys, with its chords named, following playback (scroll it when stopped). Its own
+      controls practise a passage: click to place a caret on a beat, mark Start and End (or mark
+      as it plays), Loop round it, and slow it to ×0.5 or ×0.25, the score with it. Large print for
+      a reader with low vision: the Aa menu (or ⌘= / ⌘− / ⌘0 in the View menu) draws it up to three
+      times as large, as large as the window fits, and High Contrast draws it white on black, heavier. Only files with a beat to write on: a tempo, and a time signature
       or notes on a sixteenth or triplet grid, as from a sequencer or notation program. Takes
       recorded with the metronome on now keep the click's tempo and meter, so they qualify; a
       free take, or a file with no tempo, says why it cannot be shown and plays as before. Read-

@@ -87,12 +87,13 @@ enum KeyRenderer {
         }
 
         if level > 0.005 {
+            // The deep amber: the light one barely shows on ivory.
             let glow = CGFloat(level)
             context.fill(shape, with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: Palette.accent.opacity(0.85 * glow), location: 0),
-                    .init(color: Palette.accent.opacity(0.35 * glow), location: 0.45),
-                    .init(color: Palette.accent.opacity(0), location: 0.9),
+                    .init(color: Palette.accentDeep.opacity(0.95 * glow), location: 0),
+                    .init(color: Palette.accentDeep.opacity(0.6 * glow), location: 0.5),
+                    .init(color: Palette.accentDeep.opacity(0), location: 0.95),
                 ]),
                 startPoint: CGPoint(x: body.midX, y: body.minY),
                 endPoint: CGPoint(x: body.midX, y: body.maxY)))

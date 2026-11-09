@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if let path = DebugLaunchOptions.snapshotPath {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Self.snapshot(to: path) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + DebugLaunchOptions.snapshotDelay) { Self.snapshot(to: path) }
         }
         // Give the window a dark appearance and transparent title bar so the
         // background gradient runs edge to edge behind the traffic lights.
@@ -44,10 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Draws the main window into a PNG from inside the app, which needs no screen-recording
-    /// permission (see HK_SNAPSHOT).
+    /// permission (see HK_SNAPSHOT), at twice its size in points, as a Retina screen shows it.
     @MainActor private static func snapshot(to path: String) {
-        guard let view = NSApp.windows.first(where: { $0.isVisible })?.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        guard let view = NSApp.windows.first(where: { $0.isVisible })?.contentView else { return }
+        let size = view.bounds.size
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = size
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
