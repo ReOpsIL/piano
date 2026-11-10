@@ -9,6 +9,7 @@ import SwiftUI
 /// tabs, pedals and keys are where the hand left them.
 struct RootView: View {
     @Environment(EngineController.self) private var controller
+    @AppStorage(FretboardSettings.modeKey) private var fretboardMode = "off"
 
     var body: some View {
         VStack(spacing: 12) {
@@ -22,6 +23,13 @@ struct RootView: View {
             if controller.score.isShown {
                 ScoreStrip()
                     .layoutPriority(0.5)
+            }
+            // A guitar neck showing what is played, when the player turns it on. It grows with
+            // the window, after the score.
+            if FretboardSettings.mode(fretboardMode) != .off {
+                FretboardView()
+                    .frame(minHeight: 96, idealHeight: 140, maxHeight: 190)
+                    .layoutPriority(0.4)
             }
             PedalRow()
             KeyboardView()

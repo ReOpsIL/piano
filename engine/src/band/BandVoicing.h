@@ -7,6 +7,9 @@
  * uses the first-position shapes where a key has one, because open strings are most of what makes
  * a folk or Spanish guitar ring. Jazz uses four-note grips with colour, and Shell keeps only the
  * lowest three strings of those, the root, third and seventh of a big-band rhythm player.
+ *
+ * The app's fretboard ports these tables (app/Sources/Fretboard/BandGrips.swift) so it shows the
+ * shapes the band plays: change both together.
  */
 #pragma once
 

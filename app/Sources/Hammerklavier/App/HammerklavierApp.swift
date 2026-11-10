@@ -61,6 +61,8 @@ struct HammerklavierApp: App {
                     .disabled(!score.isShown || score.scale == 1)
                 Toggle("High-Contrast Score", isOn: Binding(get: { score.isHighContrast }, set: { _ in score.toggleHighContrast() }))
                 Divider()
+                Menu("Fretboard") { FretboardMenuItems() }
+                Divider()
             }
             CommandMenu("Play") {
                 Button("All Notes Off") { controller.allNotesOff() }

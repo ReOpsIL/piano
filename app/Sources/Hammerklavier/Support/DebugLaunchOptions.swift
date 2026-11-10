@@ -1,4 +1,5 @@
 import Foundation
+import Fretboard
 
 /// Launch-environment hooks for unattended UI screenshots of debug builds.
 ///
@@ -31,6 +32,8 @@ import Foundation
 ///                              and goes round it; HK_SCORE_SCALE=2 draws it at twice the size,
 ///                              HK_SCORE_CONTRAST=1 in high contrast
 ///     HK_THEME=ivory           draw in this colour theme (see Theme.all)
+///     HK_FRETBOARD=solo        show the fretboard in this mode (solo, chords); HK_FRETBOARD_TUNING=bass4
+///                              in this tuning (see Tuning.all), HK_FRETBOARD_LEFT=1 left-handed
 ///     HK_ASSISTANT=1           open the assistant's drawer; HK_ASSISTANT=settings opens its settings too
 ///     HK_ASSISTANT_PROMPT=/p   write the assistant's system prompt and tools to this file
 ///     HK_SNAPSHOT=/path.png    after six seconds (HK_SNAPSHOT_AFTER), draw the window into this file
@@ -110,6 +113,14 @@ enum DebugLaunchOptions {
 
     /// A colour theme by id (graphite, midnight, walnut, stageBlack, ivory, paper, daylight).
     static var theme: String? { value("HK_THEME") }
+
+    /// The fretboard's mode for this run (HK_FRETBOARD=solo or chords), without saving it.
+    static var fretboardMode: FretboardMode? { value("HK_FRETBOARD").flatMap(FretboardMode.init(rawValue:)) }
+
+    /// The fretboard's tuning for this run, by id (HK_FRETBOARD_TUNING), without saving it.
+    static var fretboardTuning: String? { value("HK_FRETBOARD_TUNING") }
+
+    static var fretboardLeftHanded: Bool { value("HK_FRETBOARD_LEFT") == "1" }
 
     /// A passage of the take to mark and go round, in seconds.
     static var section: (Double, Double)? {
