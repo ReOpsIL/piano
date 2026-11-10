@@ -46,7 +46,10 @@ final class AssistantTools {
          "required": .array(required.map(JSONValue.string)), "additionalProperties": false]
     }
 
-    static let definitions: [ToolDefinition] = [
+    /// Every tool, the takes' last (`AssistantTools+Takes`).
+    static let definitions: [ToolDefinition] = setupDefinitions + takeDefinitions
+
+    private static let setupDefinitions: [ToolDefinition] = [
         ToolDefinition(
             name: "get_state",
             description: "The whole setup: each part's sound, instrument and layout, Morph, the band and Dream, and the player's own band charts.",
@@ -185,7 +188,9 @@ final class AssistantTools {
             case "set_band": return try setBand(controller, args)
             case "set_dream": return try setDream(controller, args)
             case "transport": return try transport(controller, args)
-            default: return .failure("There is no tool called \(call.function.name).")
+            default:
+                if let outcome = try await runTakeTool(call.function.name, controller, args) { return outcome }
+                return .failure("There is no tool called \(call.function.name).")
             }
         } catch let problem as ToolProblem {
             return .failure(problem.message)
@@ -473,7 +478,7 @@ final class AssistantTools {
     }
 
     /// A library item by name: exact first, then the one name that contains it.
-    private func item(named name: String, _ controller: EngineController) throws -> LibraryItem {
+    func item(named name: String, _ controller: EngineController) throws -> LibraryItem {
         let items = controller.library.items
         if let exact = items.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return exact }
         let folded = LibrarySearch.fold(name)

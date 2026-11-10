@@ -719,6 +719,68 @@ TEST_CASE("playback: it stops by itself at the end and can be recorded") {
     CHECK(notes == 1);
 }
 
+TEST_CASE("playback: a track with a part marker plays on that part alone, past its key range") {
+    CHECK(hk::partFromMarker("hk:part=lower", 13) == 1 + HK_PART_LOWER);
+    CHECK(hk::partFromMarker("hk:part=band-drums", 18) == 1 + HK_PART_BAND_DRUMS);
+    CHECK(hk::partFromMarker("hk:part=nowhere", 15) == 0);
+    CHECK(hk::partFromMarker("Piano", 5) == 0);
+
+    // Division 480. Track 1 has no marker: its C5 goes through the keys. Track 2 names Lower and
+    // plays the same C5, which is above Lower's keys (up to B3) but must sound there all the same.
+    const std::vector<uint8_t> file = {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 1, 0, 2, 0x01, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 13,
+        0x00, 0x90, 72, 100, 0x83, 0x60, 0x80, 72, 0, 0x00, 0xFF, 0x2F, 0x00,
+        'M', 'T', 'r', 'k', 0, 0, 0, 30,
+        0x00, 0xFF, 0x01, 13, 'h', 'k', ':', 'p', 'a', 'r', 't', '=', 'l', 'o', 'w', 'e', 'r',
+        0x00, 0x90, 72, 100, 0x83, 0x60, 0x80, 72, 0, 0x00, 0xFF, 0x2F, 0x00,
+    };
+    std::vector<hk::TimedMessage> parsed;
+    CHECK(hk::parseMidiFile(file.data(), file.size(), parsed));
+    CHECK(parsed.size() == 4);
+    int marked = 0;
+    for (const hk::TimedMessage& m : parsed) marked += m.part == 1 + HK_PART_LOWER;
+    CHECK(marked == 2);
+
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    engine.applyPartPreset(HK_PART_LOWER, factoryPreset("Gospel"));
+    hk::PartSettings main = engine.partSettings(HK_PART_MAIN);
+    main.keyLow = 60;
+    engine.setPart(HK_PART_MAIN, main);
+    engine.setPart(HK_PART_LOWER, enabledPart(engine, HK_PART_LOWER));
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    engine.startPlayback();
+    std::vector<float> out;
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 1);
+    CHECK(engine.partStatus(HK_PART_LOWER).activeVoices >= 1);
+
+    // Stopped halfway, both are let go.
+    engine.stopPlayback();
+    renderSeconds(engine, 3.0, out);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 0);
+    CHECK(engine.partStatus(HK_PART_LOWER).activeVoices == 0);
+}
+
+TEST_CASE("playback: a marked track for a part that is off is silent, and nothing hangs") {
+    const std::vector<uint8_t> file = {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 34,
+        0x00, 0xFF, 0x01, 15, 'h', 'k', ':', 'p', 'a', 'r', 't', '=', 'c', 'o', 'u', 'p', 'l', 'e', 'd',
+        0x00, 0x90, 60, 100, 0x83, 0x60, 0x80, 60, 0, 0x00, 0xFF, 0x2F, 0x00,
+    };
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    CHECK(engine.loadSequence(file.data(), file.size()));
+    engine.startPlayback();
+    std::vector<float> out;
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.status().activeVoices == 0);
+    renderSeconds(engine, 1.0, out);
+    CHECK(!engine.isPlaying());
+}
+
 TEST_CASE("playback: a loaded sequence can be replaced") {
     const std::vector<hk::TimedMidi> first = {{0, 0x90, 60, 100}, {48000, 0x80, 60, 0}};
     const std::vector<hk::TimedMidi> second = {{0, 0x90, 72, 100}, {96000, 0x80, 72, 0}};

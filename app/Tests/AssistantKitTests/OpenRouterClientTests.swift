@@ -40,6 +40,25 @@ final class OpenRouterClientTests: XCTestCase {
         XCTAssertEqual(system?["content"]?.arrayValue?.first?["cache_control"]?["type"], .string("ephemeral"))
     }
 
+    func testAMessageWithAnImageSendsTextThenAnImageURLPart() throws {
+        let image = ImageData(bytes: Data([1, 2, 3]), mediaType: "image/png")
+        let body = try encoded(ChatRequest(model: "m", messages: [.user("Write this out.", images: [image])]))
+        let parts = try XCTUnwrap(body["messages"]?.arrayValue?.first?["content"]?.arrayValue)
+        XCTAssertEqual(parts.count, 2)
+        XCTAssertEqual(parts[0]["type"], .string("text"))
+        XCTAssertEqual(parts[0]["text"], .string("Write this out."))
+        XCTAssertNil(parts[0]["image_url"])
+        XCTAssertEqual(parts[1]["type"], .string("image_url"))
+        XCTAssertEqual(parts[1]["image_url"]?["url"], .string("data:image/png;base64,AQID"))
+        XCTAssertNil(parts[1]["text"])
+
+        // A saved conversation reads back the same, and its text leaves the image out.
+        let message = ChatMessage.user("Write this out.", images: [image])
+        let back = try JSONDecoder().decode(ChatMessage.self, from: try APIJSON.encoder().encode(message))
+        XCTAssertEqual(back, message)
+        XCTAssertEqual(back.text, "Write this out.")
+    }
+
     func testARequestWithoutToolsHasNoToolChoiceOrFallbacks() throws {
         let body = try encoded(ChatRequest(model: "m", messages: [.user("Hi")]))
         XCTAssertNil(body["tools"])

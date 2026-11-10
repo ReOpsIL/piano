@@ -108,6 +108,7 @@ extension EngineController {
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
         load(takeData: data, name: url.deletingPathExtension().lastPathComponent)
+        loadArrangement(besideTake: url)
         let patchURL = url.deletingPathExtension().appendingPathExtension("hkpatch")
         if let patchData = try? Data(contentsOf: patchURL),
            let patch = try? JSONDecoder().decode(UserPreset.self, from: patchData) {

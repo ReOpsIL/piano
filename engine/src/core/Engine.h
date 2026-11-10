@@ -348,6 +348,8 @@ private:
     void stopPlayer() noexcept;
     /** Lets go of what the sequence holds, its pedals included, and plays on. */
     void releasePlayer() noexcept;
+    /** Plays a sequence event addressed to one part, past the keys (see `PerformanceEvent::part`). */
+    void playToPart(const PerformanceEvent& e) noexcept;
     /** Moves playback to `frame` of the sequence. */
     void seekPlayer(double frame) noexcept;
     /** The loop section in frames of the sequence, if one is set. */
@@ -405,6 +407,9 @@ private:
     int64_t playerFrame_ = 0;
     bool playing_ = false;
     std::array<bool, kNumKeys> playerHeld_{};
+    /** Keys and pedals a sequence holds down on one part directly, to let go of when it stops. */
+    std::array<std::array<bool, kNumKeys>, kNumParts> playerPartHeld_{};
+    std::array<std::array<float, 3>, kNumParts> playerPartPedals_{};
     double playerPosition_ = 0.0;     ///< Frames of the sequence played; it moves at the speed.
     double playerBlockStart_ = 0.0;   ///< Where this block began, for the metronome.
     std::atomic<float> playerSpeed_{1.0f};

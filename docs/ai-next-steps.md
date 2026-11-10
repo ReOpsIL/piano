@@ -182,3 +182,14 @@ tokens (`HK_ASSISTANT_PROMPT=path` writes it out), cached after the first messag
 **Standard requests** for trying a model or a prompt change (each run costs money, so only on
 request): "warmer Rhodes", "jazz trio in F at 120", "rain-like Dream for sleep", "split: bass on the
 left, strings on the right", "make this patch quieter without losing the attack".
+
+## Arranged takes (built 2026-11-10)
+
+The first part of phase 4, by the route of section 3: the model decides, code writes the notes.
+A take (`Arranger.Arrangement`) is tracks of notes in beats, each with a part and a sound. The
+model writes notes in a compact note text only to transcribe (pictures, PDFs) or compose; every
+change that a rule can make is an `edit_take` operation. Files the player attaches are theirs:
+MusicXML and MIDI are read exactly, pictures and PDF pages go to the model as images. A take plays
+through the take player, so the score, speed, loop and fretboard work on it, and saves as `.mid`
+(any program), `.hkpatch` and `.hktake`. Still to come: the Song document's sections and the
+timeline.

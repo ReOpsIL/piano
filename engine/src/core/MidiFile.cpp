@@ -82,6 +82,7 @@ struct TickMessage {
     size_t order;  ///< Keeps same-tick messages in file order.
     uint8_t status, data1, data2;
     int32_t track = 0;
+    uint8_t part = 0;  ///< From the track's part marker; 0 for the keys.
 };
 
 /** What a score needs from a file's meta events, besides the tempo. */
@@ -105,6 +106,7 @@ bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<ui
     uint64_t tick = 0;
     uint8_t running = 0;
     const size_t first = out.size();
+    uint8_t part = 0;
     while (r.position < end && !r.failed) {
         tick += r.variableLength();
         uint8_t status = r.byte();
@@ -130,6 +132,10 @@ bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<ui
                 // caller moves on to the next track.
                 out.resize(first);
                 return true;
+            } else if (type == 0x01 && r.length - r.position >= size &&
+                       partFromMarker(reinterpret_cast<const char*>(r.data + r.position), size) != 0) {
+                part = partFromMarker(reinterpret_cast<const char*>(r.data + r.position), size);
+                r.skip(size);
             } else {
                 r.skip(size);
             }
@@ -153,10 +159,27 @@ bool readTrack(Reader& r, size_t end, std::vector<TickMessage>& out, std::map<ui
         const uint8_t second = dataBytes(status) == 2 ? r.byte() : 0;
         out.push_back({tick, out.size(), status, first, second, track});
     }
+    // The marker names the part for the whole track, wherever in it the marker stands.
+    for (size_t i = first; i < out.size(); ++i) out[i].part = part;
     return !r.failed;
 }
 
 }  // namespace
+
+uint8_t partFromMarker(const char* text, size_t length) {
+    static constexpr std::string_view kPrefix = "hk:part=";
+    static constexpr std::array<std::string_view, 8> kNames = {
+        "main", "lower", "coupled", "pedal", "band-guitar", "band-bass", "band-drums", "band-keys"};
+    if (text == nullptr) return 0;
+    std::string_view marker(text, length);
+    while (!marker.empty() && (marker.back() == ' ' || marker.back() == '\0')) marker.remove_suffix(1);
+    if (marker.substr(0, kPrefix.size()) != kPrefix) return 0;
+    marker.remove_prefix(kPrefix.size());
+    for (size_t i = 0; i < kNames.size(); ++i) {
+        if (marker == kNames[i]) return static_cast<uint8_t>(i + 1);
+    }
+    return 0;
+}
 
 std::vector<uint8_t> encodeMidiFile(const TimedMidi* messages, size_t count, double sampleRate, double bpm,
                                     int32_t beatsPerBar) {
@@ -262,7 +285,7 @@ bool parseMidiFile(const uint8_t* bytes, size_t length, std::vector<TimedMessage
             ++nextTempo;
         }
         advance(m.tick);
-        out.push_back({seconds, m.status, m.data1, m.data2});
+        out.push_back({seconds, m.status, m.data1, m.data2, m.part});
     }
     return true;
 }
@@ -363,7 +386,7 @@ Sequence makeSequence(const std::vector<TimedMessage>& messages, double sampleRa
         const uint8_t kind = m.status & 0xF0;
         const float value = static_cast<float>(m.data2) / 127.0f;
         const auto add = [&](PerformanceEvent::Type type, uint8_t index, float v) {
-            sequence.events.push_back({frame, PerformanceEvent{type, index, v}});
+            sequence.events.push_back({frame, PerformanceEvent{type, index, v, m.part}});
         };
         if ((kind == 0x90 || kind == 0x80) && m.data1 >= 21 && m.data1 <= 108) {
             const auto key = static_cast<uint8_t>(m.data1 - 21);

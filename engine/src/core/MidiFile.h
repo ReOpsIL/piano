@@ -22,7 +22,16 @@ namespace hk {
 struct TimedMessage {
     double seconds = 0.0;
     uint8_t status = 0, data1 = 0, data2 = 0;
+    uint8_t part = 0;  ///< 1 + the part its track names with a part marker; 0 for the keys.
 };
+
+/**
+ * A track that carries the text event `hk:part=NAME` is played by that part alone: `main`,
+ * `lower`, `coupled`, `pedal`, `band-guitar`, `band-bass`, `band-drums` or `band-keys`. That is how
+ * an arranged take gives each of its tracks a sound of its own. Other programs show the marker as
+ * text and play the file as usual. Returns 1 + the part, or 0 if `text` is not a marker.
+ */
+uint8_t partFromMarker(const char* text, size_t length);
 
 /**
  * Encodes a take as a Standard MIDI File. With `bpm` above 0 the take was played to the click at

@@ -40,13 +40,19 @@ public struct ChatMessage: Sendable, Equatable, Codable {
         ChatMessage(role: .tool, content: .text(text), toolCallID: callID)
     }
 
-    /// The message's text, joined if it is in parts.
+    /// The message's text, joined if it is in parts (images left out).
     public var text: String? {
         switch content {
         case .text(let text): text
-        case .parts(let parts): parts.map(\.text).joined()
+        case .parts(let parts): parts.compactMap(\.text).joined()
         case nil: nil
         }
+    }
+
+    /// A message from the player with pictures: the text first, then each image.
+    public static func user(_ text: String, images: [ImageData]) -> ChatMessage {
+        guard !images.isEmpty else { return .user(text) }
+        return ChatMessage(role: .user, content: .parts([ContentPart(text: text)] + images.map(ContentPart.init(image:))))
     }
 
     enum CodingKeys: String, CodingKey {
@@ -57,7 +63,7 @@ public struct ChatMessage: Sendable, Equatable, Codable {
     }
 }
 
-/// A message's content: plain text, or text parts, which can carry a cache breakpoint.
+/// A message's content: plain text, or parts (text, which can carry a cache breakpoint, and images).
 public enum MessageContent: Sendable, Equatable, Codable {
     case text(String)
     case parts([ContentPart])
@@ -80,10 +86,25 @@ public enum MessageContent: Sendable, Equatable, Codable {
     }
 }
 
-/// A text part of a message.
+/// A picture to send, as a data URL ("data:image/png;base64,…"). Every model that reads images
+/// on OpenRouter takes them this way, in an `image_url` part.
+public struct ImageData: Sendable, Equatable, Codable {
+    public var url: String
+
+    public init(url: String) { self.url = url }
+
+    /// Encodes image bytes of a type such as "image/png" or "image/jpeg".
+    public init(bytes: Data, mediaType: String) {
+        url = "data:\(mediaType);base64,\(bytes.base64EncodedString())"
+    }
+}
+
+/// A part of a message: text, or an image.
 public struct ContentPart: Sendable, Equatable, Codable {
+    /// "text" or "image_url".
     public var type = "text"
-    public var text: String
+    public var text: String?
+    public var image: ImageData?
     /// Marks the end of a prefix to cache: everything up to and including this part.
     public var cacheControl: CacheControl?
 
@@ -92,8 +113,14 @@ public struct ContentPart: Sendable, Equatable, Codable {
         self.cacheControl = cacheControl
     }
 
+    public init(image: ImageData) {
+        type = "image_url"
+        self.image = image
+    }
+
     enum CodingKeys: String, CodingKey {
         case type, text
+        case image = "image_url"
         case cacheControl = "cache_control"
     }
 }

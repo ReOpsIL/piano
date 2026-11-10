@@ -117,6 +117,8 @@ final class EngineController {
     let take = TakeModel()
     /// The take opened, as a score above the keys.
     let score = ScoreModel()
+    /// The take the assistant is arranging.
+    let arrangement = ArrangementModel()
     /// The colour theme the window is drawn in.
     let appearance = ThemeStore()
     /// The chat that designs sounds and sets up the band and Dream.

@@ -162,6 +162,13 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   them in `ScoreModel`, and draws them in `Views/Score/ScoreStrip` with Bravura (SIL OFL, in
   `Resources/Fonts`). Its large-print size and high contrast are in `ScoreModel`; the strip draws
   at the size chosen or as large as its height fits, so everything drawn in points scales with it. A file needs a beat to be shown: a tempo, and a meter or notes on the grid.
+- `app/Sources/Fretboard/`: where a guitarist plays what is held, pure Swift and tested in
+  `app/Tests/FretboardTests`. `Tuning` (standard and bass match the engine's guitars), `Fingering`
+  (a line by Viterbi over strings and hand positions; notes off the neck move by octaves, marked),
+  `GripChooser` (a chord as a grip). `BandGrips` is a port of `BandVoicing`'s tables, so the
+  fretboard and the band play the same shapes: change both together. The app draws it in
+  `Views/Visualizer/FretboardView`, off by default, from the keys the poll already reads and the
+  score's next notes; its settings are `@AppStorage` (`FretboardSettings`).
 - `app/Sources/AssistantKit/`: the assistant's connection to models through OpenRouter (Chat
   Completions, streamed), Foundation only, tested in `app/Tests/AssistantKitTests` without a
   network. Plan: `docs/ai-next-steps.md`. Requests are encoded with sorted keys (`APIJSON`) so a
@@ -179,6 +186,19 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   the Keychain. `HK_ASSISTANT=1` opens the drawer and `HK_ASSISTANT_PROMPT=path` writes the prompt.
   A new tool needs a definition, a case in `run`, a status line in `AssistantPanel.toolTitle`, and
   must go through the controller like the controls do.
+  - Takes the assistant arranges: `AssistantTools+Takes` (write, read, edit, play, save), held in
+    `ArrangementModel` and played, saved and exported by `EngineController+Arrangement` (a take is
+    `.mid`, `.hkpatch` and `.hktake`). `AssistantAttachment` reads what the player attaches: pictures
+    and PDF pages go to the model as images, text as text, and MusicXML and MIDI are read exactly
+    and become the take. The model writes notes only to transcribe or compose; everything done by
+    rule (key, swing, hands, simplify, comping) is an `edit_take` operation.
+- `app/Sources/Arranger/`: music as tracks of notes in beats, pure Swift and tested in
+  `app/Tests/ArrangerTests`. `NoteText` is the compact note text the model reads and writes
+  (checked bar by bar); `ChordSymbol`/`ChordChart`; `Transforms` (transpose, key and mode, swing,
+  stretch, quantize, hands, simplify, chord detection, comping); `MusicXMLReader`; `MidiWriter`,
+  which marks each track's part with the text event `hk:part=NAME`. The engine's player sends a
+  marked track's notes straight to that part, past its key range (`Engine::playToPart`); unmarked
+  files play through the keys exactly as before.
 - `tools/analysis/`: Python calibration tooling. `reference/` holds the manifest and licences
   only; the audio is gitignored.
 

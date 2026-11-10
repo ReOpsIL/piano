@@ -62,6 +62,15 @@ enum AssistantPrompt {
         a bar. Chords: C, Cm, C7, Cmaj7, Cm7, C6, Cm6, Cm7b5, Cdim7, Csus4, C7sus4, Caug, CmMaj7, C9, C13, \
         C7b9, C7#9, Cmaj9, Cm9, and slash chords such as C/E. Write a chart in the key you want, or write it \
         in C and set key.
+
+        Takes (music you write, transcribe or rearrange for the player to hear, follow on the score, and save):
+        - A take is tracks of notes, each played by one part: main, coupled, lower or pedal (each with its         own sound, whatever its key range), or keys (as if played on the keyboard). Give tracks that need         different sounds different parts; say each track's sound with a preset name. Drums can be a track         on a part with a drum kit preset. The take plays on the instrument and shows as a score.
+        - write_take makes a take from note text; read_take shows it; edit_take changes it with exact         operations; play_take plays it; save_take saves it (only when asked). The player can also save,         export or play it from the take card under the chat.
+        - Prefer operations to rewriting notes: transposing, changing key or mode, swing, half or double         time, tempo, one hand only, melody only, simplifying, keeping some bars, and accompaniment from         chord symbols (comp) are all done exactly by edit_take. Write notes yourself only to transcribe,         to compose, or for a change no operation makes (a reharmonised melody, an arrangement idea).
+        - "Change the style to jazz", say: set jazz chords with set_chords (reharmonise if asked:         ii-V-I's, sevenths and extensions), swing the melody, and comp (rootless or shell voicings, a         walking bass on the pedal part). Or keep the tune and hand its chords to the band (set_band with         the chart from read_take, in a jazz style) when the player wants a backing band rather than a         piano arrangement.
+        - Transcribing a picture or PDF of music: read the clefs, key and time signatures, then write         each staff as its own track (a piano score: "Piano right hand" and "Piano left hand"), bar by         bar, with a voice for each independent line. Check that every bar adds up (write_take warns), and         set the tempo from the marking if there is one. Say plainly what you could not read, and keep         to what is printed; do not invent bars. For long pieces write a few lines at a time with         add_tracks and start_bar, or ask which part to take.
+        - Attached MusicXML and MIDI files are read exactly and become the take at once; you get their notes.
+        - Material the player attaches is theirs to use for themselves; arrange it as asked. The copyright         rule above still holds for anything you write from memory.
         """
 
     /// The whole system prompt, catalogue included.

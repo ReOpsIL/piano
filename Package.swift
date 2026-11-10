@@ -7,6 +7,11 @@
 //                        to Swift through the plain-C header engine/include/hk_engine.h.
 //  * ChordTheory       — chord naming, pure Swift (app/Sources/ChordTheory).
 //  * Notation          — a MIDI file's notes as a score, pure Swift (app/Sources/Notation).
+//  * Fretboard         — tunings, fingerings for a line and grips for a chord on a guitar or
+//                        bass, pure Swift (app/Sources/Fretboard).
+//  * Arranger          — music as tracks of notes in beats: the assistant's note text, chord
+//                        symbols, MusicXML reading, changes (key, rhythm, hands, comping) and MIDI
+//                        writing, pure Swift (app/Sources/Arranger).
 //  * AssistantKit      — the assistant's connection to models through OpenRouter, Foundation only
 //                        (app/Sources/AssistantKit).
 //  * Hammerklavier     — the SwiftUI macOS front end (app/Sources/Hammerklavier).
@@ -50,6 +55,28 @@ let package = Package(
             dependencies: ["Notation"],
             path: "app/Tests/NotationTests"
         ),
+        // Where a guitarist plays a line or grips a chord, with no dependencies but chord naming.
+        .target(
+            name: "Fretboard",
+            dependencies: ["ChordTheory"],
+            path: "app/Sources/Fretboard"
+        ),
+        .testTarget(
+            name: "FretboardTests",
+            dependencies: ["Fretboard"],
+            path: "app/Tests/FretboardTests"
+        ),
+        // Takes the assistant arranges, with no dependencies but chord naming.
+        .target(
+            name: "Arranger",
+            dependencies: ["ChordTheory"],
+            path: "app/Sources/Arranger"
+        ),
+        .testTarget(
+            name: "ArrangerTests",
+            dependencies: ["Arranger"],
+            path: "app/Tests/ArrangerTests"
+        ),
         // The assistant's model client, with no app dependencies, so its tests build in seconds.
         .target(
             name: "AssistantKit",
@@ -72,7 +99,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory", "Notation", "AssistantKit"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard"],
             path: "app/Sources/Hammerklavier",
             resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
         ),

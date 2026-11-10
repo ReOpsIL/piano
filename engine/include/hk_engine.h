@@ -403,7 +403,12 @@ int32_t hk_midi_file_read_score(const uint8_t* bytes, int32_t length, hk_score_n
 /* MIDI playback (any thread except audio)                             */
 /* ------------------------------------------------------------------ */
 
-/** Loads a Standard MIDI File, format 0 or 1. @return False if it cannot be read. */
+/**
+ * Loads a Standard MIDI File, format 0 or 1. A track holding the text event `hk:part=NAME` (main,
+ * lower, coupled, pedal, band-guitar, band-bass, band-drums, band-keys) is played by that part
+ * alone, whatever its key range, if the part is on; other tracks go through the keys as played.
+ * @return False if it cannot be read.
+ */
 bool hk_engine_player_load(hk_engine* engine, const uint8_t* bytes, int32_t length);
 /** Plays from the start, through the same path as live playing, so it can itself be recorded. */
 void hk_engine_player_play(hk_engine* engine);

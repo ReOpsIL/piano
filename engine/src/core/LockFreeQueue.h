@@ -90,6 +90,12 @@ struct PerformanceEvent {
     Type type = Type::NoteOn;
     uint8_t index = 0;   ///< MIDI note, or pedal id.
     float value = 0.0f;  ///< Velocity or pedal position.
+    /**
+     * Who plays it. 0, as everything live, goes through the keys: the splits, layers and
+     * performers. A take's arranged tracks name a part instead (1 + `hk_part`), and their notes go
+     * straight to that part, whatever its key range, so each track keeps its own sound.
+     */
+    uint8_t part = 0;
 };
 
 }  // namespace hk

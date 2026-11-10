@@ -42,6 +42,19 @@ performing. Plan: `docs/ai-next-steps.md`.
       load presets, set parts, audition (an offline render, measured), play a preview, save (asks
       first), set the band and Dream, start and stop them. Undo takes a whole request back. Not yet:
       the Song document and timeline (phase 4 of the plan).
+- [ ] **Arranged takes (built 2026-11-10, to be tried with a real key).** Attach music to the chat
+      (drop, paperclip or paste: a picture or screenshot of a score, a PDF, a text chart, MusicXML
+      or MIDI) and the assistant makes a take of it: transcribed from pictures by the model, read
+      exactly from MusicXML and MIDI. Each track plays on its own part and sound, and the take
+      shows as a score. Changes are exact operations: key and mode, tempo, swing, half or double
+      time, one hand, melody only, simplify (three levels), some bars, and accompaniment from the
+      chord symbols (block, shell, rootless, ballad, stride, bossa, arpeggio, walking bass). Saved
+      in Takes or exported as a MIDI file from the take card. Not yet: repeats and endings in
+      MusicXML are played once as written; reading a dense piano score from a picture is the
+      model's best effort, so check it on the score.
+- [x] **Fretboard (2026-11-10).** An optional guitar or bass neck above the pedals: Solo Line lights
+      the notes held at a playable fingering, with a playing take's next notes, and Chords shows the
+      chord held as a grip, in the band guitarist's shapes. Seven tunings, left-handed, off by default.
 
 **Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
 depend on what the engine can do, and every physics change means re-checking them. Real-time

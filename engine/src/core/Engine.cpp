@@ -940,7 +940,52 @@ void Engine::stopPlayer() noexcept {
     releasePlayer();
 }
 
+void Engine::playToPart(const PerformanceEvent& e) noexcept {
+    const auto p = static_cast<size_t>(e.part - 1);
+    if (p >= routes_.size() || e.index >= kNumKeys) return;
+    PartRoute& route = routes_[p];
+    // A take written for other programs keeps each part on a channel of its own.
+    const auto channel = static_cast<uint8_t>(p + 1);
+    const auto midi = static_cast<uint8_t>(e.index + HK_FIRST_KEY);
+    switch (e.type) {
+        case PerformanceEvent::Type::NoteOn:
+            if (route.part == nullptr || !route.live) return;
+            if (playerPartHeld_[p][e.index]) stopKey(route, e.index);  // struck again with no release between
+            playerPartHeld_[p][e.index] = true;
+            startKey(route, controls_[p], e.index, e.value);
+            capture_.addMidi(static_cast<uint8_t>(0x90 | channel), midi,
+                             static_cast<uint8_t>(std::clamp(std::lround(e.value * 127.0f), 1L, 127L)));
+            break;
+        case PerformanceEvent::Type::NoteOff:
+            if (!playerPartHeld_[p][e.index]) return;
+            playerPartHeld_[p][e.index] = false;
+            if (route.part != nullptr) stopKey(route, e.index);
+            capture_.addMidi(static_cast<uint8_t>(0x80 | channel), midi, 0);
+            break;
+        case PerformanceEvent::Type::Pedal:
+            if (e.index >= playerPartPedals_[p].size()) return;
+            playerPartPedals_[p][e.index] = e.value;
+            if (route.part != nullptr && route.live) route.part->setPedal(static_cast<Pedal>(e.index), e.value);
+            break;
+        default:
+            break;
+    }
+}
+
 void Engine::releasePlayer() noexcept {
+    // What the sequence played on parts directly: those notes and pedals, and nothing else.
+    for (size_t p = 0; p < routes_.size(); ++p) {
+        for (int32_t k = 0; k < kNumKeys; ++k) {
+            if (playerPartHeld_[p][static_cast<size_t>(k)]) {
+                playToPart({PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(k), 0.0f, static_cast<uint8_t>(p + 1)});
+            }
+        }
+        for (uint8_t pedal = 0; pedal < playerPartPedals_[p].size(); ++pedal) {
+            if (playerPartPedals_[p][pedal] > 0.0f) {
+                playToPart({PerformanceEvent::Type::Pedal, pedal, 0.0f, static_cast<uint8_t>(p + 1)});
+            }
+        }
+    }
     for (int32_t k = 0; k < kNumKeys; ++k) {
         if (playerHeld_[static_cast<size_t>(k)]) {
             dispatch({PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(k), 0.0f});
@@ -995,12 +1040,19 @@ void Engine::updatePlayer() noexcept {
     const std::vector<SequenceEvent>& events = sequence_->events;
     while (playerIndex_ < events.size() && static_cast<double>(events[playerIndex_].frame) < blockEnd) {
         const PerformanceEvent& e = events[playerIndex_].event;
+        ++playerIndex_;
+        const bool ownPart = e.part != 0 && (e.type == PerformanceEvent::Type::NoteOn ||
+                                             e.type == PerformanceEvent::Type::NoteOff ||
+                                             e.type == PerformanceEvent::Type::Pedal);
+        if (ownPart) {
+            playToPart(e);
+            continue;
+        }
         if (e.type == PerformanceEvent::Type::NoteOn) playerHeld_[e.index] = true;
         if (e.type == PerformanceEvent::Type::NoteOff) playerHeld_[e.index] = false;
         fromPlayer_ = true;
         dispatch(e);
         fromPlayer_ = false;
-        ++playerIndex_;
     }
     playerPosition_ += advance;
     playerFrame_ = static_cast<int64_t>(playerPosition_);
@@ -1430,7 +1482,9 @@ void Engine::publishMonitoring(float renderSeconds, int32_t frames) noexcept {
             if (route.live) level = std::max(level, route.part->keyLevel(i));
         }
         statKeyLevel_[k].store(level, std::memory_order_relaxed);
-        statKeyHeld_[k].store(keyHeld_[k] ? 1 : 0, std::memory_order_relaxed);
+        bool held = keyHeld_[k];
+        for (const auto& part : playerPartHeld_) held = held || part[k];
+        statKeyHeld_[k].store(held ? 1 : 0, std::memory_order_relaxed);
     }
 }
 
