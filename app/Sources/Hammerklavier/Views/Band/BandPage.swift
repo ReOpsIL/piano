@@ -144,11 +144,11 @@ struct BandPage: View {
                      sections: [("", BandKeyCycle.allCases.map { ($0.rawValue, $0.title) })],
                      selected: band.keyCycle.rawValue) { band.setKeyCycle(BandKeyCycle(rawValue: $0) ?? .off) }
                 .help("Moves through the keys each time round, so a form gets played in all twelve.")
-            BandMenu(title: "", value: band.playsIntro ? "Intro: Last 4 Bars" : "Intro: None", id: "band-intro", width: 150,
+            BandMenu(title: "", value: band.playsIntro ? "Intro: Last 4 Bars" : "Intro: None", id: "band-intro", width: 170,
                      sections: [("", [(0, "Intro: None"), (1, "Intro: Last 4 Bars")])],
                      selected: band.playsIntro ? 1 : 0) { band.setPlaysIntro($0 == 1) }
                 .help("Begin with the chart's last four bars, as a band brings a tune in. Not with a lesson or marked bars, or on a chart of fewer than eight bars.")
-            BandMenu(title: "", value: band.endsWithTag ? "Ending: Tag" : "Ending: Last Chord", id: "band-ending", width: 150,
+            BandMenu(title: "", value: band.endsWithTag ? "Ending: Tag" : "Ending: Last Chord", id: "band-ending", width: 170,
                      sections: [("", [(0, "Ending: Last Chord"), (1, "Ending: Tag")])],
                      selected: band.endsWithTag ? 1 : 0) { band.setEndsWithTag($0 == 1) }
                 .help("End with a tag: the last four bars twice more, then the last chord. Not with a lesson or marked bars, or on a chart of fewer than eight bars.")

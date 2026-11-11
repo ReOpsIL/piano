@@ -53,6 +53,8 @@ struct MIDIIndicator: View {
 private struct KeyboardPanel: View {
     @Environment(EngineController.self) private var controller
     let names: [String]
+    /// Set when Yours was chosen with nothing to fit it to: a fit needs a keyboard to play.
+    @State private var asksForKeyboard = false
 
     var body: some View {
         let model = controller.midiSettings
@@ -74,7 +76,8 @@ private struct KeyboardPanel: View {
                 .foregroundStyle(Palette.textTertiary)
 
             Picker("Touch", selection: Binding(get: { model.touch.kind }, set: { kind in
-                if kind == .fitted, !model.hasFit { model.startFit() } else { model.choose(kind) }
+                guard kind == .fitted, !model.hasFit else { asksForKeyboard = false; model.choose(kind); return }
+                if names.isEmpty { asksForKeyboard = true } else { model.startFit() }
             })) {
                 ForEach(KeyboardTouch.Kind.allCases, id: \.self) { kind in
                     Text(kind.title).tag(kind)
@@ -82,6 +85,13 @@ private struct KeyboardPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+
+            if asksForKeyboard && names.isEmpty {
+                Text("Connect a keyboard to fit the touch to your playing.")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(alignment: .top, spacing: 12) {
                 TouchCurve(table: model.touch.table(), last: model.lastKey?.raw)
@@ -106,6 +116,7 @@ private struct KeyboardPanel: View {
             } else {
                 Button(model.hasFit ? "Fit to My Playing Again…" : "Fit to My Playing…", action: model.startFit)
                     .disabled(names.isEmpty)
+                    .help(names.isEmpty ? "Connect a keyboard to fit the touch to your playing." : "Play a few notes softly, normally and loudly, and the touch is fitted to them.")
             }
 
             Divider()

@@ -40,6 +40,8 @@ struct RootView: View {
         .padding(.bottom, 18)
         .clickThrough()
         .background(background)
+        // Stage View covers the window: what it hides must not be read or pressed by VoiceOver either.
+        .accessibilityHidden(controller.isStageViewOpen)
         .overlay(alignment: .top) {
             if let problem = controller.problem {
                 ProblemBanner(message: problem)
@@ -47,7 +49,7 @@ struct RootView: View {
             }
         }
         // The assistant's drawer, under Stage View, which hides it.
-        .overlay { AssistantOverlay() }
+        .overlay { AssistantOverlay().accessibilityHidden(controller.isStageViewOpen) }
         .overlay { if controller.isStageViewOpen { StageView() } }
         .overlay { LibraryOverlay() }
         .ignoresSafeArea()
