@@ -352,6 +352,7 @@ int main(int argc, char** argv) {
         // These act on what another part plays, which this sweep does not set up. hk_tests covers them.
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::ParticleFreeze || id == ParamId::ParticleRegion) continue;
+        if (id == ParamId::BendRange) continue;  // only heard with the wheel moved
         for (const InstrumentContext& instrument : kInstruments) {
             if (spec.instruments & instrument.mask) {
                 // A patch-wide control does not depend on the instrument: one is enough.

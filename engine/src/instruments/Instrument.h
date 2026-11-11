@@ -39,6 +39,11 @@ public:
     virtual void setTempo(float bpm) noexcept { (void)bpm; }
     /** Swell / expression pedal 0..1 (default 1). */
     virtual void setExpression(float value) noexcept { (void)value; }
+    /**
+     * The pitch wheel, in semitones from no bend (the part has applied the patch's range). An
+     * instrument follows it with `BendGlide`; a piano and a drum kit ignore it, as they cannot bend.
+     */
+    virtual void setPitchBend(float semitones) noexcept { (void)semitones; }
     /** Releases everything with a short fade (instrument switch, panic). */
     virtual void allNotesOff() noexcept = 0;
 

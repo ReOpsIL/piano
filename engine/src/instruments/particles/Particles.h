@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "core/Parameters.h"
+#include "dsp/PitchBend.h"
 #include "dsp/Random.h"
 #include "instruments/Instrument.h"
 
@@ -34,6 +35,7 @@ public:
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
     void setPedal(Pedal pedal, float value) noexcept override;
+    void setPitchBend(float semitones) noexcept override { bend_.setTarget(semitones); }
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
     bool isSilent() const noexcept override { return activeClouds_ == 0 && activeGrains_ == 0; }
@@ -72,6 +74,7 @@ private:
     double fs_;
     Random rng_{0x6A41A5ull};
     std::array<Cloud, kNumKeys> clouds_{};
+    BendGlide bend_;
     std::array<bool, kNumKeys> keyDown_{};
     std::array<Grain, kMaxGrains> grains_{};
     std::vector<float> tables_;  ///< kNumSources tables of kTableSize + 1 samples.

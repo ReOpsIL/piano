@@ -122,7 +122,7 @@ void Particles::spawn(const Cloud& cloud, float gain) noexcept {
     if (slot == nullptr) return;  // the pool is full: this cloud is simply a little thinner
 
     const float spreadCents = params_.get(ParamId::ParticleSpread);
-    double ratio = centsToRatio(spreadCents * rng_.bipolar());
+    double ratio = centsToRatio(spreadCents * rng_.bipolar()) * static_cast<double>(bend_.ratio());
     if (rng_.uniform() < params_.get(ParamId::ParticleShimmer)) ratio *= rng_.uniform() < 0.3 ? 4.0 : 2.0;
     auto source = static_cast<int32_t>(params_.get(ParamId::ParticleSource));
     if (source == kLiveSource && live_ != nullptr && !live_->fed) source = kAloneSource;  // or it would be silent
@@ -175,6 +175,11 @@ void Particles::render(float* left, float* right) noexcept {
     std::fill_n(right, B, 0.0f);
 
     const float blockSeconds = kBlockSize / static_cast<float>(fs_);
+    // Grains already sounding bend with the wheel; new ones start at its pitch (see spawn).
+    const float bendRatio = bend_.step(std::exp(-blockSeconds / BendGlide::kSeconds));
+    if (bendRatio != 1.0f) {
+        for (Grain& grain : grains_) grain.increment *= static_cast<double>(bendRatio);
+    }
     const float density = params_.get(ParamId::ParticleDensity);
     const float sizeSeconds = params_.get(ParamId::ParticleSize) * 1e-3f;
     const float attackStep = blockSeconds / std::max(params_.get(ParamId::ParticleBloom), 0.005f);

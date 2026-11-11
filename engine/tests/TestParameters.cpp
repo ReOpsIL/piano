@@ -255,6 +255,8 @@ TEST_CASE("parameters: every visible parameter audibly changes the sound") {
         const auto id = static_cast<hk::ParamId>(i);
         // These act on what another part plays. "particles: a Live cloud..." covers them.
         if (id == hk::ParamId::ParticleFreeze || id == hk::ParamId::ParticleRegion) continue;
+        // Only heard with the wheel moved. "pitch bend: the wheel bends..." covers it.
+        if (id == hk::ParamId::BendRange) continue;
         const Context ctx = contextFor(id, spec);
         const Audio base = renderPhrase(ctx.preset, ctx.overrides);
         auto changed = ctx.overrides;

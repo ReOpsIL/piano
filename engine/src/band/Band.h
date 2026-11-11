@@ -37,6 +37,8 @@ struct BandSettings {
     int32_t choruses = 0;     ///< Times through the chart before it ends itself, or 0 to go on.
     CompVoicing compVoicing = CompVoicing::Off;  ///< A comping lesson: the pianist plays it, or you do.
     CompRhythm compRhythm = CompRhythm::OnTheChange;
+    int32_t intro = 0;        ///< 0 straight in, 1 the chart's last four bars first.
+    int32_t ending = 0;       ///< 0 the home chord, 1 a tag: the last four bars twice more, then it.
 };
 
 /** Where a comping lesson has got to, for drawing it. */
@@ -87,7 +89,8 @@ public:
     int32_t compHits(double beat, double ahead, CompHit* out, int32_t capacity, CompState& state) const noexcept;
 
     bool playing() const noexcept { return playing_; }
-    bool ending() const noexcept { return endWanted_ || ending_; }
+    /** Heading for its last chord, a tag on the way included. */
+    bool ending() const noexcept { return endWanted_ || ending_ || tagging_; }
     /** The chart bar and the beat of it now sounding, for showing where the band is. */
     int32_t bar() const noexcept { return shownBar_; }
     int32_t beat() const noexcept { return shownBeat_; }
@@ -215,6 +218,18 @@ private:
     std::array<int32_t, 4> pianoNotes_{};
     int32_t pianoCentre_ = 60;
     int32_t pass_ = 0, countLeft_ = 0;
+    /**
+     * Intro and tag. An intro plays the chart's last four bars before its first, and is not a time
+     * round. A tag plays the last four bars again `kTagRepeats` times before the home chord. Both
+     * need a chart of eight bars or more, and stay out of a lesson and a loop of marked bars, whose
+     * plans count on `followingBar` alone.
+     */
+    static constexpr int32_t kArrangedBars = 4, kTagRepeats = 2;
+    bool arranges() const noexcept {
+        return !lessonOn() && settings_.loopFirst < 0 && chart_ != nullptr && chart_->bars >= 2 * kArrangedBars;
+    }
+    int32_t introLeft_ = 0, tagsLeft_ = 0;
+    bool tagging_ = false;
     bool crashNext_ = false;
     bool startPending_ = false;
 

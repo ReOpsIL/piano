@@ -20,6 +20,7 @@
 
 #include "core/Parameters.h"
 #include "dsp/Filters.h"
+#include "dsp/PitchBend.h"
 #include "dsp/Random.h"
 #include "dsp/Simd.h"
 #include "instruments/Instrument.h"
@@ -39,6 +40,8 @@ public:
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
     void setExpression(float value) noexcept override { expression_.setTarget(0.08f + 0.92f * value); }
+    /** Bends the whole generator, as a change of motor speed would: every wheel turns faster. */
+    void setPitchBend(float semitones) noexcept override { bend_.setTarget(semitones); }
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
     bool isSilent() const noexcept override { return silentBlocks_ > 600; }
@@ -101,7 +104,8 @@ private:
     // Preamp.
     OnePoleLowpass toneFilter_;
     float currentTone_ = -1.0f;
-    float currentA4_ = 0.0f;
+    float currentA4_ = 0.0f;  ///< The generator's tuning now, the wheel's bend included.
+    BendGlide bend_;
     SmoothedValue drive_, expression_;
     AlignedBuffer mono_;
     int32_t silentBlocks_ = 1000;

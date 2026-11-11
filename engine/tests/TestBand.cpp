@@ -5,6 +5,7 @@
 #include "TestFramework.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <set>
 #include <string>
@@ -437,6 +438,86 @@ TEST_CASE("band: an ending plays home and stops") {
         if (note.player == hk::Band::kBass) lastBass = note.midi;
     }
     CHECK(lastBass % 12 == 5);
+}
+
+namespace {
+
+/** The bars the band shows, each once as it is reached, until it stops or `beats` run out. */
+std::vector<int32_t> barsPlayed(hk::BandChart& chart, const hk::BandSettings& settings, double beats,
+                                double endAt = -1.0, int32_t* passes = nullptr) {
+    hk::Band band;
+    Recorder out;
+    band.start(0.0);
+    std::vector<int32_t> bars;
+    int32_t shown = -1;
+    bool counting = true;
+    const double step = 64.0 / 48000.0 * 2.0;
+    for (double beat = 0.0; beat < beats && band.playing(); beat += step) {
+        if (endAt >= 0.0 && beat >= endAt && !band.ending()) band.end();
+        band.tick(beat, 120.0f, &chart, settings, out);
+        if (band.countingIn()) continue;
+        if (band.bar() != shown || counting) {
+            shown = band.bar();
+            bars.push_back(shown);
+        }
+        counting = false;
+    }
+    if (!band.playing()) CHECK(out.held() == 0);
+    if (passes != nullptr) *passes = band.pass();
+    std::printf("    bars:");
+    for (const int32_t bar : bars) std::printf(" %d", bar);
+    std::printf("%s\n", band.playing() ? " (playing)" : "");
+    return bars;
+}
+
+}  // namespace
+
+TEST_CASE("band: an intro plays the last four bars first, and is not a time round") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | C7 | C7 | F7 | F7 | G7 | C7", 0, chart));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.intro = 1;
+    settings.choruses = 1;
+    int32_t passes = 0;
+    const std::vector<int32_t> bars = barsPlayed(chart, settings, 80.0, -1.0, &passes);
+    CHECK(bars.size() >= 12);
+    if (bars.size() >= 12) {
+        CHECK((std::vector<int32_t>(bars.begin(), bars.begin() + 12) ==
+               std::vector<int32_t>{4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7}));
+    }
+    CHECK(passes == 1);
+
+    // Too short a chart, or a lesson, and it starts on the first bar as before.
+    hk::BandChart shortChart;
+    CHECK(hk::parseChart("C7 | F7 | G7 | C7", 0, shortChart));
+    CHECK(barsPlayed(shortChart, settings, 4.0).front() == 0);
+    settings.compVoicing = hk::CompVoicing::Shells;
+    CHECK(barsPlayed(chart, settings, 4.0).front() == 0);
+}
+
+TEST_CASE("band: a tag plays the last four bars twice more, then the last chord") {
+    hk::BandChart chart;
+    CHECK(hk::parseChart("C7 | F7 | C7 | C7 | F7 | F7 | G7 | C7", 0, chart));
+    hk::BandSettings settings;
+    settings.style = styleIndex("Swing Comp");
+    settings.ending = 1;
+    settings.choruses = 1;
+    int32_t passes = 0;
+    const std::vector<int32_t> bars = barsPlayed(chart, settings, 120.0, -1.0, &passes);
+    // The last chord, on the top, is not a bar of its own.
+    CHECK((bars == std::vector<int32_t>{0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7}));
+    CHECK(passes == 1);
+
+    // Ended by hand halfway through: the time round is finished first, then the tag.
+    settings.choruses = 0;
+    const std::vector<int32_t> byHand = barsPlayed(chart, settings, 120.0, 10.0);
+    CHECK((byHand == std::vector<int32_t>{0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7}));
+
+    // Without a tag, End plays the last chord on the next bar, as before.
+    settings.ending = 0;
+    const std::vector<int32_t> plain = barsPlayed(chart, settings, 120.0, 10.0);
+    CHECK(plain.size() <= 5);
 }
 
 TEST_CASE("band: a left hand takes over the chords, and gives them back") {

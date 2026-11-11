@@ -62,6 +62,8 @@ public:
     void noteOff(int32_t key) noexcept { active().noteOff(key); }
     void setPedal(Pedal pedal, float value) noexcept;
     void setExpression(float value) noexcept;
+    /** The pitch wheel, -1 (down) to 1 (up). The patch's Bend Range turns it into semitones. */
+    void setPitchBend(float amount) noexcept;
     /** Releases every instrument of the part, including any still ringing out. */
     void allNotesOff() noexcept;
     /** Renders one block of kBlockSize stereo samples, overwriting the buffers. */
@@ -110,6 +112,8 @@ private:
     bool eqActive_ = false;
     std::array<float, 3> pedals_{};
     float expression_ = 1.0f;
+    float bend_ = 0.0f;          ///< The wheel, -1..1.
+    float bendSent_ = 0.0f;      ///< Semitones last given to the active instrument.
     AlignedBuffer scratchL_, scratchR_, rackL_, rackR_;
 };
 

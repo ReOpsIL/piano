@@ -12,6 +12,7 @@
 #include <array>
 
 #include "core/Parameters.h"
+#include "dsp/PitchBend.h"
 #include "dsp/Simd.h"
 #include "fx/EffectsRack.h"
 #include "instruments/Instrument.h"
@@ -28,6 +29,7 @@ public:
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
     void setTempo(float bpm) noexcept override { tempo_ = bpm; }
+    void setPitchBend(float semitones) noexcept override { bend_.setTarget(semitones); }
     void setPedal(Pedal pedal, float value) noexcept override;
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
@@ -52,6 +54,8 @@ private:
     float tempo_ = 120.0f;
     int32_t activeVoices_ = 0;
     int32_t silentBlocks_ = 1000;
+    BendGlide bend_;
+    float bendCoefficient_ = 0.0f;  ///< BendGlide's step per block at this rate.
 };
 
 }  // namespace hk

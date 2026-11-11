@@ -40,6 +40,7 @@ struct EpStrike {
     float bell = 0.5f;
     float decay = 1.0f;
     float tonebar = 0.5f;
+    float bendRatio = 1.0f;  ///< The pitch wheel now: a new note starts at the bent pitch.
 };
 
 /** Pickup settings (live, per block). */
@@ -65,6 +66,9 @@ public:
      * @param damper 0 (damper off the tine) ... 1 (fully damped).
      */
     void render(float* out, int32_t frames, const EpPickup& pickup, float damper, float damperStrength) noexcept;
+
+    /** Bends the ringing tine by `ratio` (see `bendPoles`). */
+    void bend(float ratio) noexcept;
 
     void kill() noexcept { killing_ = true; }
     bool active() const noexcept { return active_; }

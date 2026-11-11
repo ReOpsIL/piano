@@ -19,6 +19,7 @@ constexpr float kKeyLevelRangeDb = 90.0f;
 
 ElectricPiano::ElectricPiano(const ParameterStore& params, double sampleRate) : params_(params) {
     for (EpVoice& v : voices_) v.prepare(sampleRate);
+    bendCoefficient_ = std::exp(-static_cast<float>(kBlockSize / sampleRate) / BendGlide::kSeconds);
     amp_.prepare(sampleRate);
     effects_.prepare(sampleRate);
     rotary_.prepare(sampleRate);
@@ -41,6 +42,7 @@ void ElectricPiano::noteOn(int32_t key, float velocity) noexcept {
     s.bell = params_.get(ParamId::EpBell);
     s.decay = params_.get(ParamId::EpDecay);
     s.tonebar = params_.get(ParamId::EpTonebar);
+    s.bendRatio = bend_.ratio();
     voices_[static_cast<size_t>(key)].strike(key, s);
     held_[static_cast<size_t>(key)] = true;
     damper_[static_cast<size_t>(key)] = 0.0f;
@@ -103,7 +105,9 @@ void ElectricPiano::render(float* left, float* right) noexcept {
 
     mono_.clear();
     activeVoices_ = 0;
+    const float bendRatio = bend_.step(bendCoefficient_);
     for (size_t k = 0; k < voices_.size(); ++k) {
+        if (bendRatio != 1.0f && voices_[k].active()) voices_[k].bend(bendRatio);
         const float target = (held_[k] || pedalDown) ? 0.0f : 1.0f;
         damper_[k] = target < damper_[k] ? target : std::min(target, damper_[k] + kDamperEngageStep);
         EpVoice& v = voices_[k];

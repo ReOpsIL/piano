@@ -1,11 +1,16 @@
 import Foundation
 import Observation
 
-/// One song of a set: a name and the patches it moves through.
+/// One song of a set: a name, the patches it moves through, and the band it is played with.
 struct SetSong: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name: String
     var patches: [PresetReference] = []
+    /// The band's settings for this song (style, chart, key, tempo, sounds…), as
+    /// `BandModel.settingsSnapshot` takes them, or nil to leave the band as it is.
+    var band: Data?
+    /// What `band` holds, in words, for the set list to show.
+    var bandSummary: String?
 }
 
 /// A gig: songs in order.
@@ -49,6 +54,8 @@ final class SetListModel {
     @ObservationIgnored private let store: PresetStore
     /// Loads a patch. Set by the controller.
     @ObservationIgnored var loadPatch: (PresetReference) -> Void = { _ in }
+    /// Called on arriving at a song (not on stepping within one), so its band can be set up.
+    @ObservationIgnored var onSongChange: (SetSong) -> Void = { _ in }
     /// Called when the step control changes, so the MIDI thread can follow.
     @ObservationIgnored var onStepControlChange: (StepControl) -> Void = { _ in }
 
@@ -76,7 +83,9 @@ final class SetListModel {
         guard let next = position(after: (songIndex, stepIndex), by: offset), let reference = patch(at: next) else {
             return false
         }
+        let previousSong = songIndex
         (songIndex, stepIndex) = next
+        if songIndex != previousSong { arrived() }
         loadPatch(reference)
         return true
     }
@@ -89,6 +98,7 @@ final class SetListModel {
             if let reference = songs[index].patches.first {
                 songIndex = index
                 stepIndex = 0
+                arrived()
                 loadPatch(reference)
                 return true
             }
@@ -104,6 +114,7 @@ final class SetListModel {
         guard songs.indices.contains(index), let reference = songs[index].patches.first else { return false }
         songIndex = index
         stepIndex = 0
+        arrived()
         loadPatch(reference)
         return true
     }
@@ -111,9 +122,23 @@ final class SetListModel {
     /// Goes straight to a song, from a click.
     func select(song id: UUID, step: Int = 0) {
         guard let index = songs.firstIndex(where: { $0.id == id }) else { return }
+        let previousSong = songIndex
         songIndex = index
         stepIndex = step
+        if step == 0 || index != previousSong { arrived() }
         if songs[index].patches.indices.contains(step) { loadPatch(songs[index].patches[step]) }
+    }
+
+    /// The band to play a song with, or nil to forget it.
+    func setBand(_ band: Data?, summary: String?, for id: UUID) {
+        editSong(id) { song in
+            song.band = band
+            song.bandSummary = band == nil ? nil : summary
+        }
+    }
+
+    private func arrived() {
+        if let song { onSongChange(song) }
     }
 
     /// Walks `offset` steps, skipping songs with no patches.

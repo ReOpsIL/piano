@@ -125,6 +125,26 @@ void Engine::onNoteOff(int32_t channel, int32_t note) {
     pushEvent(e);
 }
 
+void Engine::onPitchBend(int32_t channel, float value) {
+    if (!std::isfinite(value)) return;
+    PerformanceEvent e{PerformanceEvent::Type::PitchBend, 0, std::clamp(value, -1.0f, 1.0f)};
+    const int32_t part = channelPart(channel);
+    if (part >= 0) e.keyboard = static_cast<uint8_t>(part + 1);
+    pushEvent(e);
+}
+
+void Engine::bendParts(const PerformanceEvent& e) noexcept {
+    uint8_t lsb = 0, msb = 0;
+    pitchBendBytes(e.value, lsb, msb);
+    capture_.addMidi(0xE0, lsb, msb);
+    for (size_t p = 0; p < kNumKeyboardParts; ++p) {
+        const bool own = ownKeyboard_[p].load(std::memory_order_relaxed);
+        const bool mine = e.keyboard != 0 ? p == static_cast<size_t>(e.keyboard - 1) : !own;
+        // Every built part, live or not, so one turned on mid-bend starts where the wheel is.
+        if (mine && routes_[p].part != nullptr) routes_[p].part->setPitchBend(e.value);
+    }
+}
+
 bool Engine::setChannelPart(int32_t channel, int32_t part) noexcept {
     if (channel < 0 || channel >= static_cast<int32_t>(channelPart_.size())) return false;
     if (part < -1 || part >= kNumKeyboardParts) return false;
@@ -885,6 +905,10 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
     const auto byte = [](float value) {
         return static_cast<uint8_t>(std::clamp(static_cast<int32_t>(std::lround(value * 127.0f)), 0, 127));
     };
+    if (e.type == PerformanceEvent::Type::PitchBend) {
+        bendParts(e);
+        return;
+    }
     if (e.keyboard != 0) {
         playOwnKeyboard(e);
         return;
@@ -972,6 +996,10 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             capture_.addMidi(0xB0, 123, 0);
             bandKeys_.fill(false);
             for (auto& held : ownHeld_) held.fill(false);
+            // The wheel springs back by itself; a panic should leave nothing bent either.
+            for (size_t p = 0; p < kNumKeyboardParts; ++p) {
+                if (routes_[p].part != nullptr) routes_[p].part->setPitchBend(0.0f);
+            }
             rightKey_.fill(0);
             rightCount_.fill(0);
             for (int32_t m = 0; m < 128; ++m) dream_.hear(m, 0.0f, false, clockSeconds_);
@@ -989,6 +1017,8 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
         case PerformanceEvent::Type::Expression:
             expression_.store(e.value, std::memory_order_relaxed);
             break;
+        case PerformanceEvent::Type::PitchBend:
+            break;  // handled above
     }
 }
 

@@ -217,6 +217,9 @@ final class EngineController {
         scroller.attach(self)
         assistant.attach(self)
         setLists.loadPatch = { [weak self] reference in self?.loadSetPatch(reference) }
+        setLists.onSongChange = { [weak self] song in
+            if let band = song.band { self?.band.restoreSettings(band) }
+        }
         setLists.onStepControlChange = { [router] control in router.setStepControl(control) }
         router.setStepControl(setLists.step)
         midiSettings.attach(router)

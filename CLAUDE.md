@@ -87,6 +87,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
     in `Engine::dispatch`, which remembers the note each key sounds so its release matches.
     With no one playing, a piece must render exactly as before (keep `roll`'s random draws).
+  - An intro and a tag (`BandSettings::intro`, `ending`) move `bar_` in `endBar` past
+    `followingBar`, so they stay out of a lesson and of marked bars (`Band::arranges`), whose plans
+    count on `followingBar` alone. With both off the band plays exactly as before.
   - `CompLesson`: learning to comp over the band. `Band` plans the lesson's hits two bars ahead
     (`followingBar` must go round as `endBar` does); with the piano unmuted its pianist plays exactly
     the planned hits, so what is shown is what plays (`TestComp` checks), and `Band::hearComp`
@@ -127,7 +130,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `ModalKernel`: the SIMD hot loop.
   - `StringVoice`: one per key; a re-strike adds force to the ringing strings.
   - `SympatheticBank`.
-- `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard.
+- `engine/src/dsp/`: FFT, partitioned convolver, filters, delay line, SIMD helpers, denormal guard,
+  `PitchBend` (the wheel: `BendGlide`, and `bendPoles` for a bank of modes). An instrument that
+  can bend overrides `Instrument::setPitchBend`; one that cannot ignores it.
 - `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), `AmbienceScene` (one
   generated scene), `Ambience` (two scenes and the surroundings), `CaseBody` (the wooden box, live
   modes driven by the bridge), mechanical noise (off by default), output stage.

@@ -9,6 +9,7 @@
 
 #include "TestFramework.h"
 #include "core/Engine.h"
+#include "core/MidiParser.h"
 #include "core/RenderWorkers.h"
 #include "core/Presets.h"
 #include "fx/AmbienceScene.h"
@@ -1319,6 +1320,78 @@ TEST_CASE("particles: pitch centres on the note") {
     engine.noteOn(69, 0.8f);
     renderSeconds(engine, 1.5, out);
     CHECK_NEAR(crossingHz(out, 24000), 440.0, 2.0);
+}
+
+namespace {
+
+/** A held A3, with the wheel sent to `wheel` (-1..1) after 0.3 s; the last 0.7 s, mixed to mono. */
+std::vector<float> bentNote(const char* preset, float wheel, float range = 2.0f) {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset(preset));
+    engine.params().set(hk::ParamId::ReverbMix, 0.0f);
+    engine.params().set(hk::ParamId::BendRange, range);
+    if (engine.params().get(hk::ParamId::Instrument) == static_cast<float>(HK_INSTRUMENT_SYNTH)) {
+        engine.params().set(hk::ParamId::SynthOsc2Mix, 0.0f);
+    }
+    if (engine.params().get(hk::ParamId::Instrument) == static_cast<float>(HK_INSTRUMENT_ORGAN)) {
+        // One drawbar and no speaker: the measure counts the fundamental, and a rotor's Doppler
+        // would move it on its own.
+        using P = hk::ParamId;
+        for (const P bar : {P::Drawbar16, P::Drawbar513, P::Drawbar4, P::Drawbar223, P::Drawbar2, P::Drawbar135,
+                            P::Drawbar113, P::Drawbar1}) {
+            engine.params().set(bar, 0.0f);
+        }
+        engine.params().set(P::Drawbar8, 8.0f);
+        engine.params().set(P::PercOn, 0.0f);
+        engine.params().set(P::RotaryMix, 0.0f);
+        engine.params().set(P::VibratoMode, 0.0f);
+    }
+    engine.rebuildNow();
+    std::vector<float> out;
+    engine.noteOn(57, 0.8f);
+    renderSeconds(engine, 0.3, out);
+    uint8_t bytes[3] = {0xE0, 0, 0};
+    hk::pitchBendBytes(wheel, bytes[1], bytes[2]);
+    engine.sendMidi(bytes, 3);
+    out.clear();
+    renderSeconds(engine, 1.0, out);
+    return std::vector<float>(out.begin() + static_cast<long>(0.3 * kPartFs), out.end());
+}
+
+}  // namespace
+
+TEST_CASE("pitch bend: the wheel bends every instrument that can bend, by the patch's range") {
+    const double up = std::pow(2.0, 2.0 / 12.0);
+    for (const char* preset : {"Glass Keys", "Tine Stage", "Vibraphone", "Spanish Cedar", "Gospel"}) {
+        const double still = crossingHz(bentNote(preset, 0.0f), 0);
+        const double bentUp = crossingHz(bentNote(preset, 1.0f), 0);
+        const double bentDown = crossingHz(bentNote(preset, -1.0f), 0);
+        std::printf("    %-14s %6.1f Hz  up x%.4f  down x%.4f\n", preset, still, bentUp / still, still / bentDown);
+        CHECK(still > 0.0);
+        CHECK_NEAR(bentUp / still, up, 0.012);
+        CHECK_NEAR(still / bentDown, up, 0.012);
+    }
+    // A range of a fifth bends a fifth.
+    const double still = crossingHz(bentNote("Glass Keys", 0.0f, 7.0f), 0);
+    CHECK_NEAR(crossingHz(bentNote("Glass Keys", 1.0f, 7.0f), 0) / still, std::pow(2.0, 7.0 / 12.0), 0.015);
+}
+
+TEST_CASE("pitch bend: a piano does not bend, and a range of 0 turns the wheel off") {
+    const std::vector<float> piano = bentNote("Concert Grand", 0.0f);
+    CHECK(differenceRms(piano, bentNote("Concert Grand", 1.0f)) == 0.0);
+    const std::vector<float> synth = bentNote("Glass Keys", 0.0f, 0.0f);
+    CHECK(differenceRms(synth, bentNote("Glass Keys", 1.0f, 0.0f)) == 0.0);
+}
+
+TEST_CASE("pitch bend: the wheel's two bytes go round to the same position") {
+    for (const float v : {-1.0f, -0.5f, 0.0f, 0.25f, 1.0f}) {
+        uint8_t lsb = 0, msb = 0;
+        hk::pitchBendBytes(v, lsb, msb);
+        CHECK_NEAR(hk::pitchBendValue(lsb, msb), v, 1.5e-4f);
+    }
+    uint8_t lsb = 0, msb = 0;
+    hk::pitchBendBytes(0.0f, lsb, msb);
+    CHECK(lsb == 0 && msb == 64);  // the centre is 8192
 }
 
 TEST_CASE("particles: density is not a volume knob") {

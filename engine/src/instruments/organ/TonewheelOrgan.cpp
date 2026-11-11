@@ -158,7 +158,8 @@ void TonewheelOrgan::readSettings() noexcept {
     clickLevel_ = organType_ == kTransistor ? 0.0f : params_.get(ParamId::KeyClick);
     leakLevel_ = 0.0025f * params_.get(ParamId::Leakage);
 
-    const float a4 = params_.get(ParamId::TuningA4);
+    bend_.step(std::exp(-static_cast<float>(kBlockSize / fs_) / BendGlide::kSeconds));
+    const float a4 = params_.get(ParamId::TuningA4) * bend_.ratio();
     if (a4 != currentA4_) {
         currentA4_ = a4;
         generator_.setTuning(a4);

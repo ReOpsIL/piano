@@ -86,7 +86,7 @@ private:
 
 /** Performance event delivered to the audio thread. */
 struct PerformanceEvent {
-    enum class Type : uint8_t { NoteOn, NoteOff, Pedal, AllNotesOff, Morph, Expression };
+    enum class Type : uint8_t { NoteOn, NoteOff, Pedal, AllNotesOff, Morph, Expression, PitchBend };
     Type type = Type::NoteOn;
     uint8_t index = 0;   ///< MIDI note, or pedal id.
     float value = 0.0f;  ///< Velocity or pedal position.

@@ -70,6 +70,9 @@ void Band::start(double beat) noexcept {
     chordSet_ = false;
     pass_ = 0;
     countLeft_ = 0;
+    introLeft_ = 0;
+    tagsLeft_ = 0;
+    tagging_ = false;
     crashNext_ = false;
     startPending_ = true;
     pianoCentre_ = 60;
@@ -94,6 +97,7 @@ void Band::stop(Sink& sink) noexcept {
     playing_ = false;
     endWanted_ = false;
     ending_ = false;
+    tagging_ = false;
     lesson_.reset();
     planning_ = false;
 }
@@ -358,6 +362,10 @@ void Band::beginBar() noexcept {
         int32_t first = 0, last = 0;
         loopBars(first, last);
         if (first > 0) bar_ = first;
+        if (settings_.intro == 1 && arranges()) {
+            introLeft_ = kArrangedBars;
+            bar_ = chart_->bars - kArrangedBars;
+        }
     }
     if (countLeft_ > 0) {
         // Sticks on every beat, whoever is muted, so you know where one is.
@@ -368,6 +376,18 @@ void Band::beginBar() noexcept {
     }
 
     if (!endWanted_) return;
+    if (settings_.ending == 1 && !tagging_ && introLeft_ == 0 && arranges()) {
+        // A tag: finish this time round, then the last bars again before the last chord. Asked for
+        // just as a time round begins, the round it closes is the one finished: tag now.
+        endWanted_ = false;
+        tagging_ = true;
+        tagsLeft_ = kTagRepeats;
+        if (bar_ == 0 && pass_ > 0) {
+            --tagsLeft_;
+            bar_ = chart_->bars - kArrangedBars;
+        }
+        return;
+    }
     // The last chord: the first of the chart, which is home, and held across a slow hand.
     endWanted_ = false;
     ending_ = true;
@@ -577,12 +597,37 @@ void Band::endBar() noexcept {
         --countLeft_;  // the chart has not started yet
         return;
     }
+    if (introLeft_ > 0) {
+        // The intro is the chart's end, played first: from its last bar to the top, not a time round.
+        --introLeft_;
+        bar_ = introLeft_ == 0 ? 0 : bar_ + 1;
+        return;
+    }
     bool round = false;
     const int32_t following = followingBar(bar_, round);
+    if (round && tagging_) {
+        if (tagsLeft_ > 0) {
+            --tagsLeft_;
+            bar_ = chart_->bars - kArrangedBars;
+        } else {
+            bar_ = following;
+            endWanted_ = true;  // the home chord, on the top
+        }
+        return;
+    }
     if (round) {
         ++pass_;
         bar_ = following;
-        if (settings_.choruses > 0 && pass_ >= settings_.choruses) endWanted_ = true;
+        if (settings_.choruses > 0 && pass_ >= settings_.choruses) {
+            if (settings_.ending == 1 && arranges()) {
+                // The last time round is done: straight into the tag, as the band would.
+                tagging_ = true;
+                tagsLeft_ = kTagRepeats - 1;
+                bar_ = chart_->bars - kArrangedBars;
+            } else {
+                endWanted_ = true;
+            }
+        }
     } else {
         ++bar_;
     }

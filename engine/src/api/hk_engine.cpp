@@ -447,6 +447,8 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     s.choruses = settings->choruses;
     s.compVoicing = static_cast<hk::CompVoicing>(std::clamp(settings->comp_voicing, 0, static_cast<int32_t>(hk::CompVoicing::Count) - 1));
     s.compRhythm = static_cast<hk::CompRhythm>(std::clamp(settings->comp_rhythm, 0, static_cast<int32_t>(hk::CompRhythm::Count) - 1));
+    s.intro = std::clamp(settings->intro, 0, 1);
+    s.ending = std::clamp(settings->ending, 0, 1);
     engine->engine.setBandSettings(s, settings->tempo);
 }
 

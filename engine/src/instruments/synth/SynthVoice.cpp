@@ -194,7 +194,7 @@ void SynthVoice::render(float* left, float* right, int32_t frames, const SynthSe
     const float envelopeScale = 1.0f + s.vintage * strayEnvelope_ * kVintageEnvelope;
     if (lfoFade_ < 1.0f) lfoFade_ = std::min(1.0f, lfoFade_ + 1.0f / (std::max(s.lfoDelay, 0.001f) * blockRate));
     const float lfo = s.lfo * lfoFade_;
-    float pitch = std::pow(2.0f, lfo * s.vibratoOctaves);
+    float pitch = std::pow(2.0f, lfo * s.vibratoOctaves) * s.bendRatio;
     if (s.vintage > 0.0f) {
         driftPhase_ += driftRate_ / blockRate;
         if (driftPhase_ >= 1.0f) driftPhase_ -= 1.0f;

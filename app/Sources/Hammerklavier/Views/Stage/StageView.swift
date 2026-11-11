@@ -221,6 +221,26 @@ private struct SongEditor: View {
                 if let patch = controller.loadedPreset { sets.addPatch(patch, to: song.id) }
             }
             .disabled(controller.loadedPreset == nil)
+            HStack(spacing: 4) {
+                Image(systemName: "music.quarternote.3")
+                    .foregroundStyle(song.band == nil ? Palette.textTertiary : Palette.accent)
+                    .accessibilityHidden(true)
+                Text(song.bandSummary ?? "Band as it is")
+                    .font(Typography.caption)
+                    .foregroundStyle(song.band == nil ? Palette.textTertiary : Palette.textSecondary)
+                    .lineLimit(1)
+                Spacer()
+                Button(song.band == nil ? "Remember the Band" : "Update") {
+                    sets.setBand(controller.band.settingsSnapshot, summary: controller.band.settingsSummary, for: song.id)
+                }
+                .help("Keep the band's style, chart, key, tempo and sounds with this song. Going to the song sets the band up again.")
+                if song.band != nil {
+                    Button { sets.setBand(nil, summary: nil, for: song.id) } label: { Image(systemName: "xmark.circle") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Forget the band for \(song.name)")
+                }
+            }
+            .padding(.leading, 8)
         }
         .controlSize(.small)
         .padding(8)

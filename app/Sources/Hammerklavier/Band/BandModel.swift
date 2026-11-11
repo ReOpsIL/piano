@@ -168,6 +168,10 @@ final class BandModel {
         var scaleOnKeys: Bool?
         /// How much of the keyboard shows them, as a `BandMarkRange`.
         var markRange: Int?
+        /// 1 to begin with the chart's last four bars. Optional, so older saves still load.
+        var intro: Int?
+        /// 1 to end with a tag, the last four bars twice more, before the last chord.
+        var ending: Int?
     }
 
     private static let savedKey = "backingBand.v2"
@@ -369,6 +373,12 @@ final class BandModel {
     /// the assistant's Undo this turn. Playing or not is left alone.
     var settingsSnapshot: Data? { try? JSONEncoder().encode(saved) }
 
+    /// The settings in a few words: "Medium Swing · Blues in F · F · 132".
+    var settingsSummary: String {
+        let chartName = chart?.name ?? "My chart"
+        return "\(style.name) · \(chartName) · \(keyLabel(saved.key)) · \(Int(saved.tempo))"
+    }
+
     /// Puts back settings taken with `settingsSnapshot`.
     func restoreSettings(_ snapshot: Data) {
         guard let restored = try? JSONDecoder().decode(Saved.self, from: snapshot) else { return }
@@ -389,6 +399,13 @@ final class BandModel {
     func setFeel(_ value: Float) { saved.feel = min(max(value, 0), 1); applySettings() }
     func setSwing(_ value: Float) { saved.swing = min(max(value, 0.5), 0.75); applySettings() }
     func setFollowsLeftHand(_ value: Bool) { saved.follow = value; applySettings() }
+    /// The chart's last four bars before the first, as a band brings a tune in.
+    var playsIntro: Bool { saved.intro == 1 }
+    /// A tag before the last chord: the last four bars twice more.
+    var endsWithTag: Bool { saved.ending == 1 }
+    func setPlaysIntro(_ value: Bool) { saved.intro = value ? 1 : 0; applySettings() }
+    func setEndsWithTag(_ value: Bool) { saved.ending = value ? 1 : 0; applySettings() }
+
     func setCountIn(_ value: Int) { saved.countIn = min(max(value, 0), 4); applySettings() }
     func setChoruses(_ value: Int) { saved.choruses = min(max(value, 0), 64); applySettings() }
     func setTempoClimb(_ value: Float) { saved.tempoClimb = min(max(value.rounded(), 0), 20) }
@@ -672,7 +689,8 @@ final class BandModel {
                                         loop_first: Int32(loop?.lowerBound ?? -1), loop_last: Int32(loop?.upperBound ?? -1),
                                         count_in: Int32(saved.countIn), choruses: Int32(saved.choruses),
                                         comp_voicing: lesson.isOn ? Int32(lesson.voicing.rawValue) : 0,
-                                        comp_rhythm: Int32(lesson.rhythm.rawValue))
+                                        comp_rhythm: Int32(lesson.rhythm.rawValue),
+                                        intro: Int32(saved.intro ?? 0), ending: Int32(saved.ending ?? 0))
         hk_engine_band_set_settings(engine.pointer, &settings)
         hk_engine_band_set_balance(engine.pointer, balance / 30)
     }

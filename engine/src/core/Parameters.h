@@ -272,6 +272,8 @@ enum class ParamId : int32_t {
 
     GuitarDrive,
 
+    BendRange,
+
     Count
 };
 

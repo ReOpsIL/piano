@@ -624,6 +624,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
      0.0f, 1.0f, 0.5f, 0, S::Live, D},
     {"guitar_drive", "Drive", "Guitar Body", "", "An amp pushed past clean: warm at first, then crunch.",
      0.0f, 1.0f, 0.0f, 0, S::Live, G},
+
+    // ---- Pitch bend: for controllers with a wheel. A piano and a drum kit do not bend. -------
+    {"bend_range", "Bend Range", "Keyboard", "st",
+     "How far the pitch wheel bends, up and down, in semitones.",
+     0.0f, 12.0f, 2.0f, kInt | kAdvanced, S::Live, E | O | Y | P | M | G},
 }};
 // clang-format on
 

@@ -385,11 +385,13 @@ void GuitarInstrument::pluck(Voice& voice, int32_t midi, int32_t string, float v
 
         const auto setMode = [&](size_t i, double modeHz, double rate, float gain) {
             const double radius = std::exp(-rate / fs_);
-            const double angle = kTwoPi * modeHz * (1.0 + glide) / fs_;
-            voice.ar[i] = static_cast<float>(radius * std::cos(angle));
-            voice.ai[i] = static_cast<float>(radius * std::sin(angle));
+            // At the wheel's pitch, so a note plucked mid-bend matches those already ringing.
+            const double angle = kTwoPi * modeHz * (1.0 + glide) * static_cast<double>(bend_.ratio()) / fs_;
+            const bool representable = angle < 2.8;  // a bend can carry a top partial past Nyquist
+            voice.ar[i] = representable ? static_cast<float>(radius * std::cos(angle)) : 0.0f;
+            voice.ai[i] = representable ? static_cast<float>(radius * std::sin(angle)) : 0.0f;
             voice.zr[i] = 0.0f;  // starts at zero output, so the pluck cannot click
-            voice.zi[i] = gain;
+            voice.zi[i] = representable ? gain : 0.0f;
         };
         setMode(static_cast<size_t>(count++), partial, coupledLoss, kCoupledShare * amplitude);
         setMode(static_cast<size_t>(count++), partial * (1.0 + spread), loss, kAlongTopShare * kAlongTopLevel * amplitude);
@@ -569,8 +571,10 @@ void GuitarInstrument::render(float* left, float* right) noexcept {
 
     alignas(64) std::array<float, kBlockSize> force{};
     int32_t active = 0;
+    const float bendRatio = bend_.step(std::exp(-blockSeconds / BendGlide::kSeconds));
     for (Voice& voice : voices_) {
         if (!voice.active) continue;
+        bendPoles(voice.ar.data(), voice.ai.data(), voice.padded, bendRatio);
         alignas(64) std::array<float, kBlockSize> output{};
         const ModeBankView bank{voice.zr.data(), voice.zi.data(), voice.ar.data(), voice.ai.data(),
                                 kNoInput, kNoInput, voice.padded};

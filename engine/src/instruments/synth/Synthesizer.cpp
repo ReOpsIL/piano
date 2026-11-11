@@ -245,7 +245,9 @@ void Synthesizer::render(float* left, float* right) noexcept {
     const auto B = static_cast<size_t>(kBlockSize);
     std::fill_n(left, B, 0.0f);
     std::fill_n(right, B, 0.0f);
-    const SynthSettings settings = readSettings();
+    SynthSettings settings = readSettings();
+    bend_.step(std::exp(-static_cast<float>(kBlockSize / fs_) / BendGlide::kSeconds));
+    settings.bendRatio = bend_.ratio();
     int32_t active = 0;
     for (SynthVoice& voice : voices_) {
         if (voice.active()) {

@@ -57,6 +57,9 @@ void parseMidi(const uint8_t* bytes, int32_t length, MidiHandler& handler) noexc
             case 0xB0:
                 handler.onController(data[0], static_cast<float>(data[1]) / 127.0f);
                 break;
+            case 0xE0:
+                handler.onPitchBend(status & 0x0F, pitchBendValue(data[0], data[1]));
+                break;
             default:
                 break;
         }

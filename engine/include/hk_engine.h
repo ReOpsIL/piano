@@ -529,6 +529,8 @@ typedef struct hk_band_settings {
     int32_t choruses;          /**< Times through before it ends itself, or 0 to go on. */
     int32_t comp_voicing;      /**< A comping lesson (hk_comp_voicing), or HK_COMP_OFF. */
     int32_t comp_rhythm;       /**< Its rhythm (hk_comp_rhythm). */
+    int32_t intro;             /**< 0 straight in, 1 the chart's last four bars first. */
+    int32_t ending;            /**< 0 the home chord, 1 a tag: the last four bars twice more, then it. */
 } hk_band_settings;
 
 typedef struct hk_band_status {

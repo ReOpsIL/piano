@@ -3,6 +3,7 @@
  * @brief Standard MIDI File reader and writer.
  */
 #include "core/MidiFile.h"
+#include "core/MidiParser.h"
 
 #include <algorithm>
 #include <array>
@@ -404,6 +405,8 @@ Sequence makeSequence(const std::vector<TimedMessage>& messages, double sampleRa
                 case 67: add(PerformanceEvent::Type::Pedal, 2, value); break;
                 default: break;
             }
+        } else if (kind == 0xE0) {
+            add(PerformanceEvent::Type::PitchBend, 0, pitchBendValue(m.data1, m.data2));
         }
     }
     return sequence;

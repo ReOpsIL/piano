@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "core/Parameters.h"
+#include "dsp/PitchBend.h"
 #include "dsp/Random.h"
 #include "instruments/Instrument.h"
 
@@ -32,6 +33,7 @@ public:
     void noteOn(int32_t key, float velocity) noexcept override;
     void noteOff(int32_t key) noexcept override;
     void setPedal(Pedal pedal, float value) noexcept override;
+    void setPitchBend(float semitones) noexcept override { bend_.setTarget(semitones); }
     void allNotesOff() noexcept override;
     void render(float* left, float* right) noexcept override;
     int32_t shedVoices(int32_t count) noexcept override;
@@ -63,6 +65,7 @@ private:
     const ParameterStore& params_;
     double fs_;
     std::array<Voice, kNumKeys> voices_{};
+    BendGlide bend_;
     std::array<bool, kNumKeys> keyHeld_{};
     float pedal_ = 0.0f;
     double tremoloPhase_ = 0.0;

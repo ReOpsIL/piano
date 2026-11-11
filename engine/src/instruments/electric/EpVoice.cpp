@@ -10,6 +10,7 @@
 
 #include "dsp/MathUtil.h"
 #include "dsp/Random.h"
+#include "dsp/PitchBend.h"
 
 namespace hk {
 namespace {
@@ -40,7 +41,7 @@ constexpr float kSilence = 1e-9f;
 
 void EpVoice::strike(int32_t key, const EpStrike& s) noexcept {
     const double midi = 21.0 + key;
-    const double f0 = midiToHz(midi, s.a4Hz) * centsToRatio(s.tuneCents);
+    const double f0 = midiToHz(midi, s.a4Hz) * centsToRatio(s.tuneCents) * static_cast<double>(s.bendRatio);
     Random rng(hashSeed(static_cast<uint64_t>(key), 0xE1EC));
 
     const bool fresh = !active_ || killing_ || type_ != s.type;
@@ -114,6 +115,12 @@ void EpVoice::strike(int32_t key, const EpStrike& s) noexcept {
 
     active_ = true;
     killing_ = false;
+}
+
+void EpVoice::bend(float ratio) noexcept {
+    if (ratio == 1.0f) return;
+    bendPoles(ar_.data(), ai_.data(), kModes, ratio);
+    for (size_t k = 0; k < kModes; ++k) li_[k] = (ar_[k] == 0.0f && ai_[k] == 0.0f) ? 0.0f : li_[k] * ratio;
 }
 
 void EpVoice::render(float* out, int32_t frames, const EpPickup& pickup, float damper, float damperStrength) noexcept {

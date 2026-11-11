@@ -56,6 +56,7 @@ struct SynthSettings {
     float lfo = 0.0f;           ///< The shared LFO's value this block, -1..1.
     float lfoDelay = 0.0f;      ///< Time for the LFO to fade in on a new note.
     float vibratoOctaves = 0.0f, filterLfoOctaves = 0.0f, pulseLfo = 0.0f;
+    float bendRatio = 1.0f;     ///< The pitch wheel, as a frequency ratio.
 };
 
 /** How a note begins, beyond its pitch and velocity. */

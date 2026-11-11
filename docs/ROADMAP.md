@@ -217,8 +217,12 @@ from chord progressions, with the keyboard at most giving a simple left hand.
 - [x] **Band vs Keys.** One balance between the band and the keyboard parts, kept out of the patches.
 - [x] **Chord on keys.** The band's chord lit on the keyboard, root strongest, and optionally its scale.
 - [x] **The band in takes.** The audio is the final output; the MIDI file has the band in its own track.
-- [ ] **More of the band.** An intro, tags and endings by style, a band memory in set lists, playing
-      a take's band track back on the band, slapped and fretless bass.
+- [ ] **More of the band.** Done 2026-11-11: a band memory in set lists (Remember the Band on a
+      song keeps its style, chart, key, tempo and sounds, and going to the song sets them up again),
+      and an intro and a tag (Intro: Last 4 Bars; Ending: Tag, the last four bars twice more before
+      the last chord), off by default, kept out of lessons, marked bars and charts under eight
+      bars. Still to come: endings that differ by style, playing a take's band track back on the
+      band, slapped and fretless bass.
 - [ ] **Import of other chart formats**, if a documented one is worth the work. Whatever is added, the
       charts stay the player's own and are never shipped: see the rule below.
 - **Content rule.** Decided with the user on 2026-11-07. Ship only generic forms, traditional tunes
@@ -336,7 +340,13 @@ Performer and iReal Pro. The listening passes stay with the user, and the librar
 - [x] **Second keyboard (2026-11-11).** A MIDI channel given to one part (`hk_engine_set_channel_part`):
       a second keyboard on it plays that part across its whole range, and the shared keys stop
       playing it. In the MIDI indicator's panel. Not yet: a take records its notes as the keys'.
-- [ ] **Pitch bend.** On every instrument that can bend, with a range per patch. (M)
+- [x] **Pitch bend (2026-11-11).** The wheel bends the synth, organ (the whole generator, as a
+      motor would), electric piano, mallets, guitar and Particles, by Bend Range (behind Advanced
+      on the Keyboard card, 2 semitones by default). Ringing notes bend with it: a bank of modes
+      turns each pole's angle (`dsp/PitchBend.h`), followed over 8 ms so a wheel's steps are not
+      heard. The acoustic piano and the drums do not bend. A second keyboard's wheel bends its own
+      part. Takes record and play the wheel. With the wheel at rest every patch renders
+      bit-identical to before.
 - [x] **Steady program changes (2026-11-11).** Program 1 is the first song of the open set list,
       or with no set the first favourite, never a position in the library that moves as it grows.
       Handled in the app (`MIDIEventRouter`), so the header and set follow; a switch in the MIDI

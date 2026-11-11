@@ -55,6 +55,45 @@ final class SetListTests: XCTestCase {
         XCTAssertEqual(loaded, ["C", "A"])
     }
 
+    func testASongBringsBackItsBandOnArrivalOnly() {
+        let sets = model()
+        twoSongs(sets)
+        let band = Data("swing in F".utf8)
+        sets.setBand(band, summary: "Medium Swing · Blues · F · 132", for: sets.songs[2].id)
+        var arrivals: [String] = []
+        var bands: [Data] = []
+        sets.onSongChange = { song in
+            arrivals.append(song.name)
+            if let band = song.band { bands.append(band) }
+        }
+        sets.advance(by: 1)  // A to B, within One
+        XCTAssertEqual(arrivals, [], "a step within a song is not a new song")
+        sets.advance(by: 1)  // on to Two
+        XCTAssertEqual(arrivals, ["Two"])
+        XCTAssertEqual(bands, [band])
+        sets.selectSong(at: 0)
+        XCTAssertEqual(arrivals, ["Two", "One"])
+        XCTAssertEqual(bands.count, 1, "a song with no band leaves the band alone")
+
+        sets.setBand(nil, summary: "ignored", for: sets.songs[2].id)
+        XCTAssertNil(sets.songs[2].band)
+        XCTAssertNil(sets.songs[2].bandSummary)
+    }
+
+    func testASongsBandIsSavedAndOlderSetsStillLoad() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let first = SetListModel(store: PresetStore(directory: folder))
+        twoSongs(first)
+        first.setBand(Data([7]), summary: "Bossa", for: first.songs[0].id)
+        let second = SetListModel(store: PresetStore(directory: folder))
+        XCTAssertEqual(second.songs[0].band, Data([7]))
+        XCTAssertEqual(second.songs[0].bandSummary, "Bossa")
+
+        let old = Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","patches":[]}"#.utf8)
+        let song = try JSONDecoder().decode(SetSong.self, from: old)
+        XCTAssertNil(song.band)
+    }
+
     func testNextPatchLooksAhead() {
         let sets = model()
         twoSongs(sets)

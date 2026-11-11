@@ -317,6 +317,9 @@ private:
     void onNoteOff(int32_t channel, int32_t note) override;
     void onController(int32_t controller, float value) override;
     void onProgramChange(int32_t program) override { applyPreset(program); }
+    void onPitchBend(int32_t channel, float value) override;
+    /** Gives the pitch wheel to the keyboard parts, or one part, and takes it down for a take. */
+    void bendParts(const PerformanceEvent& e) noexcept;
 
     static constexpr int32_t kPlayerNone = 0, kPlayerPlay = 1, kPlayerStop = 2;
     static constexpr int32_t kBandNone = 0, kBandPlay = 1, kBandEnd = 2, kBandStop = 3;

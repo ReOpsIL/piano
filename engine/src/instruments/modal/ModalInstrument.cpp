@@ -75,7 +75,9 @@ void ModalInstrument::strike(Voice& voice, int32_t key, float velocity) noexcept
     const int32_t midi = key + 21;
     const double cents = temperamentCents(static_cast<int32_t>(params_.get(ParamId::Temperament)),
                                           static_cast<int32_t>(params_.get(ParamId::TemperamentKey)), midi);
-    const double hz = midiToHz(static_cast<double>(midi), params_.get(ParamId::TuningA4)) * centsToRatio(cents);
+    // At the wheel's pitch, so a note struck mid-bend matches those already ringing.
+    const double hz = midiToHz(static_cast<double>(midi), params_.get(ParamId::TuningA4)) * centsToRatio(cents) *
+                      static_cast<double>(bend_.ratio());
 
     const float hardness = params_.get(ParamId::ModalHardness);
     const float position = params_.get(ParamId::ModalPosition);
@@ -260,8 +262,10 @@ void ModalInstrument::render(float* left, float* right) noexcept {
 
     const float noiseDecay = std::exp(-1.0f / (kNoiseDecaySeconds * static_cast<float>(fs_)));
     int32_t active = 0;
+    const float bendRatio = bend_.step(std::exp(-static_cast<float>(kBlockSize / fs_) / BendGlide::kSeconds));
     for (Voice& voice : voices_) {
         if (!voice.active) continue;
+        bendPoles(voice.cosine.data(), voice.sine.data(), voice.modes, bendRatio);
         std::array<float, kBlockSize> output{};
         const auto modes = static_cast<size_t>(voice.modes);
         for (size_t m = 0; m < modes; ++m) {

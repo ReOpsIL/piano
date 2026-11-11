@@ -6,6 +6,7 @@
 #include "hk_engine.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "instruments/electric/ElectricPiano.h"
 #include "instruments/organ/TonewheelOrgan.h"
@@ -67,6 +68,8 @@ void Part::selectInstrument() noexcept {
     active().setPedal(Pedal::Sostenuto, pedals_[1]);
     active().setPedal(Pedal::Soft, pedals_[2]);
     active().setExpression(expression_);
+    bendSent_ = bend_ * params_.get(ParamId::BendRange);
+    active().setPitchBend(bendSent_);
 }
 
 void Part::beginBlock() noexcept {
@@ -77,6 +80,16 @@ void Part::beginBlock() noexcept {
         syncedGeneration_ = generation;
         instrumentParams_[static_cast<size_t>(active_)].copyChangedFrom(params_);
     }
+    // The range can change while the wheel is held, so the semitones are worked out here.
+    const float semitones = bend_ * params_.get(ParamId::BendRange);
+    if (semitones != bendSent_) {
+        bendSent_ = semitones;
+        active().setPitchBend(semitones);
+    }
+}
+
+void Part::setPitchBend(float amount) noexcept {
+    bend_ = std::isfinite(amount) ? std::clamp(amount, -1.0f, 1.0f) : 0.0f;
 }
 
 void Part::setPedal(Pedal pedal, float value) noexcept {
