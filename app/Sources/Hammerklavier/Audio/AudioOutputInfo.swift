@@ -9,6 +9,8 @@ struct AudioOutputInfo: Equatable, Sendable {
     var sampleRate: Double = 0
     /// Delay the device reports after our output: converter, safety offset and stream.
     var deviceLatencyFrames: UInt32 = 0
+    /// The device's name, as macOS shows it.
+    var deviceName = ""
 
     /// Time to fill one buffer, which is also the audio thread's deadline.
     var bufferSeconds: Double { sampleRate > 0 ? Double(bufferFrames) / sampleRate : 0 }

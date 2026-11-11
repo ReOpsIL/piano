@@ -65,6 +65,14 @@ void hk_engine_send_midi(hk_engine* engine, const uint8_t* bytes, int32_t length
     if (engine && bytes && length > 0) engine->engine.sendMidi(bytes, length);
 }
 
+bool hk_engine_set_channel_part(hk_engine* engine, int32_t channel, int32_t part) {
+    return engine != nullptr && engine->engine.setChannelPart(channel - 1, part);
+}
+
+int32_t hk_engine_get_channel_part(const hk_engine* engine, int32_t channel) {
+    return engine != nullptr ? engine->engine.channelPart(channel - 1) : -1;
+}
+
 void hk_engine_all_notes_off(hk_engine* engine) {
     if (engine) engine->engine.allNotesOff();
 }

@@ -228,6 +228,18 @@ extension EngineController {
         }
     }
 
+    /// A program change from the keyboard: program 1 (sent as 0) is the first song of the open
+    /// set, or with no set the first favourite. Out of range does nothing, as a gig needs.
+    func selectProgram(_ program: Int) {
+        if setLists.hasSteps {
+            setLists.selectSong(at: program)
+            return
+        }
+        let items = favoriteItems
+        guard items.indices.contains(program) else { return }
+        load(items[program])
+    }
+
     /// Up and down: the next or previous song. Does nothing without a set.
     func stepSong(by offset: Int) {
         setLists.jumpSong(by: offset)

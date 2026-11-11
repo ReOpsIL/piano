@@ -118,6 +118,17 @@ private struct AudioHealthPanel: View {
                 row("Key to sound", String(format: "about %.0f ms", status.output.keyToSoundSeconds * 1000))
             }
 
+            Picker("Output", selection: Binding(get: { status.outputDeviceUID ?? "" },
+                                                set: { controller.setOutputDevice($0.isEmpty ? nil : $0) })) {
+                Text(defaultLabel(status)).tag("")
+                ForEach(status.outputDevices) { device in
+                    Text(device.name).tag(device.uid)
+                }
+                if let uid = status.outputDeviceUID, !status.outputDevices.contains(where: { $0.uid == uid }) {
+                    Text("Chosen device (not connected)").tag(uid)
+                }
+            }
+
             Picker("Buffer", selection: Binding(get: { controller.audioBufferFrames },
                                                 set: { controller.audioBufferFrames = $0 })) {
                 ForEach(AudioHost.bufferChoices, id: \.self) { frames in
@@ -147,6 +158,11 @@ private struct AudioHealthPanel: View {
                 .font(Typography.readout)
                 .foregroundStyle(Palette.textPrimary)
         }
+    }
+
+    private func defaultLabel(_ status: EngineStatusModel) -> String {
+        guard status.outputDeviceUID == nil, !status.output.deviceName.isEmpty else { return "System Default" }
+        return "System Default (\(status.output.deviceName))"
     }
 
     private func bufferLabel(_ frames: UInt32) -> String {

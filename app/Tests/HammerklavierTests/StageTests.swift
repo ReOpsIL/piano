@@ -41,6 +41,20 @@ final class SetListTests: XCTestCase {
         XCTAssertFalse(sets.jumpSong(by: 1))
     }
 
+    func testAProgramChangePicksASongByItsPlaceInTheSet() {
+        let sets = model()
+        twoSongs(sets)
+        var loaded: [String] = []
+        sets.loadPatch = { loaded.append($0.name) }
+        XCTAssertTrue(sets.selectSong(at: 2))
+        XCTAssertEqual(sets.song?.name, "Two")
+        XCTAssertFalse(sets.selectSong(at: 1), "a song with no patches is not a place to go")
+        XCTAssertFalse(sets.selectSong(at: 9), "past the end does nothing")
+        XCTAssertEqual(sets.song?.name, "Two")
+        XCTAssertTrue(sets.selectSong(at: 0))
+        XCTAssertEqual(loaded, ["C", "A"])
+    }
+
     func testNextPatchLooksAhead() {
         let sets = model()
         twoSongs(sets)

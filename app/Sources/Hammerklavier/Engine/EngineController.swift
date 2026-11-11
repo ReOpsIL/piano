@@ -124,6 +124,8 @@ final class EngineController {
     /// The chat that designs sounds and sets up the band and Dream.
     let assistant = AssistantSession()
     let midi = MIDIStatusModel()
+    /// The keyboard's velocity response, applied to hardware notes before any patch.
+    let midiSettings = MIDISettingsModel()
     let computerKeyboard = ComputerKeyboard()
     let setLists: SetListModel
     let loop = LoopModel()
@@ -217,13 +219,21 @@ final class EngineController {
         setLists.loadPatch = { [weak self] reference in self?.loadSetPatch(reference) }
         setLists.onStepControlChange = { [router] control in router.setStepControl(control) }
         router.setStepControl(setLists.step)
+        midiSettings.attach(router)
         router.onStep = { [weak self] in Task { @MainActor in self?.stepSet(by: 1) } }
+        router.onProgram = { [weak self] program in Task { @MainActor in self?.selectProgram(program) } }
     }
 
     /// The audio buffer in frames: shorter answers faster, longer is safer.
     var audioBufferFrames: UInt32 {
         get { audioHost?.bufferFrames ?? AudioHost.defaultBufferFrames }
         set { audioHost?.bufferFrames = newValue }
+    }
+
+    /// Chooses the output device by UID, or nil to follow the system's default.
+    func setOutputDevice(_ uid: String?) {
+        audioHost?.outputDeviceUID = uid
+        status.outputDeviceUID = uid
     }
 
     /// Zeroes the counts behind the CPU meter.
@@ -241,6 +251,9 @@ final class EngineController {
         audioHost = host
         host.onErrorChange = { [weak self] error in self?.problem = error }
         host.onOutputInfoChange = { [weak self] info in self?.status.output = info }
+        host.onDevicesChange = { [weak self] devices in self?.status.outputDevices = devices }
+        status.outputDevices = host.devices
+        status.outputDeviceUID = host.outputDeviceUID
         host.start()
 
         if !background {
@@ -441,6 +454,7 @@ final class EngineController {
         // for the parts here costs nothing that is not already interrupted.
         restore(patches, to: handle, synchronously: true)
         handle.setMorph(morph)
+        midiSettings.apply(to: handle)
         // The new engine starts with its own generation counter and no preset
         // index; take both as the baseline so pushing our own values is not
         // mistaken for an external change.
@@ -642,7 +656,7 @@ final class EngineController {
         }
     }
 
-    private func saveSessionNow() {
+    func saveSessionNow() {
         saveTask?.cancel()
         // The session file describes Main, whichever part is selected.
         let main = selectedPart == .main ? currentPresetState : presetStates[.main] ?? currentPresetState

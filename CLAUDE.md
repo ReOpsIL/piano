@@ -137,12 +137,21 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     per part, a gesture to a step); set values as a whole with `restore` so they are not recorded.
     `PracticeModel` holds the metronome, speed and loop.
   - `Audio/`: AVAudioEngine host; `TakeRecorder` writes takes off the audio thread.
-  - `MIDI/`: CoreMIDI and UMP decoding.
+  - `MIDI/`: CoreMIDI and UMP decoding. `KeyboardTouch` is the keyboard's velocity response (Light,
+    Normal, Heavy or fitted to the player), applied in `MIDIEventRouter` to hardware notes only and
+    kept in the app's defaults, never in a patch, with `MIDISettingsModel`. Program changes stop in
+    the router and pick a set's song or a favourite (`selectProgram`); they never reach the engine.
+    A second keyboard's channel is given to one part (`Engine::setChannelPart`, events marked
+    `PerformanceEvent::keyboard`); the shared keys then leave that part alone. The panel is the
+    MIDI indicator's popover.
   - `Views/`, `Theme/`, `Input/`. `Theme/Theme` holds the colour themes (dark and light) that
     `Palette` reads; a new theme rebuilds the window's views. Draw faint fills, borders and grid
     lines with `Palette.ink.opacity(…)` and shadows with `Palette.shadow(…)`, never `Color.white`
     or `.black`, so they work on a light theme too. Physical things (keys, knob caps, drawbars)
     keep fixed colours.
+  - `Support/Backup`: everything the player made, to one `.hkbackup` and back (File menu). A new
+    setting kept in the defaults that a player would miss goes in `Backup.defaultsKeys`. A restore
+    is applied in `HammerklavierApp.init`, before the controller reads anything.
   - `Library/`: the library browser. `SoundPreview` plays a few notes when a sound is chosen, and
     `PresetScroller` steps through sounds from the header.
   - `Engine/SoundRandomizer`: the dice. Its tables list what may move and how far: add a new

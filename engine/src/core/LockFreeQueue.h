@@ -96,6 +96,12 @@ struct PerformanceEvent {
      * straight to that part, whatever its key range, so each track keeps its own sound.
      */
     uint8_t part = 0;
+    /**
+     * A keyboard of its own: 1 + `hk_part` when a MIDI channel was given to one part (a second
+     * keyboard playing Lower, say). Its notes play that part across the whole keyboard and skip
+     * the keys' splits; 0 for everything else.
+     */
+    uint8_t keyboard = 0;
 };
 
 }  // namespace hk

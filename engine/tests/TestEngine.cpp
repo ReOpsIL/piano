@@ -229,6 +229,47 @@ TEST_CASE("parts: key ranges split the keyboard") {
     CHECK(engine.partStatus(HK_PART_LOWER).activeVoices >= 1);
 }
 
+TEST_CASE("parts: a second keyboard on its own channel plays its part everywhere, and only it does") {
+    hk::Engine engine(kPartFs, hk::kBlockSize);
+    engine.applyPreset(factoryPreset("Tine Stage"));
+    engine.applyPartPreset(HK_PART_LOWER, factoryPreset("Gospel"));
+    engine.setPart(HK_PART_LOWER, enabledPart(engine, HK_PART_LOWER));  // default: up to B3
+    CHECK(engine.channelPart(1) == -1);
+    CHECK(engine.setChannelPart(1, HK_PART_LOWER));
+    CHECK(!engine.setChannelPart(16, HK_PART_LOWER));
+    CHECK(!engine.setChannelPart(1, HK_PART_BAND_GUITAR));
+
+    const auto send = [&engine](uint8_t status, uint8_t note, uint8_t velocity) {
+        const uint8_t bytes[] = {status, note, velocity};
+        engine.sendMidi(bytes, 3);
+    };
+    std::vector<float> out;
+    // Channel 2, high up: Lower plays it, past its split.
+    send(0x91, 84, 90);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.partStatus(HK_PART_LOWER).activeVoices >= 1);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 0);
+
+    // Channel 1, low down: Main only, because Lower has a keyboard of its own now.
+    send(0x90, 40, 90);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 1);
+    const int32_t lowerVoices = engine.partStatus(HK_PART_LOWER).activeVoices;
+
+    // Releasing on channel 2 frees Lower's note; Main's goes on.
+    send(0x81, 84, 0);
+    renderSeconds(engine, 1.5, out);
+    CHECK(engine.partStatus(HK_PART_LOWER).activeVoices < lowerVoices);
+    CHECK(engine.partStatus(HK_PART_MAIN).activeVoices == 1);
+
+    // Given back, the keys play Lower again below the split.
+    CHECK(engine.setChannelPart(1, -1));
+    renderSeconds(engine, 1.5, out);
+    send(0x90, 43, 90);
+    renderSeconds(engine, 0.1, out);
+    CHECK(engine.partStatus(HK_PART_LOWER).activeVoices >= 1);
+}
+
 TEST_CASE("parts: velocity ranges select who plays") {
     hk::Engine engine(kPartFs, hk::kBlockSize);
     engine.applyPartPreset(HK_PART_COUPLED, factoryPreset("Tine Stage"));

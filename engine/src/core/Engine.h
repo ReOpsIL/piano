@@ -223,6 +223,13 @@ public:
      * The click is never in a take.
      */
     void setMetronome(bool on, float level, int32_t beatsPerBar) noexcept;
+    /**
+     * Gives MIDI channel `channel` (0..15) to keyboard part `part`, or back to the keys with -1.
+     * Notes held when it changes are released. False if either is out of range.
+     */
+    bool setChannelPart(int32_t channel, int32_t part) noexcept;
+    /** The part `channel` plays, or -1 for the keys. */
+    int32_t channelPart(int32_t channel) const noexcept;
     bool isPlaying() const noexcept { return statPlaying_.load(std::memory_order_relaxed); }
     double playbackSeconds() const noexcept {
         return static_cast<double>(statPlayerFrame_.load(std::memory_order_relaxed)) / fs_;
@@ -306,8 +313,8 @@ public:
 
 private:
     // MidiHandler (called from the thread that calls sendMidi).
-    void onNoteOn(int32_t note, float velocity) override { noteOn(note, velocity); }
-    void onNoteOff(int32_t note) override { noteOff(note); }
+    void onNoteOn(int32_t channel, int32_t note, float velocity) override;
+    void onNoteOff(int32_t channel, int32_t note) override;
     void onController(int32_t controller, float value) override;
     void onProgramChange(int32_t program) override { applyPreset(program); }
 
@@ -350,13 +357,16 @@ private:
     void releasePlayer() noexcept;
     /** Plays a sequence event addressed to one part, past the keys (see `PerformanceEvent::part`). */
     void playToPart(const PerformanceEvent& e) noexcept;
+    /** Plays a note from a keyboard of its own (see `PerformanceEvent::keyboard`). */
+    void playOwnKeyboard(const PerformanceEvent& e) noexcept;
     /** Moves playback to `frame` of the sequence. */
     void seekPlayer(double frame) noexcept;
     /** The loop section in frames of the sequence, if one is set. */
     bool playerLoop(double& start, double& end) const noexcept;
     /** Clicks the beats that fall in this block. */
     void tickMetronome() noexcept;
-    void routeNoteOn(size_t part, int32_t key, float velocity) noexcept;
+    /** A key for one part, through its performer. `anyKey` skips its key and velocity ranges. */
+    void routeNoteOn(size_t part, int32_t key, float velocity, bool anyKey = false) noexcept;
     void routeNoteOff(size_t part, int32_t key) noexcept;
     void startKey(PartRoute& route, const PartControl& control, int32_t key, float velocity) noexcept;
     void stopKey(PartRoute& route, int32_t key) noexcept;
@@ -409,6 +419,12 @@ private:
     std::array<bool, kNumKeys> playerHeld_{};
     /** Keys and pedals a sequence holds down on one part directly, to let go of when it stops. */
     std::array<std::array<bool, kNumKeys>, kNumParts> playerPartHeld_{};
+    /** Keys held on each part's own keyboard (audio thread). */
+    std::array<std::array<bool, kNumKeys>, kNumKeyboardParts> ownHeld_{};
+    /** The part each MIDI channel plays, or -1 for the keys (any thread writes, see setChannelPart). */
+    std::array<std::atomic<int8_t>, 16> channelPart_{};
+    /** True for a part that a channel plays: the keys leave it alone. */
+    std::array<std::atomic<bool>, kNumKeyboardParts> ownKeyboard_{};
     std::array<std::array<float, 3>, kNumParts> playerPartPedals_{};
     double playerPosition_ = 0.0;     ///< Frames of the sequence played; it moves at the speed.
     double playerBlockStart_ = 0.0;   ///< Where this block began, for the metronome.

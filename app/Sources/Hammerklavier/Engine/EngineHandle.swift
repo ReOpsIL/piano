@@ -59,6 +59,11 @@ final class EngineHandle: @unchecked Sendable {
         hk_engine_all_notes_off(pointer)
     }
 
+    /// Gives MIDI channel `channel` (1...16) to a part, or back to the keys with nil.
+    func setChannelPart(_ channel: Int, _ part: KeyboardPart?) {
+        _ = hk_engine_set_channel_part(pointer, Int32(channel), Int32(part?.rawValue ?? -1))
+    }
+
     /// Forwards raw MIDI 1.0 bytes. Called from the CoreMIDI thread.
     func sendMIDI(_ bytes: UnsafePointer<UInt8>, count: Int) {
         hk_engine_send_midi(pointer, bytes, Int32(count))

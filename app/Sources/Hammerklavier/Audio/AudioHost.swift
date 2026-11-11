@@ -33,6 +33,7 @@ final class AudioHost {
     /// patch keeps its margin here, and the buffer is the largest delay we control.
     static let defaultBufferFrames: UInt32 = 128
     private static let bufferDefaultsKey = "audioBufferFrames"
+    private static let deviceDefaultsKey = "audioOutputDevice"
     private static let retryDelay: Duration = .seconds(2)
     /// Helpers beyond this leave nothing for them to do: four parts, and two of them heavy.
     private static let maxRenderHelpers: Int32 = 2
@@ -55,6 +56,23 @@ final class AudioHost {
             if audioEngine != nil { start() }
         }
     }
+    /// The output device the player chose, by UID, or nil to follow the system's default. A chosen
+    /// device that is not connected falls back to the default, and comes back when it is plugged in.
+    var outputDeviceUID: String? {
+        didSet {
+            guard outputDeviceUID != oldValue else { return }
+            UserDefaults.standard.set(outputDeviceUID, forKey: Self.deviceDefaultsKey)
+            if audioEngine != nil { start() }
+        }
+    }
+    /// The output devices connected now.
+    private(set) var devices: [AudioDeviceInfo] = []
+    /// Called on the main actor when a device comes or goes.
+    var onDevicesChange: (([AudioDeviceInfo]) -> Void)?
+    /// The device being played through now.
+    private var currentDevice: AudioDeviceID?
+    private var devicesListener: AudioObjectPropertyListenerBlock?
+
     /// What the output is really doing, after the device has had its say.
     private(set) var outputInfo = AudioOutputInfo()
     /// Called on the main actor when `outputInfo` changes.
@@ -72,6 +90,18 @@ final class AudioHost {
         self.engineProvider = engineProvider
         let saved = UInt32(UserDefaults.standard.integer(forKey: Self.bufferDefaultsKey))
         bufferFrames = Self.bufferChoices.contains(saved) ? saved : Self.defaultBufferFrames
+        outputDeviceUID = UserDefaults.standard.string(forKey: Self.deviceDefaultsKey)
+        devices = AudioDevices.outputs()
+        devicesListener = AudioDevices.watch { [weak self] in self?.devicesChanged() }
+    }
+
+    /// A device came or went. If it is the one the player chose, play through it again.
+    private func devicesChanged() {
+        devices = AudioDevices.outputs()
+        onDevicesChange?(devices)
+        guard audioEngine != nil, let uid = outputDeviceUID,
+              let chosen = devices.first(where: { $0.uid == uid }), chosen.id != currentDevice else { return }
+        start()
     }
 
     /// Builds the graph and starts audio. Safe to call again to rebuild.
@@ -80,6 +110,9 @@ final class AudioHost {
 
         let engine = AVAudioEngine()
         let output = engine.outputNode
+        if let uid = outputDeviceUID, let chosen = AudioDevices.device(uid: uid) {
+            Self.setDevice(chosen.id, on: output)
+        }
         let hardwareRate = output.outputFormat(forBus: 0).sampleRate
         let sampleRate = hardwareRate > 0 ? hardwareRate : 48_000
 
@@ -119,10 +152,12 @@ final class AudioHost {
         renderingEngine = pianoEngine
         observeConfigurationChanges(of: engine)
 
+        currentDevice = device
         if let device {
             pianoEngine.joinAudioWorkgroup(of: device)
             listenForOverloads(on: device, reportingTo: pianoEngine)
             outputInfo = Self.outputInfo(of: device, sampleRate: sampleRate)
+            outputInfo.deviceName = AudioDevices.name(of: device) ?? ""
         } else {
             outputInfo = AudioOutputInfo(bufferFrames: bufferFrames, sampleRate: sampleRate)
         }
@@ -251,6 +286,15 @@ final class AudioHost {
         var size = MemoryLayout<Int32>.size
         guard sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores >= 4 else { return 1 }
         return min(maxRenderHelpers, cores - 2)
+    }
+
+    /// Points the output at a device. Done before the graph is built, so the format read next is
+    /// the device's own.
+    private static func setDevice(_ device: AudioDeviceID, on output: AVAudioOutputNode) {
+        guard let unit = output.audioUnit else { return }
+        var id = device
+        AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                             &id, UInt32(MemoryLayout<AudioDeviceID>.size))
     }
 
     private static func device(of output: AVAudioOutputNode) -> AudioDeviceID? {

@@ -4,7 +4,14 @@ import SwiftUI
 @main
 struct HammerklavierApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var controller = EngineController()
+    @State private var controller: EngineController
+
+    init() {
+        // A backup chosen in Restore from Backup goes back before anything reads its files.
+        Backup.applyPendingRestore(supportDirectory: PresetStore().directory,
+                                   takesDirectory: EngineController.takesDirectory, defaults: .standard)
+        _controller = State(initialValue: EngineController())
+    }
 
     var body: some Scene {
         Window("Hammerklavier", id: "main") {
@@ -63,6 +70,11 @@ struct HammerklavierApp: App {
                 Divider()
                 Menu("Fretboard") { FretboardMenuItems() }
                 Divider()
+            }
+            CommandGroup(after: .importExport) {
+                Divider()
+                Button("Back Up Everything…") { controller.backUpEverything() }
+                Button("Restore from Backup…") { controller.restoreFromBackup() }
             }
             CommandMenu("Play") {
                 Button("All Notes Off") { controller.allNotesOff() }

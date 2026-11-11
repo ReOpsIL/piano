@@ -323,6 +323,38 @@ work, M a few days, L a week or more.
       no empty row for it, and the card padding and drawbar travel are tighter: a row of knobs is
       about a sixth shorter, which leaves room on the page for more. (S)
 
+## Stage 7: what professional instruments have
+
+Agreed with the user on 2026-11-11, after a comparison with Pianoteq, Nord, MainStage, Gig
+Performer and iReal Pro. The listening passes stay with the user, and the library is not cut.
+
+- [x] **Keyboard touch (2026-11-11).** One velocity response for the whole app, set once for the
+      player's keyboard and applied before any patch: Light, Normal, Heavy, or Yours, fitted by
+      playing six notes softly, six normally and six loudly (their medians land on pp, mf and ff,
+      through a curve that never overshoots). Click the MIDI indicator. Hardware keys only, so takes
+      record what the sounds heard; the Mac's keys, the screen and the band are left alone.
+- [x] **Second keyboard (2026-11-11).** A MIDI channel given to one part (`hk_engine_set_channel_part`):
+      a second keyboard on it plays that part across its whole range, and the shared keys stop
+      playing it. In the MIDI indicator's panel. Not yet: a take records its notes as the keys'.
+- [ ] **Pitch bend.** On every instrument that can bend, with a range per patch. (M)
+- [x] **Steady program changes (2026-11-11).** Program 1 is the first song of the open set list,
+      or with no set the first favourite, never a position in the library that moves as it grows.
+      Handled in the app (`MIDIEventRouter`), so the header and set follow; a switch in the MIDI
+      indicator's panel turns it off. Out of range does nothing.
+- [x] **Output device (2026-11-11).** Chosen in the CPU meter's panel, or System Default. Kept by
+      its UID: a chosen interface that is unplugged falls back to the default and is taken back as
+      soon as it returns (`AudioDevices` watches the list).
+- [ ] **Click to headphones.** The metronome on a second pair of outputs when the interface has
+      four or more, so the audience never hears it. Needs a render call that keeps the click apart
+      and a four-channel graph; waiting for an interface to try it on. (S)
+- [x] **Backup (2026-11-11).** File ▸ Back Up Everything… writes one `.hkbackup`: the support
+      folder (patches, favourites, set lists, macro sets, My Charts, session, the assistant's chat),
+      the takes' MIDI, patch and arrangement files, and the settings a player would miss (kept
+      dreams, band, practice, touch, theme). Takes' audio stays in ~/Music; the key stays in the
+      Keychain. Restore from Backup… applies it as the app reopens, after keeping what was there in
+      the support folder's Backups (`Support/Backup`).
+- [ ] **Tempo sync.** Follow MIDI clock, so the band and arpeggiator keep time with a drum machine. (M)
+
 ## P3: reach
 
 - [ ] **MPE.** Per-note expression, for controllers that have it. (M)

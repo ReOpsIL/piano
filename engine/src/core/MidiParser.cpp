@@ -48,11 +48,11 @@ void parseMidi(const uint8_t* bytes, int32_t length, MidiHandler& handler) noexc
 
         switch (status & 0xF0) {
             case 0x90:
-                if (data[1] == 0) handler.onNoteOff(data[0]);
-                else handler.onNoteOn(data[0], static_cast<float>(data[1]) / 127.0f);
+                if (data[1] == 0) handler.onNoteOff(status & 0x0F, data[0]);
+                else handler.onNoteOn(status & 0x0F, data[0], static_cast<float>(data[1]) / 127.0f);
                 break;
             case 0x80:
-                handler.onNoteOff(data[0]);
+                handler.onNoteOff(status & 0x0F, data[0]);
                 break;
             case 0xB0:
                 handler.onController(data[0], static_cast<float>(data[1]) / 127.0f);

@@ -47,6 +47,7 @@ void applyGain(float* left, float* right, float& gainL, float& gainR, float targ
 
 Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
     : fs_(sampleRate), looper_(std::make_unique<Looper>(sampleRate)), live_(sampleRate) {
+    for (auto& part : channelPart_) part.store(-1, std::memory_order_relaxed);
     resetLayout();
     main_ = &ensurePart(HK_PART_MAIN);
     ambience_.prepare(sampleRate);
@@ -94,6 +95,55 @@ void Engine::noteOn(int32_t midi, float velocity) noexcept {
 void Engine::noteOff(int32_t midi) noexcept {
     if (midi < 21 || midi > 108) return;
     pushEvent({PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(midi - 21), 0.0f});
+}
+
+void Engine::onNoteOn(int32_t channel, int32_t note, float velocity) {
+    const int32_t part = channelPart(channel);
+    if (part < 0) {
+        noteOn(note, velocity);
+        return;
+    }
+    if (note < 21 || note > 108) return;
+    if (!(velocity > 0.0f)) {
+        onNoteOff(channel, note);
+        return;
+    }
+    PerformanceEvent e{PerformanceEvent::Type::NoteOn, static_cast<uint8_t>(note - 21), std::min(velocity, 1.0f)};
+    e.keyboard = static_cast<uint8_t>(part + 1);
+    pushEvent(e);
+}
+
+void Engine::onNoteOff(int32_t channel, int32_t note) {
+    const int32_t part = channelPart(channel);
+    if (part < 0) {
+        noteOff(note);
+        return;
+    }
+    if (note < 21 || note > 108) return;
+    PerformanceEvent e{PerformanceEvent::Type::NoteOff, static_cast<uint8_t>(note - 21), 0.0f};
+    e.keyboard = static_cast<uint8_t>(part + 1);
+    pushEvent(e);
+}
+
+bool Engine::setChannelPart(int32_t channel, int32_t part) noexcept {
+    if (channel < 0 || channel >= static_cast<int32_t>(channelPart_.size())) return false;
+    if (part < -1 || part >= kNumKeyboardParts) return false;
+    if (channelPart_[static_cast<size_t>(channel)].exchange(static_cast<int8_t>(part), std::memory_order_relaxed) == part) {
+        return true;
+    }
+    for (size_t p = 0; p < ownKeyboard_.size(); ++p) {
+        bool owned = false;
+        for (const auto& c : channelPart_) owned = owned || c.load(std::memory_order_relaxed) == static_cast<int8_t>(p);
+        ownKeyboard_[p].store(owned, std::memory_order_relaxed);
+    }
+    // A key held across the change would be released by the other keyboard's route, or never.
+    allNotesOff();
+    return true;
+}
+
+int32_t Engine::channelPart(int32_t channel) const noexcept {
+    if (channel < 0 || channel >= static_cast<int32_t>(channelPart_.size())) return -1;
+    return channelPart_[static_cast<size_t>(channel)].load(std::memory_order_relaxed);
 }
 
 void Engine::setPedal(Pedal pedal, float value) noexcept {
@@ -792,12 +842,14 @@ void Engine::refreshLowNote(size_t part) noexcept {
     if (lowest >= 0) soundKey(part, lowest, route.lowHeld[static_cast<size_t>(lowest)]);
 }
 
-void Engine::routeNoteOn(size_t part, int32_t key, float velocity) noexcept {
+void Engine::routeNoteOn(size_t part, int32_t key, float velocity, bool anyKey) noexcept {
     PartRoute& route = routes_[part];
     const PartControl& control = controls_[part];
     const int32_t midi = key + HK_FIRST_KEY;
     const int32_t midiVelocity = std::clamp(static_cast<int32_t>(std::lround(velocity * 127.0f)), 1, 127);
-    if (midi < control.keyLow.load(std::memory_order_relaxed) || midi > control.keyHigh.load(std::memory_order_relaxed) ||
+    if (anyKey) {
+        // A keyboard of its own plays the part everywhere: its range belongs to the shared keys.
+    } else if (midi < control.keyLow.load(std::memory_order_relaxed) || midi > control.keyHigh.load(std::memory_order_relaxed) ||
         midiVelocity < control.velocityLow.load(std::memory_order_relaxed) ||
         midiVelocity > control.velocityHigh.load(std::memory_order_relaxed)) {
         return;
@@ -833,6 +885,10 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
     const auto byte = [](float value) {
         return static_cast<uint8_t>(std::clamp(static_cast<int32_t>(std::lround(value * 127.0f)), 0, 127));
     };
+    if (e.keyboard != 0) {
+        playOwnKeyboard(e);
+        return;
+    }
     switch (e.type) {
         case PerformanceEvent::Type::NoteOn:
             keyHeld_[e.index] = true;
@@ -864,7 +920,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                 dream_.hear(key + HK_FIRST_KEY, e.value, true, clockSeconds_);
                 band_.hearComp(e.index + HK_FIRST_KEY, true, beat_);
                 for (size_t p = 0; p < kNumKeyboardParts; ++p) {
-                    if (routes_[p].live) routeNoteOn(p, key, e.value);
+                    if (routes_[p].live && !ownKeyboard_[p].load(std::memory_order_relaxed)) routeNoteOn(p, key, e.value);
                 }
             }
             break;
@@ -886,7 +942,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
                 if (rightCount_[k] > 0) break;
                 dream_.hear(key + HK_FIRST_KEY, 0.0f, false, clockSeconds_);
                 for (size_t p = 0; p < kNumKeyboardParts; ++p) {
-                    if (routes_[p].live) routeNoteOff(p, key);
+                    if (routes_[p].live && !ownKeyboard_[p].load(std::memory_order_relaxed)) routeNoteOff(p, key);
                 }
             }
             break;
@@ -915,6 +971,7 @@ void Engine::dispatch(const PerformanceEvent& e) noexcept {
             playerPedals_.fill(0.0f);
             capture_.addMidi(0xB0, 123, 0);
             bandKeys_.fill(false);
+            for (auto& held : ownHeld_) held.fill(false);
             rightKey_.fill(0);
             rightCount_.fill(0);
             for (int32_t m = 0; m < 128; ++m) dream_.hear(m, 0.0f, false, clockSeconds_);
@@ -966,6 +1023,31 @@ void Engine::playToPart(const PerformanceEvent& e) noexcept {
             if (e.index >= playerPartPedals_[p].size()) return;
             playerPartPedals_[p][e.index] = e.value;
             if (route.part != nullptr && route.live) route.part->setPedal(static_cast<Pedal>(e.index), e.value);
+            break;
+        default:
+            break;
+    }
+}
+
+void Engine::playOwnKeyboard(const PerformanceEvent& e) noexcept {
+    const auto p = static_cast<size_t>(e.keyboard - 1);
+    if (p >= ownHeld_.size() || e.index >= kNumKeys) return;
+    bool& held = ownHeld_[p][e.index];
+    const auto midi = static_cast<uint8_t>(e.index + HK_FIRST_KEY);
+    switch (e.type) {
+        case PerformanceEvent::Type::NoteOn:
+            if (routes_[p].part == nullptr || !routes_[p].live) return;
+            if (held) routeNoteOff(p, e.index);  // struck again with no release between
+            held = true;
+            // Taken down as the keys' notes: a take plays them back through the keys.
+            capture_.addMidi(0x90, midi, static_cast<uint8_t>(std::clamp(std::lround(e.value * 127.0f), 1L, 127L)));
+            routeNoteOn(p, e.index, e.value, true);
+            break;
+        case PerformanceEvent::Type::NoteOff:
+            if (!held) return;
+            held = false;
+            capture_.addMidi(0x80, midi, 0);
+            if (routes_[p].part != nullptr) routeNoteOff(p, e.index);
             break;
         default:
             break;

@@ -23,6 +23,10 @@ final class EngineStatusModel {
     private(set) var renderThreads = 1
     /// What the output is really doing.
     var output = AudioOutputInfo()
+    /// The output devices connected now, for the meter's panel.
+    var outputDevices: [AudioDeviceInfo] = []
+    /// The device the player chose, by UID, or nil for the system's default.
+    var outputDeviceUID: String?
     private(set) var sustain: Float = 0
     private(set) var sostenuto: Float = 0
     private(set) var soft: Float = 0

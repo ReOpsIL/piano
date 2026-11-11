@@ -97,6 +97,17 @@ final class SetListModel {
         return false
     }
 
+    /// Goes to the song at `index` (from a program change) and loads its first patch. False if
+    /// there is no such song or it has no patches.
+    @discardableResult
+    func selectSong(at index: Int) -> Bool {
+        guard songs.indices.contains(index), let reference = songs[index].patches.first else { return false }
+        songIndex = index
+        stepIndex = 0
+        loadPatch(reference)
+        return true
+    }
+
     /// Goes straight to a song, from a click.
     func select(song id: UUID, step: Int = 0) {
         guard let index = songs.firstIndex(where: { $0.id == id }) else { return }

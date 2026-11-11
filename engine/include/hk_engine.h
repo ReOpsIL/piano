@@ -258,6 +258,17 @@ void hk_engine_send_midi(hk_engine* engine, const uint8_t* bytes, int32_t length
 /** Releases all keys and pedals and quickly damps every string. */
 void hk_engine_all_notes_off(hk_engine* engine);
 
+/**
+ * Gives MIDI channel `channel` (1..16) of `hk_engine_send_midi` to a keyboard part (`hk_part`,
+ * Main to Pedal): a second keyboard on that channel plays the part across its whole range, and
+ * the shared keys stop playing it. -1 gives the channel back to the keys, as every channel is at
+ * first. Held notes are released. False if out of range.
+ */
+bool hk_engine_set_channel_part(hk_engine* engine, int32_t channel, int32_t part);
+
+/** The part MIDI channel `channel` (1..16) plays, or -1 for the keys. */
+int32_t hk_engine_get_channel_part(const hk_engine* engine, int32_t channel);
+
 /* ------------------------------------------------------------------ */
 /* Parameters (any thread)                                             */
 /* ------------------------------------------------------------------ */
