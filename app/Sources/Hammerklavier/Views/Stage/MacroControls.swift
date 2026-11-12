@@ -164,11 +164,10 @@ private struct MacroSetMenu: View {
                     if isEdited {
                         Text("edited").foregroundStyle(Palette.textTertiary)
                     }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
                 }
                 .font(Typography.caption)
                 .foregroundStyle(Palette.textSecondary)
+                .selectFrame()
             }
             .frame(width: 110, alignment: .leading)
             .contentShape(Rectangle())
@@ -262,21 +261,12 @@ private struct MacroFader: View {
                             .monospacedDigit()
                     }
                     .foregroundStyle(count > 0 ? Palette.accent.opacity(0.85) : Palette.textTertiary)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(isOpen ? Palette.accent : Palette.textTertiary)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(isOpen ? Palette.well : Color.clear))
-                .overlay(Capsule().strokeBorder(isOpen ? Palette.accent.opacity(0.45) : Palette.hairline, lineWidth: 1))
-                .contentShape(Capsule())
-                .padding(.leading, -6)  // the name stays lined up with the track below
+                .selectFrame(isOpen: isOpen)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
             .onHover { isNameHovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: isOpen)
             .popover(isPresented: $isEditing, arrowEdge: .bottom) {
                 MacroEditor(slot: slot)
                     .environment(controller)

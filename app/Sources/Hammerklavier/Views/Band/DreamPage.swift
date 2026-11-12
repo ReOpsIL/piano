@@ -127,7 +127,7 @@ struct DreamPage: View {
                 Button("Forget “\(current.name)”", role: .destructive) { dream.forget(current) }
             }
         } label: {
-            BandCapsule(text: dream.currentPiece?.name ?? "Pieces", width: 150, symbol: "chevron.down")
+            BandCapsule(text: dream.currentPiece?.name ?? "Pieces", width: 150)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -150,7 +150,7 @@ struct DreamPage: View {
                     }
                 }
             } label: {
-                BandCapsule(text: "Save to File", width: 120, symbol: "chevron.down")
+                BandCapsule(text: "Save to File", width: 120)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)

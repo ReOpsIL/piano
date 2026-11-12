@@ -15,7 +15,7 @@ struct BandLibraryButton: View {
                 .font(Typography.caption)
                 .foregroundStyle(Palette.textTertiary)
             Button { isOpen.toggle() } label: {
-                BandCapsule(text: band.chart?.name ?? "Your chart", width: 200, symbol: "books.vertical")
+                BandCapsule(text: band.chart?.name ?? "Your chart", width: 200)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()

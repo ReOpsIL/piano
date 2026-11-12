@@ -447,8 +447,8 @@ struct FretboardSwitch: View {
             Text("fretboard")
                 .font(Typography.caption)
                 .fixedSize()
-                .foregroundStyle(mode == .off ? Palette.textTertiary : Palette.accent)
-                .contentShape(Rectangle())
+                .foregroundStyle(mode == .off ? Palette.textSecondary : Palette.accent)
+                .selectFrame()
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

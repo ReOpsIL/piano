@@ -316,7 +316,7 @@ struct BandMenu: View {
                     }
                 }
             } label: {
-                BandCapsule(text: value, width: width, symbol: "chevron.up.chevron.down")
+                BandCapsule(text: value, width: width)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -348,31 +348,19 @@ struct BandMenu: View {
     }
 }
 
-/// The look shared by the band's pickers.
+/// The band's pickers: a value in a select box (see `SelectBox`).
 struct BandCapsule: View {
     let text: String
     let width: CGFloat
-    let symbol: String
 
     /// The height of every control on the band page, sliders included, so a row lines up.
-    static let height: CGFloat = 26
+    static let height: CGFloat = SelectBox.height
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(text)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.accentHot)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            Image(systemName: symbol)
-                .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(Palette.textTertiary)
-        }
-        .padding(.horizontal, 12)
-        .frame(width: width, height: Self.height)
-        .background(Capsule().fill(Palette.well))
-        .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-        .contentShape(Capsule())
+        Text(text)
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(Palette.accentHot)
+            .selectFrame(width: width)
     }
 }
 

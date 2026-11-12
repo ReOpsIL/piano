@@ -19,8 +19,8 @@ struct ChordDisplay: View {
                 Text("chord")
                     .font(Typography.caption)
                     .fixedSize()
-                    .foregroundStyle(showsChord ? Palette.accent : Palette.textTertiary)
-                    .contentShape(Rectangle())
+                    .foregroundStyle(showsChord ? Palette.accent : Palette.textSecondary)
+                    .selectFrame(showsChevron: false)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()

@@ -48,7 +48,7 @@ private struct PracticePanel: View {
                             Button("\(beats) beats to the bar") { practice.setBeatsPerBar(beats) }
                         }
                     } label: {
-                        BandCapsule(text: "\(practice.saved.beatsPerBar)/bar", width: 80, symbol: "chevron.down")
+                        BandCapsule(text: "\(practice.saved.beatsPerBar)/bar", width: 80)
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)

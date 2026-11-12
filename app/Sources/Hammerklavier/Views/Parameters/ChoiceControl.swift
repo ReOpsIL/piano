@@ -129,23 +129,13 @@ struct ChoiceMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text(descriptor.choiceLabel(for: parameter.value) ?? "")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.accentHot)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Palette.textTertiary)
-            }
-            .padding(.horizontal, 12)
-            .frame(width: 118, height: 26)
-            .background(Capsule().fill(Palette.well.shadow(.inner(color: Palette.shadow(0.8), radius: 2, y: 1))))
-            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-            .contentShape(Capsule())
+            Text(descriptor.choiceLabel(for: parameter.value) ?? "")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(Palette.accentHot)
+                .selectFrame(width: 118)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .help(descriptor.description)
