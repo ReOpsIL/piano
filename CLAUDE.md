@@ -79,9 +79,12 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     is due and sends notes straight to the `HK_PART_BAND_*` parts.
   - `Dream`: slow music that plays itself on the same four parts (an exception to the Direction, permanent since 2026-11-09). A mood
     lists alternatives for its sounds, modes and surroundings; `dreamPlan` picks a piece's from its
-    seed, and the engine and the player must use the same plan. While it plays the engine uses the
-    mood's room and ambience in place of the patch's, tunes the dream's parts, and adds the
-    binaural beat (`fx/Binaural.h`) after the room. Loop lengths must not line up within an hour,
+    seed, and the engine and the player must use the same plan. While it plays its parts and the
+    mood's ambience go through a room of their own (`dreamReverb_`, ringing on after it stops),
+    while the keyboard keeps its patch's room; the engine tunes the dream's parts, and adds the
+    binaural beat (`fx/Binaural.h`) after the rooms. A mood may leave out two steps of its modes
+    from the phrases (`skip`, a five-note scale) or breathe (`breathSeconds`: the pads and drone
+    swell with it, and the page says when to breathe in). Loop lengths must not line up within an hour,
     and a forecast note drawn solid must be played (`TestDream` checks both). The forecast reaches
     the app through a sequence count, never a lock. The band and a dream stop each other.
     `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
@@ -154,6 +157,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     lines with `Palette.ink.opacity(…)` and shadows with `Palette.shadow(…)`, never `Color.white`
     or `.black`, so they work on a light theme too. Physical things (keys, knob caps, drawbars)
     keep fixed colours.
+  - Every slider draws `Views/Components/SliderTrack` (the macro faders' thin track), with
+    `TrackSlider` for a plain one; no system sliders.
   - Controls come from `Views/Components/Controls.swift` (`.buttonStyle(.capsule)`, `.textLink`,
     `LedToggle`, `SegmentedChoice`, `CloseButton`) and `.selectFrame()` for anything that opens a
     list: one 26 pt capsule (20 in toolbar rows), one amber border, sentence-case text in

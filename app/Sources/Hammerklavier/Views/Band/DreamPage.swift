@@ -36,6 +36,14 @@ struct DreamPage: View {
                         .help("Another piece in the same mood: other sounds, surroundings, mode and phrases. The same piece always comes back from the same number.")
                     piecesMenu(dream)
                     Spacer(minLength: 0)
+                    if let breathingIn = dream.breathingIn {
+                        Text(breathingIn ? "Breathe in" : "Breathe out")
+                            .font(Typography.control)
+                            .foregroundStyle(Palette.textSecondary)
+                            .contentTransition(.opacity)
+                            .animation(.easeInOut(duration: 0.6), value: breathingIn)
+                            .help("In while the pad swells, out while it falls.")
+                    }
                     if dream.isPlaying {
                         Text(Self.clock(dream))
                             .font(Typography.readout)

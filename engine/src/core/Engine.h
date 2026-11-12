@@ -305,6 +305,8 @@ public:
     int32_t dreamForecast(DreamEvent* out, int32_t capacity, double& now) const noexcept;
     /** Home now, which may have wandered from the key asked for; -1 when not playing. */
     int32_t dreamHome() const noexcept { return statDreamHome_.load(std::memory_order_relaxed); }
+    /** In a mood that breathes, how full the lungs are, 0..1; -1 otherwise. */
+    float dreamBreath() const noexcept { return statDreamBreath_.load(std::memory_order_relaxed); }
 
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
@@ -448,6 +450,18 @@ private:
     std::array<bool, kNumKeys> keyHeld_{};
     Ambience ambience_;
     Reverb reverb_;
+    /**
+     * The dream's own room. While a dream plays its parts (and its surroundings) go here, in the
+     * mood's room, and the keyboard keeps its patch's room: a note let go under the pedal then
+     * stops as it should, rather than ringing on for seconds in the mood's hall.
+     */
+    Reverb dreamReverb_;
+    AlignedBuffer dreamL_, dreamR_, dreamSendL_, dreamSendR_, dreamWetL_, dreamWetR_, dreamExtraL_, dreamExtraR_;
+    bool dreamApart_ = false;        ///< This block, the band's parts are summed into dreamL_/R_.
+    bool dreamSendDiffers_ = false;
+    int32_t dreamRoomBlocks_ = 0;    ///< Blocks the dream's room rings on after the dream stops.
+    ReverbSettings dreamRoom_;       ///< The last dream's room and mix, for its tail.
+    float dreamRoomMix_ = 0.0f;
     OutputStage output_;
     std::array<AlignedBuffer, kNumParts> partL_{}, partR_{};  ///< Main uses the block buffers.
     AlignedBuffer sendL_, sendR_, wetL_, wetR_, blockL_, blockR_;
@@ -470,7 +484,7 @@ private:
     std::array<uint8_t, kNumKeys> rightCount_{};
     std::atomic<bool> statDreamPlaying_{false}, statDreamEnding_{false};
     std::atomic<double> statDreamSeconds_{0.0};
-    std::atomic<float> statDreamLevel_{0.0f};
+    std::atomic<float> statDreamLevel_{0.0f}, statDreamBreath_{-1.0f};
     std::atomic<uint32_t> statDreamChordNotes_{0}, statDreamScale_{0};
     std::atomic<int32_t> statDreamChordRoot_{-1}, statDreamHome_{-1};
     std::atomic<float> dreamA4_{440.0f}, dreamBeat_{0.0f};

@@ -627,7 +627,7 @@ void hk_engine_dream_get_status(const hk_engine* engine, hk_dream_status* out) {
     if (engine == nullptr || out == nullptr) return;
     const hk::Engine& e = engine->engine;
     *out = {e.dreamPlaying(), e.dreamEnding(), e.dreamSeconds(), e.dreamLevel(),
-            e.dreamChordNotes(), e.dreamChordRoot(), e.dreamScale(), e.dreamHome()};
+            e.dreamChordNotes(), e.dreamChordRoot(), e.dreamScale(), e.dreamHome(), e.dreamBreath()};
 }
 
 void hk_engine_report_device_overload(hk_engine* engine) {

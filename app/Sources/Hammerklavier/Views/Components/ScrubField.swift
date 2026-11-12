@@ -33,23 +33,31 @@ struct ScrubField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(label)
-                .font(Typography.knobLabel)
-                .foregroundStyle(Palette.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 4)
-            Text(text)
-                .font(Typography.knobValue)
-                .foregroundStyle(dragStart == nil ? Palette.textPrimary : Palette.accent)
-                .lineLimit(1)
-                .fixedSize()
+            // The drag and the double-click live on the label and value only, so a click on a
+            // button is only ever a click.
+            HStack(spacing: 6) {
+                Text(label)
+                    .font(Typography.knobLabel)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                Spacer(minLength: 4)
+                Text(text)
+                    .font(Typography.knobValue)
+                    .foregroundStyle(dragStart == nil ? Palette.textPrimary : Palette.accent)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.leading, 12)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(dragGesture)
+            .onTapGesture(count: 2) { onChange(defaultValue) }
             if let nudge {
                 stepButton("minus", label: "Less") { set(value - nudge) }
                 stepButton("plus", label: "More") { set(value + nudge) }
             }
         }
-        .padding(.leading, 12)
         .padding(.trailing, nudge == nil ? 12 : 5)
         .frame(height: height)
         .frame(maxWidth: .infinity)
@@ -58,8 +66,6 @@ struct ScrubField: View {
         .blocksWindowDrag()
         .onHover(perform: hover)
         .onDisappear { hover(false) }
-        .gesture(dragGesture)
-        .onTapGesture(count: 2) { onChange(defaultValue) }
         .help("\(label): scroll or drag to change, double-click to reset")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

@@ -564,3 +564,50 @@ TEST_CASE("dream: a phrase you play comes back in a loop, shown ahead as yours, 
     for (int32_t i = 0; i < later; ++i) echoed += events[static_cast<size_t>(i)].yours && events[static_cast<size_t>(i)].at > quiet.elapsed() ? 1 : 0;
     CHECK(echoed == 0);
 }
+
+TEST_CASE("dream: a sustain pedal let go stops the keyboard's notes while a dream plays") {
+    // Two engines play the same dream; one also plays a note under the pedal. Once the pedal is up
+    // the difference between them, which is the note, must die away as it does with no dream.
+    const auto run = [](bool dream, bool note, std::vector<float>& out) {
+        hk::Engine engine(48000.0, 256);
+        hk::DreamSettings settings;
+        settings.listen = 0;
+        if (dream) {
+            engine.setDreamSettings(0, settings, 11);
+            engine.playDream();
+        }
+        engine.rebuildNow();
+        std::vector<float> l(256), r(256);
+        const auto blocks = [&](int32_t count) {
+            for (int32_t i = 0; i < count; ++i) {
+                engine.render(l.data(), r.data(), 256);
+                out.insert(out.end(), l.begin(), l.end());
+            }
+        };
+        blocks(188);  // a second, so the dream is under way
+        engine.setPedal(hk::Pedal::Sustain, 1.0f);
+        if (note) engine.noteOn(60, 0.8f);
+        blocks(94);
+        if (note) engine.noteOff(60);
+        blocks(94);
+        engine.setPedal(hk::Pedal::Sustain, 0.0f);
+        blocks(3 * 188);
+    };
+    const auto tail = [](const std::vector<float>& a, const std::vector<float>& b, size_t from, size_t to) {
+        double total = 0.0;
+        for (size_t n = from; n < to; ++n) total += (a[n] - (b.empty() ? 0.0f : b[n])) * (a[n] - (b.empty() ? 0.0f : b[n]));
+        return total;
+    };
+    std::vector<float> withNote, without, alone, silence;
+    run(true, true, withNote);
+    run(true, false, without);
+    run(false, true, alone);
+    const size_t held = static_cast<size_t>(188 + 94) * 256, up = static_cast<size_t>(188 + 188) * 256;
+    const size_t late = up + 2 * 48000;
+    const double dreamHeld = tail(withNote, without, held, up), dreamLate = tail(withNote, without, late, late + 48000);
+    const double aloneHeld = tail(alone, silence, held, up), aloneLate = tail(alone, silence, late, late + 48000);
+    // The keyboard keeps its own room: the note dies away as it does with no dream, not in the
+    // mood's long hall (which left it ringing for seconds, as if the pedal had stuck).
+    CHECK(dreamLate / dreamHeld < 1e-6);
+    CHECK_NEAR(dreamLate / dreamHeld, aloneLate / aloneHeld, 1e-7);
+}

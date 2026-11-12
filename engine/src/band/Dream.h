@@ -62,6 +62,18 @@ struct DreamMood {
     float sceneLevel;
     ReverbSettings room;                            ///< In place of the patch's room while it plays.
     float roomMix;
+    /**
+     * Steps of each mode the phrases step past, a bit per step (bit 0 is home), 0 for none. Leaving
+     * out the two notes a semitone from a neighbour makes a five-note scale, in which no two
+     * notes of a phrase can rub, however the loops fall against each other.
+     */
+    std::array<uint8_t, 2> skip{};
+    /**
+     * One breath, in seconds, or 0 for none. The pads and the drone swell as you breathe in and
+     * fall as you breathe out, so the music can pace slow breathing.
+     */
+    float breathSeconds = 0.0f;
+    float breathIn = 0.4f;  ///< The share of a breath spent breathing in.
 };
 
 std::span<const DreamMood> dreamMoods() noexcept;
@@ -166,6 +178,10 @@ public:
     void hear(int32_t midi, float velocity, bool on, double now) noexcept;
     /** A voice's gain from making room for the player, 1 when it does not. */
     float room(int32_t voice) const noexcept;
+    /** How full the lungs are in the mood's breath, 0 empty .. 1 full, or -1 in a mood without one. */
+    float breath() const noexcept;
+    /** A voice's gain from the breath: the pads and drone swell with it. 1 in a mood without one. */
+    float breathGain(int32_t voice) const noexcept;
     /** True while the player is playing, or has just played. */
     bool hearing() const noexcept;
     /**
@@ -226,6 +242,8 @@ private:
     void dropPending(double from) noexcept;
 
     int32_t pitch(int32_t octave, int32_t degree) const noexcept;
+    /** A phrase note's degree, moved up past a step the mood leaves out. The player's stay as played. */
+    int32_t phraseDegree(int32_t degree, bool yours) const noexcept;
     int32_t avoidClash(int32_t midi) const noexcept;
     void beginSection(double at) noexcept;
     void changeChord(double at) noexcept;

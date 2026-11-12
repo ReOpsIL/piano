@@ -699,6 +699,7 @@ typedef struct hk_dream_status {
     int32_t chord_root;  /**< 0 (C) to 11, or -1. */
     uint32_t scale_notes; /**< The mode in its key, as pitch classes; 0 if not playing. */
     int32_t home;        /**< Home now, 0 (C) to 11: it wanders to a neighbouring key and back. -1 if stopped. */
+    float breath;        /**< In a mood that breathes, how full the lungs are, 0..1; -1 otherwise. */
 } hk_dream_status;
 
 int32_t hk_dream_mood_count(void);

@@ -25,9 +25,9 @@ ReverbSettings room(float size, float decaySec, float damping, float predelayMs,
 }
 
 // Scene numbers of AmbienceScene.h.
-constexpr int8_t kNone = 0, kRain = 1, kWind = 2, kOcean = 3, kStream = 7, kForest = 9, kNight = 10, kCave = 11,
-                 kRoofRain = 14, kBeach = 16, kHarbour = 17, kPond = 21, kChimes = 22, kTemple = 23,
-                 kUnderwater = 28, kSpace = 29;
+constexpr int8_t kNone = 0, kRain = 1, kWind = 2, kOcean = 3, kStream = 7, kFire = 8, kForest = 9, kNight = 10,
+                 kCave = 11, kRoofRain = 14, kWaterfall = 15, kBeach = 16, kHarbour = 17, kSnow = 18, kPond = 21,
+                 kChimes = 22, kTemple = 23, kUnderwater = 28, kSpace = 29;
 
 constexpr std::array<std::string_view, 31> kSceneNames = {
     "no surroundings", "rain", "wind", "the sea", "a quiet room", "vinyl", "a storm", "a stream", "a fire",
@@ -41,9 +41,13 @@ constexpr std::array<int8_t, 7> kMixolydian = {0, 2, 4, 5, 7, 9, 10};
 constexpr std::array<int8_t, 7> kDorian = {0, 2, 3, 5, 7, 9, 10};
 constexpr std::array<int8_t, 7> kAeolian = {0, 2, 3, 5, 7, 8, 10};
 
+// A five-note scale, as the steps a phrase leaves out: the fourth and seventh of a major mode
+// (Ionian, Lydian or Mixolydian). A minor one (Dorian or Aeolian) would leave out its second and sixth.
+constexpr uint8_t kMajorFive = (1u << 3) | (1u << 6);
+
 using R = DreamRole;
 
-const std::array<DreamMood, 7> kMoods = {{
+const std::array<DreamMood, 14> kMoods = {{
     {"Sleep", "Soft felt piano phrases over a warm pad, in the rain.",
      {{{R::Phrases, {"Felt Piano", "Midnight Felt", "Wool Blanket"}, 0.0f, 4, 0.25f},
        {R::Pad, {"Warm Blanket", "Velvet Pad", "Warm Pad"}, -5.0f, 3, 0.4f},
@@ -93,6 +97,59 @@ const std::array<DreamMood, 7> kMoods = {{
        {}}},
      {kLydian, kDorian}, 60.0f, {23.1f, 29.3f, 37.7f}, 20.0f,
      {kSpace, kUnderwater, kNone}, 0.25f, room(1.0f, 8.0f, 0.4f, 50.0f, 1), 0.55f},
+    {"Snowfall", "Music box and celesta in falling snow, over soft strings.",
+     {{{R::Phrases, {"Music Box", "Warm Celesta", "Glockenspiel"}, -6.0f, 5, 0.3f},
+       {R::Pad, {"Silk Strings", "Velvet Pad", "Morning Haze"}, -7.0f, 3, 0.4f},
+       {R::Glints, {"Snowfall", "Frozen Bells", "Ice Cavern"}, -12.0f, 5, 0.6f},
+       {}}},
+     {kLydian, kIonian}, 34.0f, {18.7f, 24.1f, 30.7f}, 36.0f,
+     {kSnow, kWind, kNone}, 0.2f, room(0.8f, 4.0f, 0.55f, 30.0f, 0), 0.4f},
+    {"Fireside", "A nylon guitar by the fire, under warm strings and lantern light.",
+     {{{R::Phrases, {"Dolce Nylon", "Close Mic Nylon", "Concert Harp"}, -2.0f, 4, 0.25f},
+       {R::Pad, {"Cello Section", "Warm Pad", "Warm Blanket"}, -8.0f, 3, 0.3f},
+       {R::Glints, {"Candlelight", "Lantern Glow", "Warm Dust"}, -14.0f, 5, 0.5f},
+       {}}},
+     {kIonian, kMixolydian}, 30.0f, {17.9f, 23.3f, 29.9f}, 40.0f,
+     {kFire, kFire, kRoofRain}, 0.24f, room(0.5f, 2.0f, 0.6f, 15.0f, 0), 0.28f},
+    {"Lullaby", "A music box and soft felt piano on five notes, low and gentle, for a child falling asleep.",
+     {{{R::Phrases, {"Lullaby", "Felt Piano", "Music Box"}, -3.0f, 4, 0.2f},
+       {R::Pad, {"Warm Blanket", "Velvet Pad", "Warm Pad"}, -7.0f, 3, 0.3f},
+       {R::Glints, {"Soft Chimes", "Tiny Chimes", "Fireflies"}, -15.0f, 5, 0.5f},
+       {}}},
+     {kIonian, kMixolydian}, 34.0f, {21.7f, 27.1f, 33.7f}, 40.0f,
+     {kRain, kRoofRain, kNone}, 0.18f, room(0.6f, 3.0f, 0.6f, 25.0f, 0), 0.38f,
+     {kMajorFive, kMajorFive}},
+    {"Breathe", "Breathe with the pad: in as it swells for four seconds, out as it falls for six. Six breaths a minute.",
+     {{{R::Pad, {"Warm Pad", "Choir Pad", "Velvet Pad"}, -4.0f, 3, 0.0f},
+       {R::Phrases, {"Felt Piano", "Ambient Felt", "Soft Marimba"}, -7.0f, 4, 0.2f},
+       {R::Drone, {"Sub Pad", "Dark Matter", "Soft Pad Drawbars"}, -14.0f, 2, 0.0f},
+       {}}},
+     {kIonian, kLydian}, 40.0f, {22.7f, 29.3f, 36.1f}, 40.0f,
+     {kNone, kStream, kRain}, 0.15f, room(0.7f, 3.5f, 0.55f, 25.0f, 0), 0.4f,
+     {kMajorFive, kMajorFive}, 10.0f, 0.4f},
+    {"Meditation", "Bells far apart over a low drone and quiet voices, with long silences, for sitting still.",
+     {{{R::Drone, {"Hollow Fifth", "Soft Pad Drawbars", "Sub Pad"}, -10.0f, 2, 0.0f},
+       {R::Glints, {"Tubular Bells", "Church Bells", "Glass Harp Piano"}, -10.0f, 4, 0.5f},
+       {R::Pad, {"Choir Pad", "Night Air", "Whisper Field"}, -12.0f, 3, 0.3f},
+       {}}},
+     {kDorian, kMixolydian}, 60.0f, {29.3f, 37.1f, 46.7f}, 60.0f,
+     {kTemple, kStream, kNone}, 0.18f, room(0.9f, 6.0f, 0.5f, 40.0f, 0), 0.5f},
+    {"Tinnitus Relief", "For ringing ears: running water to blend with the ringing, and soft, unhurried notes on a five-note scale to rest your attention on. Set the volume just below the ringing.",
+     {{{R::Phrases, {"Soft Marimba", "Kalimba", "Felt Vibes"}, -4.0f, 4, 0.3f},
+       {R::Pad, {"Warm Pad", "Warm Blanket", "Velvet Pad"}, -9.0f, 3, 0.3f},
+       {R::Glints, {"Soft Chimes", "Tiny Chimes", "Scattered Bells"}, -12.0f, 5, 0.6f},
+       {}}},
+     {kIonian, kLydian}, 30.0f, {14.3f, 19.7f, 25.1f}, 40.0f,
+     {kStream, kWaterfall, kRain}, 0.4f, room(0.7f, 3.0f, 0.5f, 25.0f, 0), 0.38f,
+     {kMajorFive, kMajorFive}},
+    {"Tinnitus Sleep", "For ringing ears at night: steady rain and a dark, low pad, with a few soft notes far apart. Set the volume just below the ringing.",
+     {{{R::Pad, {"Night Air", "Warm Blanket", "Deep Current"}, -6.0f, 3, 0.3f},
+       {R::Phrases, {"Midnight Felt", "Felt Piano", "Wool Blanket"}, -4.0f, 3, 0.2f},
+       {R::Drone, {"Sub Pad", "Dark Matter", "Velvet Pad"}, -14.0f, 2, 0.0f},
+       {}}},
+     {kIonian, kMixolydian}, 44.0f, {23.9f, 31.3f, 39.7f}, 48.0f,
+     {kRain, kRoofRain, kOcean}, 0.42f, room(0.8f, 4.5f, 0.65f, 30.0f, 0), 0.42f,
+     {kMajorFive, kMajorFive}},
 }};
 
 constexpr int32_t kHomeAfter = 3;          ///< Chords away from home before it goes back.
@@ -427,6 +484,13 @@ int32_t Dream::pitch(int32_t octave, int32_t degree) const noexcept {
     return home + 12 * octaves + mode[static_cast<size_t>(step)];
 }
 
+int32_t Dream::phraseDegree(int32_t degree, bool yours) const noexcept {
+    const uint8_t skip = moodInfo().skip[static_cast<size_t>(plan_.mode)];
+    if (skip == 0 || yours) return degree;
+    const int32_t step = ((degree % 7) + 7) % 7;
+    return (skip >> step & 1u) != 0 ? degree + 1 : degree;
+}
+
 int32_t Dream::avoidClash(int32_t midi) const noexcept {
     // A note a semitone from one the pad holds rubs for as long as both ring: take the pad's note.
     const int32_t pc = ((midi % 12) + 12) % 12;
@@ -600,7 +664,7 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
                     // Exact until the chord changes; after, the pad may move it by a semitone.
                     const float certainty = !sure ? 0.4f : at < settled ? 1.0f : 0.75f;
                     add({at - origin_, note.length, certainty, 0,
-                         static_cast<int16_t>(avoidClash(pitch(v.octave + lift_, note.degree))), static_cast<uint8_t>(voice),
+                         static_cast<int16_t>(avoidClash(pitch(v.octave + lift_, phraseDegree(note.degree, note.yours)))), static_cast<uint8_t>(voice),
                          DreamEvent::Phrase, note.yours});
                 }
             }
@@ -751,7 +815,7 @@ void Dream::playNote(int32_t voice, const PhraseNote& n, double at) noexcept {
     const float e = energy();
     const int32_t octave = moodInfo().voices[static_cast<size_t>(voice)].octave + lift_;
     const double when = at + 0.04 * (uniform() - 0.5);
-    note(voice, avoidClash(pitch(octave, n.degree)), n.velocity * (0.85f + 0.3f * uniform()) * (0.85f + 0.3f * e), when,
+    note(voice, avoidClash(pitch(octave, phraseDegree(n.degree, n.yours))), n.velocity * (0.85f + 0.3f * uniform()) * (0.85f + 0.3f * e), when,
          static_cast<double>(n.length), n.yours);
 }
 
@@ -819,6 +883,27 @@ float Dream::room(int32_t voice) const noexcept {
     if (!playing_ || voice < 0 || voice >= kVoices) return 1.0f;
     const DreamRole role = moodInfo().voices[static_cast<size_t>(voice)].role;
     return role == DreamRole::Phrases || role == DreamRole::Glints ? room_ : 1.0f;
+}
+
+float Dream::breath() const noexcept {
+    const DreamMood& mood = moodInfo();
+    if (!playing_ || mood.breathSeconds <= 0.0f) return -1.0f;
+    // In on a half cosine, out on a longer one: smooth at both turns, as breathing is.
+    const double period = mood.breathSeconds;
+    const double t = std::fmod(std::max(now_ - origin_, 0.0), period) / period;
+    const double in = std::clamp(static_cast<double>(mood.breathIn), 0.1, 0.9);
+    const double full = t < in ? 0.5 - 0.5 * std::cos(kPi * t / in) : 0.5 + 0.5 * std::cos(kPi * (t - in) / (1.0 - in));
+    return static_cast<float>(full);
+}
+
+float Dream::breathGain(int32_t voice) const noexcept {
+    if (voice < 0 || voice >= kVoices) return 1.0f;
+    const float full = breath();
+    if (full < 0.0f) return 1.0f;
+    const DreamRole role = moodInfo().voices[static_cast<size_t>(voice)].role;
+    if (role != DreamRole::Pad && role != DreamRole::Drone) return 1.0f;
+    // About 12 dB from empty to full: clearly a swell, never gone.
+    return std::pow(10.0f, -0.6f * (1.0f - full));
 }
 
 int32_t Dream::heardLoops() const noexcept {

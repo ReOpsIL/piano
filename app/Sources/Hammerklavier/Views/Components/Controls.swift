@@ -37,9 +37,13 @@ struct ControlCapsule: ViewModifier {
         let border = tint ?? Palette.accent
         content
             .background(Capsule().fill(Palette.well.shadow(.inner(color: Palette.shadow(0.6), radius: 2, y: 1))))
-            .overlay(Capsule().fill(Palette.ink.opacity(isLit ? 0.05 : 0)))
+            // Drawn over the content, so they must not take its clicks: lit under the pointer, the
+            // fill otherwise caught every click meant for a button inside the capsule (a field's
+            // + and −), while a click without the pointer over it went through.
+            .overlay(Capsule().fill(Palette.ink.opacity(isLit ? 0.05 : 0)).allowsHitTesting(false))
             .overlay(Capsule().strokeBorder(border.opacity(isLit || tint != nil ? Control.litBorderOpacity : Control.borderOpacity),
-                                            lineWidth: 1))
+                                            lineWidth: 1)
+                .allowsHitTesting(false))
             .contentShape(Capsule())
     }
 }

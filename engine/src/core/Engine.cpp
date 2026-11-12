@@ -54,8 +54,13 @@ Engine::Engine(double sampleRate, int32_t /*maxBlockFrames*/)
     binaural_.prepare(sampleRate);
     metronome_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
+    dreamReverb_.prepare(sampleRate);
     output_.prepare(sampleRate);
-    for (AlignedBuffer* b : {&sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_, &liveL_, &liveR_, &sendExtraL_, &sendExtraR_}) b->resize(kBlockSize);
+    for (AlignedBuffer* b : {&sendL_, &sendR_, &wetL_, &wetR_, &blockL_, &blockR_, &liveL_, &liveR_, &sendExtraL_, &sendExtraR_,
+                             &dreamL_, &dreamR_, &dreamSendL_, &dreamSendR_, &dreamWetL_, &dreamWetR_, &dreamExtraL_,
+                             &dreamExtraR_}) {
+        b->resize(kBlockSize);
+    }
     for (size_t p = 0; p < partL_.size(); ++p) {
         partL_[p].resize(kBlockSize);
         partR_[p].resize(kBlockSize);
@@ -774,6 +779,7 @@ void Engine::updatePlaying() noexcept {
         statDreamChordRoot_.store(shown ? root : -1, std::memory_order_relaxed);
         statDreamScale_.store(dream_.scale(), std::memory_order_relaxed);
         statDreamHome_.store(dream_.playing() ? dream_.home() : -1, std::memory_order_relaxed);
+        statDreamBreath_.store(dream_.breath(), std::memory_order_relaxed);
     }
     {
         BandChord chord;
@@ -1323,6 +1329,21 @@ void Engine::mixParts() noexcept {
     }
 
     sendDiffers_ = false;
+    dreamSendDiffers_ = false;
+    // While a dream plays, and while its room rings on after (unless the band has taken its parts),
+    // the band's parts are summed apart, for the dream's room.
+    if (dream_.playing()) {
+        dreamRoom_ = dream_.moodInfo().room;
+        dreamRoomMix_ = dream_.moodInfo().roomMix;
+        dreamRoomBlocks_ = static_cast<int32_t>((dreamRoom_.decaySec * 2.0f + 2.0f) * static_cast<float>(fs_)) / kBlockSize;
+    } else if (dreamRoomBlocks_ > 0) {
+        --dreamRoomBlocks_;
+    }
+    dreamApart_ = dream_.playing() || (dreamRoomBlocks_ > 0 && !band_.playing());
+    if (dreamRoomBlocks_ > 0) {
+        std::fill_n(dreamL_.data(), B, 0.0f);
+        std::fill_n(dreamR_.data(), B, 0.0f);
+    }
 
     // Summed in part order on this thread, so which core rendered a part cannot change the result.
     for (int32_t i = 0; i < renderCount_; ++i) {
@@ -1341,23 +1362,28 @@ void Engine::mixParts() noexcept {
         float pan = control.pan.load(std::memory_order_relaxed);
         if (p >= kNumKeyboardParts && dream_.playing()) {
             pan = std::clamp(pan + dream_.pan(static_cast<int32_t>(p) - kNumKeyboardParts), -1.0f, 1.0f);
-            gain *= dream_.room(static_cast<int32_t>(p) - kNumKeyboardParts);
+            gain *= dream_.room(static_cast<int32_t>(p) - kNumKeyboardParts) *
+                    dream_.breathGain(static_cast<int32_t>(p) - kNumKeyboardParts);
         }
         const float targetL = gain * std::min(1.0f, 1.0f - pan);  // balance: centre stays at unity
         const float targetR = gain * std::min(1.0f, 1.0f + pan);
         applyGain(partL, partR, route.gainL, route.gainR, targetL, targetR);
 
         // A part's own send, as a difference from the full mix, so the usual value costs nothing.
+        const bool apart = dreamApart_ && p >= kNumKeyboardParts;
         const float send = partSend(*route.part);
         if (send != 1.0f) {
-            if (!sendDiffers_) {
-                std::fill_n(sendExtraL_.data(), B, 0.0f);
-                std::fill_n(sendExtraR_.data(), B, 0.0f);
-                sendDiffers_ = true;
+            bool& differs = apart ? dreamSendDiffers_ : sendDiffers_;
+            float* extraL = apart ? dreamExtraL_.data() : sendExtraL_.data();
+            float* extraR = apart ? dreamExtraR_.data() : sendExtraR_.data();
+            if (!differs) {
+                std::fill_n(extraL, B, 0.0f);
+                std::fill_n(extraR, B, 0.0f);
+                differs = true;
             }
             for (size_t n = 0; n < B; ++n) {
-                sendExtraL_[n] += (send - 1.0f) * partL[n];
-                sendExtraR_[n] += (send - 1.0f) * partR[n];
+                extraL[n] += (send - 1.0f) * partL[n];
+                extraR[n] += (send - 1.0f) * partR[n];
             }
         }
         if (liveWanted_ && route.part->activeInstrument() != HK_INSTRUMENT_PARTICLES) {
@@ -1367,9 +1393,11 @@ void Engine::mixParts() noexcept {
             }
         }
         if (!isMain) {
+            float* sumL = apart ? dreamL_.data() : L;
+            float* sumR = apart ? dreamR_.data() : R;
             for (size_t n = 0; n < B; ++n) {
-                L[n] += partL[n];
-                R[n] += partR[n];
+                sumL[n] += partL[n];
+                sumR[n] += partR[n];
             }
         }
     }
@@ -1476,12 +1504,42 @@ void Engine::finishBlock() noexcept {
     scene.swell = store.get(ParamId::AmbienceSwell);
     scene.swellSeconds = store.get(ParamId::AmbienceSwellTime);
     scene.follow = store.get(ParamId::AmbienceFollow);
-    // A dream brings its own surroundings, and takes them away with its fade.
-    if (dreaming) scene = dream_.ambience();
+    // A dream brings its own surroundings, in its own room, and takes them away with its fade.
+    float* sceneL = L;
+    float* sceneR = R;
+    if (dreaming) {
+        scene = dream_.ambience();
+        sceneL = dreamL_.data();
+        sceneR = dreamR_.data();
+    }
     if (ambience_.active(scene)) {
         float playing = 0.0f;
-        for (size_t n = 0; n < B; ++n) playing = std::max({playing, std::abs(L[n]), std::abs(R[n])});
-        ambience_.process(L, R, kBlockSize, scene, playing);
+        for (size_t n = 0; n < B; ++n) playing = std::max({playing, std::abs(sceneL[n]), std::abs(sceneR[n])});
+        ambience_.process(sceneL, sceneR, kBlockSize, scene, playing);
+    }
+
+    // The dream's room, apart from the keyboard's, and ringing on a while after the dream.
+    if (dreamRoomBlocks_ > 0) {
+        float* DL = dreamL_.data();
+        float* DR = dreamR_.data();
+        const float dreamMix = dreamRoomMix_;
+        dreamReverb_.setSettings(dreamRoom_);
+        for (size_t n = 0; n < B; ++n) {
+            dreamSendL_[n] = dreamMix * DL[n];
+            dreamSendR_[n] = dreamMix * DR[n];
+        }
+        if (dreamSendDiffers_) {
+            for (size_t n = 0; n < B; ++n) {
+                dreamSendL_[n] += dreamMix * dreamExtraL_[n];
+                dreamSendR_[n] += dreamMix * dreamExtraR_[n];
+            }
+        }
+        dreamReverb_.process(dreamSendL_.data(), dreamSendR_.data(), dreamWetL_.data(), dreamWetR_.data(), B);
+        const float dreamDry = 1.0f - 0.35f * dreamMix;
+        for (size_t n = 0; n < B; ++n) {
+            DL[n] = dreamDry * DL[n] + kReverbSend * dreamWetL_[n];
+            DR[n] = dreamDry * DR[n] + kReverbSend * dreamWetR_[n];
+        }
     }
 
     // Room. Mix is a send into the reverb rather than a level after it: the same in a steady state
@@ -1494,10 +1552,6 @@ void Engine::finishBlock() noexcept {
     rs.damping = params.get(ParamId::ReverbDamping);
     rs.predelayMs = params.get(ParamId::ReverbPredelay);
     rs.type = static_cast<int32_t>(params.get(ParamId::ReverbType));
-    if (dreaming) {
-        rs = dream_.moodInfo().room;
-        mix = dream_.moodInfo().roomMix;
-    }
     reverb_.setSettings(rs);
     for (size_t n = 0; n < B; ++n) {
         sendL_[n] = mix * L[n];
@@ -1514,6 +1568,12 @@ void Engine::finishBlock() noexcept {
     for (size_t n = 0; n < B; ++n) {
         L[n] = dry * L[n] + kReverbSend * wetL_[n];
         R[n] = dry * R[n] + kReverbSend * wetR_[n];
+    }
+    if (dreamRoomBlocks_ > 0) {
+        for (size_t n = 0; n < B; ++n) {
+            L[n] += dreamL_[n];
+            R[n] += dreamR_[n];
+        }
     }
 
     // A dream's binaural beat, dry: the room would blur the two ears into each other. Its carrier

@@ -16,47 +16,34 @@ struct MorphStrip: View {
     var body: some View {
         let isActive = controller.model(of: .coupled).layout.enabled
         let position = CGFloat(controller.morph)
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                // The centre mark: both parts at full level.
-                Rectangle()
-                    .fill(Palette.textTertiary)
-                    .frame(width: 1, height: 12)
-                    .offset(x: proxy.size.width / 2)
-                HStack {
-                    Text("main")
-                    Spacer()
-                    Text("coupled")
-                }
-                .font(Typography.caption)
-                .tracking(Typography.captionTracking)
-                .foregroundStyle(Palette.textTertiary)
-                .padding(.horizontal, 14)
-                Circle()
-                    .fill(isActive ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(Palette.textTertiary))
-                    .frame(width: 14, height: 14)
-                    .glow(radius: 6, opacity: isActive ? 0.7 : 0)
-                    .offset(x: (proxy.size.width - 34) * position + 10)
+        VStack(spacing: 3) {
+            HStack {
+                Text("main")
+                Spacer()
+                Text("coupled")
             }
-            .frame(maxHeight: .infinity)
-            .contentShape(Capsule())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
+            .font(Typography.caption)
+            .tracking(Typography.captionTracking)
+            .foregroundStyle(isHovering && isActive ? Palette.textSecondary : Palette.textTertiary)
+            GeometryReader { proxy in
+                SliderTrack(position: Double(position), isActive: isActive)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { gesture in
+                                guard isActive else { return }
+                                controller.cancelMorphGlide()
+                                controller.setMorph(Float(gesture.location.x / max(proxy.size.width, 1)))
+                            }
+                    )
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
                         guard isActive else { return }
                         controller.cancelMorphGlide()
-                        controller.setMorph(Float((gesture.location.x - 17) / (proxy.size.width - 34)))
-                    }
-            )
-            .onTapGesture(count: 2) {
-                guard isActive else { return }
-                controller.cancelMorphGlide()
-                controller.setMorph(0.5)
+                        controller.setMorph(0.5)
+                    })
             }
+            .frame(height: 14)
         }
-        .frame(height: 34)
-        .background(Capsule().fill(isHovering ? Palette.surfaceTop : Palette.surfaceBottom))
-        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
         .opacity(isActive ? 1 : 0.55)
         .blocksWindowDrag()
         .onHover(perform: hover)

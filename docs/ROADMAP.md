@@ -277,6 +277,14 @@ work, M a few days, L a week or more.
       lengths that never line up, over a pad that rests on a chord for half a minute, with the
       mood's own room and surroundings.
   - [x] Seven moods: Sleep, Drift, Night, Ocean, Morning, Cathedral, Deep Space.
+  - [x] Seven more (2026-11-12): Snowfall, Fireside, Lullaby; for therapy Breathe (the pads swell
+        with paced breathing, four seconds in and six out, and the page says when) and Meditation;
+        for ringing ears Tinnitus Relief and Tinnitus Sleep (a steady bed of water or rain to blend
+        with the ringing, and soft notes on a five-note scale to rest the attention on). They are
+        sound for comfort, not treatment. A later step could add notched sound, which needs the
+        player's tinnitus pitch.
+  - [x] The dream has a room of its own; the keyboard keeps its patch's, so a note let go under the
+        pedal no longer rings on for seconds in the mood's hall.
   - [x] Variety: each piece picks its sounds, mode, surroundings and loop lengths from its seed;
         sections every few minutes move the energy, rest the phrases or lift them an octave, and
         wander to a neighbouring key and back; chords take colours and phrases take shapes.

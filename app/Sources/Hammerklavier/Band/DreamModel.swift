@@ -372,6 +372,23 @@ final class DreamModel {
         return true
     }
 
+    /// In a mood that breathes: true while the pad swells (breathe in), false while it falls; nil otherwise.
+    private(set) var breathingIn: Bool?
+    @ObservationIgnored private var lastBreath: Float = -1
+
+    /// Follows the breath's direction. Polls can read one block's value twice, so only a real move counts.
+    private func updateBreath(_ breath: Float) {
+        guard breath >= 0 else {
+            lastBreath = -1
+            if breathingIn != nil { breathingIn = nil }
+            return
+        }
+        defer { if lastBreath < 0 || abs(breath - lastBreath) > 0.002 { lastBreath = breath } }
+        guard lastBreath >= 0, abs(breath - lastBreath) > 0.002 else { return }
+        let rising = breath > lastBreath
+        if breathingIn != rising { breathingIn = rising }
+    }
+
     /// One monitoring tick. Every write is guarded: the poll runs sixty times a second.
     func update(from engine: EngineHandle) {
         var status = hk_dream_status()
@@ -384,6 +401,7 @@ final class DreamModel {
         if chordRoot != Int(status.chord_root) { chordRoot = Int(status.chord_root) }
         if scaleNotes != status.scale_notes { scaleNotes = status.scale_notes }
         if home != Int(status.home) { home = Int(status.home) }
+        updateBreath(status.playing && !status.ending ? status.breath : -1)
         if status.playing {
             var now = 0.0
             let count = Int(hk_engine_dream_get_events(engine.pointer, &eventBuffer, Int32(eventBuffer.count), &now))

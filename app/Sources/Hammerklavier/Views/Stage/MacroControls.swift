@@ -289,51 +289,25 @@ private struct MacroFader: View {
     private func track(position: Float) -> some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let x = CGFloat(position) * width
-            let radius = min(6, trackHeight / 2.5)
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Palette.well)
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Palette.rimLight, lineWidth: 1))
-                // Quarter marks, and the centre a little stronger: the saved patch.
-                ForEach([0.25, 0.5, 0.75], id: \.self) { mark in
-                    Rectangle()
-                        .fill(mark == 0.5 ? Palette.textTertiary : Palette.hairline)
-                        .frame(width: 1, height: mark == 0.5 ? trackHeight * 0.6 : trackHeight * 0.35)
-                        .offset(x: width * mark)
-                }
-                Rectangle()
-                    .fill(LinearGradient(colors: [Palette.accentDeep.opacity(0.5), Palette.accent.opacity(0.45)],
-                                         startPoint: x < width / 2 ? .trailing : .leading,
-                                         endPoint: x < width / 2 ? .leading : .trailing))
-                    .frame(width: abs(x - width / 2))
-                    .padding(.vertical, 1)
-                    .offset(x: min(x, width / 2))
-                Capsule()
-                    .fill(Palette.accentHot)
-                    .frame(width: 5)
-                    .padding(.vertical, trackHeight > 20 ? 4 : 2)
-                    .glow(radius: 6, opacity: isDragging ? 0.9 : 0.5)
-                    .offset(x: max(0, min(width - 5, x - 2.5)))
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if !isDragging {
-                            isDragging = true
-                            controller.litMacro = slot
-                            controller.beginMacro(slot)
+            SliderTrack(position: Double(position), height: trackHeight, isDragging: isDragging)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if !isDragging {
+                                isDragging = true
+                                controller.litMacro = slot
+                                controller.beginMacro(slot)
+                            }
+                            controller.setMacro(slot, to: Float(value.location.x / width))
                         }
-                        controller.setMacro(slot, to: Float(value.location.x / width))
-                    }
-                    .onEnded { _ in
-                        isDragging = false
-                        controller.endMacro()
-                        if !isHovering, controller.litMacro == slot { controller.litMacro = nil }
-                    }
-            )
-            .simultaneousGesture(TapGesture(count: 2).onEnded { controller.resetMacro(slot) })
+                        .onEnded { _ in
+                            isDragging = false
+                            controller.endMacro()
+                            if !isHovering, controller.litMacro == slot { controller.litMacro = nil }
+                        }
+                )
+                .simultaneousGesture(TapGesture(count: 2).onEnded { controller.resetMacro(slot) })
         }
         .frame(height: trackHeight)
         .blocksWindowDrag()
@@ -491,8 +465,7 @@ private struct MacroEditor: View {
                     .foregroundStyle(Palette.textTertiary)
             }
             .frame(width: 92, alignment: .leading)
-            Slider(value: amount, in: -1...1)
-                .controlSize(.small)
+            TrackSlider(value: amount, range: -1...1, resting: 0)
             Text(Self.percent(target.amount))
                 .font(Typography.knobValue)
                 .monospacedDigit()
