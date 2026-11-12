@@ -28,6 +28,7 @@ scripts/screenshots.sh [DIR]              # every page, one patch per instrument
 swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
 swift run -c release Hammerklavier        # launch the app
+scripts/run_horizon.sh [--debug] [--console] [--no-launch]   # build and launch Horizon, the listening app
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 scripts/package_release.sh 1.0.0          # build/release/*.dmg for itch.io (--pkg, --universal, --push; --help)
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
@@ -139,6 +140,18 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
 - `engine/src/fx/`: reverb (FDN), effects rack (phaser, chorus, echo), `AmbienceScene` (one
   generated scene), `Ambience` (two scenes and the surroundings), `CaseBody` (the wooden box, live
   modes driven by the bridge), mechanical noise (off by default), output stage.
+- `app/Sources/DreamKit/`: what Hammerklavier and Horizon share, in `package` access: `EngineHandle`,
+  `KeyboardPart`/`PartLayout`, `AudioHost`, the Dream player (`DreamModel`, `DreamNotes`,
+  `DreamExport`), the theme (`Theme`, `Palette`, `Typography`, modifiers) and the controls
+  (`Controls`, `SliderTrack`, `LedToggle`, `SelectBox`, `LED`). Hammerklavier re-exports it
+  (`App/DreamKitImport.swift`), so its files need no import. A type moved here needs `package` on
+  everything the apps use, and an explicit `package init` where they build it (memberwise
+  initialisers stay internal). Nothing here may read Hammerklavier's settings or debug options:
+  the app passes them in (`AudioHost.isMuted`, `DreamModel.exportFolder`).
+- `app/Sources/Horizon/`: the world-music listening app (plan: `docs/world-dream-app.md`). A window
+  (`ListenView`: sessions, `ScaleCircle`, transport) and a menu bar player, over `HorizonModel`,
+  which owns the audio host, an engine and a `DreamModel`. `Session` lists the moods each session
+  offers by name. `swift run Horizon`; debug switches in `HorizonLaunchOptions`.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
     Every UI change to a sound goes through `setValue`, which records it in `EditHistory` (undo,

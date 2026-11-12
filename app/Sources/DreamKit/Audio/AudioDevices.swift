@@ -2,24 +2,24 @@ import CoreAudio
 import Foundation
 
 /// An output device the player can choose, named as macOS names it.
-struct AudioDeviceInfo: Identifiable, Hashable, Sendable {
+package struct AudioDeviceInfo: Identifiable, Hashable, Sendable {
     /// Core Audio's ID, valid until the device goes away.
-    let id: AudioDeviceID
+    package let id: AudioDeviceID
     /// The persistent identifier: the same interface has the same UID after a restart or a replug,
     /// so it is what the choice is saved as.
-    let uid: String
-    let name: String
+    package let uid: String
+    package let name: String
     /// Output channels across all of its streams.
-    let outputChannels: Int
+    package let outputChannels: Int
 }
 
 /// Lists the output devices and watches for them coming and going.
 ///
 /// A player who chose an interface wants it back as soon as it is plugged in again, without a
 /// trip to a menu, so the host listens for the device list changing.
-enum AudioDevices {
+package enum AudioDevices {
     /// Every device with at least two output channels, in the order macOS lists them.
-    static func outputs() -> [AudioDeviceInfo] {
+    package static func outputs() -> [AudioDeviceInfo] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -37,12 +37,12 @@ enum AudioDevices {
     }
 
     /// The device with this UID, if it is connected now.
-    static func device(uid: String) -> AudioDeviceInfo? {
+    package static func device(uid: String) -> AudioDeviceInfo? {
         outputs().first { $0.uid == uid }
     }
 
     /// The device macOS sends sound to by default.
-    static func defaultOutput() -> AudioDeviceID? {
+    package static func defaultOutput() -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -54,13 +54,13 @@ enum AudioDevices {
     }
 
     /// The device's name, for the meter's panel.
-    static func name(of device: AudioDeviceID) -> String? {
+    package static func name(of device: AudioDeviceID) -> String? {
         string(kAudioObjectPropertyName, of: device)
     }
 
     /// Calls `changed` on the main actor whenever a device is added or removed. Returns the
     /// listener, to pass to `stopWatching`.
-    static func watch(_ changed: @escaping @MainActor () -> Void) -> AudioObjectPropertyListenerBlock? {
+    package static func watch(_ changed: @escaping @MainActor () -> Void) -> AudioObjectPropertyListenerBlock? {
         var address = devicesAddress
         let block: AudioObjectPropertyListenerBlock = { _, _ in
             Task { @MainActor in changed() }
@@ -70,7 +70,7 @@ enum AudioDevices {
         return block
     }
 
-    static func stopWatching(_ block: @escaping AudioObjectPropertyListenerBlock) {
+    package static func stopWatching(_ block: @escaping AudioObjectPropertyListenerBlock) {
         var address = devicesAddress
         AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
                                                listenerQueue, block)

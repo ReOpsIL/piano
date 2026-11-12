@@ -69,7 +69,7 @@ final class FretboardModel {
     @ObservationIgnored private var onsetsOf: String?
 
     /// How many of the take's next notes to show.
-    static let upcomingCount = 5
+    static let upcomingCount = DreamNotes.upcomingCount
 
     /// Brings it up to date.
     /// - Parameters:

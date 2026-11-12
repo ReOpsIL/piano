@@ -7,19 +7,28 @@ import SwiftUI
 ///
 /// It only draws. The control around it owns the gestures, and maps a drag at `x` to `x / width`,
 /// as the track runs edge to edge.
-struct SliderTrack: View {
+package struct SliderTrack: View {
     /// Where it stands, 0 at the left .. 1 at the right.
-    let position: Double
+    package let position: Double
     /// Where the fill starts: 0.5 for a balance or an offset from the saved patch, 0 for an amount.
-    var origin: Double = 0.5
+    package var origin: Double = 0.5
     /// The track's height: 14 in a row of controls, taller on the stage.
-    var height: CGFloat = 14
+    package var height: CGFloat = 14
     /// Off, it is drawn grey and has no fill, as a control that does nothing now.
-    var isActive = true
+    package var isActive = true
     /// The grip glows brighter while it is held.
-    var isDragging = false
+    package var isDragging = false
 
-    var body: some View {
+    package init(position: Double, origin: Double = 0.5, height: CGFloat = 14, isActive: Bool = true,
+                 isDragging: Bool = false) {
+        self.position = position
+        self.origin = origin
+        self.height = height
+        self.isActive = isActive
+        self.isDragging = isDragging
+    }
+
+    package var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let x = CGFloat(min(max(position, 0), 1)) * width
@@ -59,16 +68,23 @@ struct SliderTrack: View {
 /// A plain slider over a range, drawn as a `SliderTrack`: drag along it, double-click to reset.
 /// For lists of settings such as the macro editor's amounts; the strips that do more (Morph glides,
 /// the band's balance) draw the same track with gestures of their own.
-struct TrackSlider: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
+package struct TrackSlider: View {
+    @Binding package var value: Double
+    package let range: ClosedRange<Double>
     /// Where the fill starts, and what a double-click returns to.
-    var resting: Double
-    var height: CGFloat = 12
+    package var resting: Double
+    package var height: CGFloat = 12
+
+    package init(value: Binding<Double>, range: ClosedRange<Double>, resting: Double, height: CGFloat = 12) {
+        self._value = value
+        self.range = range
+        self.resting = resting
+        self.height = height
+    }
 
     @State private var isDragging = false
 
-    var body: some View {
+    package var body: some View {
         let span = range.upperBound - range.lowerBound
         GeometryReader { geometry in
             SliderTrack(position: (value - range.lowerBound) / span, origin: (resting - range.lowerBound) / span,

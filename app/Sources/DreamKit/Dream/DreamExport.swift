@@ -7,7 +7,7 @@ import PianoEngine
 /// It has an engine of its own that no audio device drives, so it can render as fast as the
 /// machine allows (an hour takes a few minutes) while the app's own engine carries on playing.
 /// The dream ends with its timer's fade, and the file keeps a few seconds after for the room.
-final class DreamExport: @unchecked Sendable {
+package final class DreamExport: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
 
@@ -17,7 +17,9 @@ final class DreamExport: @unchecked Sendable {
     private static let tailSeconds = 4.0
     private static let aacBitRate = 256_000
 
-    func cancel() {
+    package init() {}
+
+    package func cancel() {
         lock.lock()
         cancelled = true
         lock.unlock()
@@ -32,7 +34,7 @@ final class DreamExport: @unchecked Sendable {
     /// Renders `seconds` of the dream into `url` as AAC. A cancelled or failed export leaves no
     /// file behind. `progress` is called now and then with 0...1, from this thread.
     /// - Returns: True if the file was written in full.
-    func render(settings: hk_dream_settings, seconds: Double, to url: URL,
+    package func render(settings: hk_dream_settings, seconds: Double, to url: URL,
                 progress: (Double) -> Void) -> Bool {
         guard let engine = hk_engine_create(Self.sampleRate, Self.blockFrames) else { return false }
         defer { hk_engine_destroy(engine) }

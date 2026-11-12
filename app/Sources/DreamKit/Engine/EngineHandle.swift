@@ -19,18 +19,18 @@ import PianoEngine
 ///    reference any more. `AudioHost` additionally stops the audio engine
 ///    before it drops its reference, so the audio thread can never observe a
 ///    destroyed engine.
-final class EngineHandle: @unchecked Sendable {
+package final class EngineHandle: @unchecked Sendable {
     /// The raw engine pointer. Valid for the lifetime of this object.
-    let pointer: OpaquePointer
+    package let pointer: OpaquePointer
     /// Sample rate the engine was created with (fixed for its lifetime).
-    let sampleRate: Double
+    package let sampleRate: Double
     /// The largest block the engine was told to expect; the render block splits
     /// larger host requests into chunks of this size.
-    let maxBlockFrames: Int32
+    package let maxBlockFrames: Int32
 
     /// Creates an engine. Builds the initial model synchronously (tens of ms).
     /// Returns `nil` if the engine fails to initialise.
-    init?(sampleRate: Double, maxBlockFrames: Int32) {
+    package init?(sampleRate: Double, maxBlockFrames: Int32) {
         guard let pointer = hk_engine_create(sampleRate, maxBlockFrames) else { return nil }
         self.pointer = pointer
         self.sampleRate = sampleRate
@@ -43,58 +43,58 @@ final class EngineHandle: @unchecked Sendable {
 
     // MARK: Performance (any thread)
 
-    func noteOn(_ note: Int, velocity: Float) {
+    package func noteOn(_ note: Int, velocity: Float) {
         hk_engine_note_on(pointer, Int32(note), velocity)
     }
 
-    func noteOff(_ note: Int) {
+    package func noteOff(_ note: Int) {
         hk_engine_note_off(pointer, Int32(note))
     }
 
-    func setPedal(_ pedal: Pedal, value: Float) {
+    package func setPedal(_ pedal: Pedal, value: Float) {
         hk_engine_set_pedal(pointer, pedal.cValue, value)
     }
 
-    func allNotesOff() {
+    package func allNotesOff() {
         hk_engine_all_notes_off(pointer)
     }
 
     /// Gives MIDI channel `channel` (1...16) to a part, or back to the keys with nil.
-    func setChannelPart(_ channel: Int, _ part: KeyboardPart?) {
+    package func setChannelPart(_ channel: Int, _ part: KeyboardPart?) {
         _ = hk_engine_set_channel_part(pointer, Int32(channel), Int32(part?.rawValue ?? -1))
     }
 
     /// Forwards raw MIDI 1.0 bytes. Called from the CoreMIDI thread.
-    func sendMIDI(_ bytes: UnsafePointer<UInt8>, count: Int) {
+    package func sendMIDI(_ bytes: UnsafePointer<UInt8>, count: Int) {
         hk_engine_send_midi(pointer, bytes, Int32(count))
     }
 
     // MARK: Parameters (any thread)
 
-    func setParameter(_ index: Int, _ value: Float) {
+    package func setParameter(_ index: Int, _ value: Float) {
         hk_engine_set_param(pointer, Int32(index), value)
     }
 
-    func parameter(_ index: Int) -> Float {
+    package func parameter(_ index: Int) -> Float {
         hk_engine_get_param(pointer, Int32(index))
     }
 
     // MARK: Parts (any thread except audio; may build the part, a few hundred ms)
 
-    func setParameter(_ index: Int, _ value: Float, part: KeyboardPart) {
+    package func setParameter(_ index: Int, _ value: Float, part: KeyboardPart) {
         hk_engine_set_part_param(pointer, part.cValue, Int32(index), value)
     }
 
-    func parameter(_ index: Int, part: KeyboardPart) -> Float {
+    package func parameter(_ index: Int, part: KeyboardPart) -> Float {
         hk_engine_get_part_param(pointer, part.cValue, Int32(index))
     }
 
-    func setPart(_ part: KeyboardPart, _ layout: PartLayout) {
+    package func setPart(_ part: KeyboardPart, _ layout: PartLayout) {
         var settings = layout.cValue
         hk_engine_set_part(pointer, part.cValue, &settings)
     }
 
-    func partLayout(_ part: KeyboardPart) -> PartLayout {
+    package func partLayout(_ part: KeyboardPart) -> PartLayout {
         var settings = hk_part_settings()
         hk_engine_get_part(pointer, part.cValue, &settings)
         return PartLayout(settings)
@@ -102,11 +102,11 @@ final class EngineHandle: @unchecked Sendable {
 
     /// Applies a factory preset as a whole patch. A layered one may build parts.
     @discardableResult
-    func applyWholePreset(_ index: Int) -> Bool {
+    package func applyWholePreset(_ index: Int) -> Bool {
         hk_engine_apply_preset(pointer, Int32(index))
     }
 
-    func partStatus(_ part: KeyboardPart) -> hk_part_status {
+    package func partStatus(_ part: KeyboardPart) -> hk_part_status {
         var status = hk_part_status()
         hk_engine_get_part_status(pointer, part.cValue, &status)
         return status
@@ -114,35 +114,35 @@ final class EngineHandle: @unchecked Sendable {
 
     /// Applies a factory preset to one part, leaving the others as they are.
     @discardableResult
-    func applyFactoryPreset(_ index: Int, part: KeyboardPart) -> Bool {
+    package func applyFactoryPreset(_ index: Int, part: KeyboardPart) -> Bool {
         hk_engine_apply_part_preset(pointer, part.cValue, Int32(index))
     }
 
-    var morph: Float { hk_engine_get_morph(pointer) }
+    package var morph: Float { hk_engine_get_morph(pointer) }
 
-    func setMorph(_ value: Float) {
+    package func setMorph(_ value: Float) {
         hk_engine_set_morph(pointer, value)
     }
 
     // MARK: Recording and playback (any thread except audio)
 
-    func startCapture() { hk_engine_capture_start(pointer) }
+    package func startCapture() { hk_engine_capture_start(pointer) }
 
-    func stopCapture() { hk_engine_capture_stop(pointer) }
+    package func stopCapture() { hk_engine_capture_stop(pointer) }
 
-    func captureStatus() -> hk_capture_status {
+    package func captureStatus() -> hk_capture_status {
         var status = hk_capture_status()
         hk_engine_capture_get_status(pointer, &status)
         return status
     }
 
     /// Copies recorded frames into the buffers. One reader only.
-    func readCapturedAudio(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, maximum: Int) -> Int {
+    package func readCapturedAudio(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, maximum: Int) -> Int {
         Int(hk_engine_capture_read_audio(pointer, left, right, Int32(maximum)))
     }
 
     /// Takes the recorded MIDI messages so far. One reader only.
-    func readCapturedMIDI() -> [hk_midi_event] {
+    package func readCapturedMIDI() -> [hk_midi_event] {
         var result: [hk_midi_event] = []
         var buffer = [hk_midi_event](repeating: hk_midi_event(), count: 1024)
         while true {
@@ -153,7 +153,7 @@ final class EngineHandle: @unchecked Sendable {
     }
 
     /// Encodes messages as a Standard MIDI File, in the click's tempo and meter if it was played to one.
-    static func midiFile(from events: [hk_midi_event], sampleRate: Double, click: (bpm: Double, beatsPerBar: Int)? = nil) -> Data {
+    package static func midiFile(from events: [hk_midi_event], sampleRate: Double, click: (bpm: Double, beatsPerBar: Int)? = nil) -> Data {
         let bpm = click?.bpm ?? 0, beats = Int32(click?.beatsPerBar ?? 4)
         let size = hk_midi_file_encode_in_time(events, Int32(events.count), sampleRate, bpm, beats, nil, 0)
         var bytes = [UInt8](repeating: 0, count: Int(size))
@@ -162,7 +162,7 @@ final class EngineHandle: @unchecked Sendable {
     }
 
     /// Reads a MIDI file's notes, tempo, meter and key for a score, or nil if it is not a MIDI file.
-    static func score(of data: Data) -> (notes: [hk_score_note], info: hk_score_info)? {
+    package static func score(of data: Data) -> (notes: [hk_score_note], info: hk_score_info)? {
         var info = hk_score_info()
         let count = data.withUnsafeBytes { raw -> Int32 in
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return -1 }
@@ -179,31 +179,31 @@ final class EngineHandle: @unchecked Sendable {
     }
 
     @discardableResult
-    func loadSequence(_ data: Data) -> Bool {
+    package func loadSequence(_ data: Data) -> Bool {
         data.withUnsafeBytes { buffer in
             guard let bytes = buffer.bindMemory(to: UInt8.self).baseAddress else { return false }
             return hk_engine_player_load(pointer, bytes, Int32(buffer.count))
         }
     }
 
-    func playSequence() { hk_engine_player_play(pointer) }
+    package func playSequence() { hk_engine_player_play(pointer) }
 
-    func stopSequence() { hk_engine_player_stop(pointer) }
+    package func stopSequence() { hk_engine_player_stop(pointer) }
 
     /// Playback speed, 0.25...2; the notes keep their pitch.
-    func setPlaybackSpeed(_ speed: Float) { hk_engine_player_set_speed(pointer, speed) }
+    package func setPlaybackSpeed(_ speed: Float) { hk_engine_player_set_speed(pointer, speed) }
 
     /// A section of the sequence played round and round, in seconds of the sequence.
-    func setPlaybackLoop(_ on: Bool, from start: Double, to end: Double) {
+    package func setPlaybackLoop(_ on: Bool, from start: Double, to end: Double) {
         hk_engine_player_set_loop(pointer, on, start, end)
     }
 
     /// The practice click. It is never in a take.
-    func setMetronome(_ on: Bool, level: Float, beatsPerBar: Int) {
+    package func setMetronome(_ on: Bool, level: Float, beatsPerBar: Int) {
         hk_engine_set_metronome(pointer, on, level, Int32(beatsPerBar))
     }
 
-    func playerStatus() -> hk_player_status {
+    package func playerStatus() -> hk_player_status {
         var status = hk_player_status()
         hk_engine_player_get_status(pointer, &status)
         return status
@@ -211,9 +211,9 @@ final class EngineHandle: @unchecked Sendable {
 
     // MARK: Looper
 
-    func loopCommand(_ command: hk_loop_command) { hk_engine_loop_command(pointer, command) }
+    package func loopCommand(_ command: hk_loop_command) { hk_engine_loop_command(pointer, command) }
 
-    func loopStatus() -> hk_loop_status {
+    package func loopStatus() -> hk_loop_status {
         var status = hk_loop_status()
         hk_engine_loop_get_status(pointer, &status)
         return status
@@ -221,18 +221,18 @@ final class EngineHandle: @unchecked Sendable {
 
     // MARK: Real-time health
 
-    func reportDeviceOverload() { hk_engine_report_device_overload(pointer) }
-    func resetHealth() { hk_engine_reset_health(pointer) }
-    func setLoadGuard(_ enabled: Bool) { hk_engine_set_load_guard(pointer, enabled) }
+    package func reportDeviceOverload() { hk_engine_report_device_overload(pointer) }
+    package func resetHealth() { hk_engine_reset_health(pointer) }
+    package func setLoadGuard(_ enabled: Bool) { hk_engine_set_load_guard(pointer, enabled) }
 
     /// Starts the helper threads that render parts on other cores. Does nothing the second time.
-    func startRenderWorkers(_ count: Int32, callbackSeconds: Double) {
+    package func startRenderWorkers(_ count: Int32, callbackSeconds: Double) {
         hk_engine_start_render_workers(pointer, count, callbackSeconds)
     }
 
     /// Puts the helper threads in the audio device's workgroup, so they share the audio thread's
     /// deadline and its choice of cores.
-    func joinAudioWorkgroup(of device: AudioDeviceID) {
+    package func joinAudioWorkgroup(of device: AudioDeviceID) {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyIOThreadOSWorkgroup,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -246,7 +246,7 @@ final class EngineHandle: @unchecked Sendable {
 
     // MARK: Monitoring (any thread)
 
-    func status() -> hk_status {
+    package func status() -> hk_status {
         var status = hk_status()
         hk_engine_get_status(pointer, &status)
         return status
@@ -254,26 +254,26 @@ final class EngineHandle: @unchecked Sendable {
 
     /// Fills the caller's buffers with per-key levels and held flags.
     /// The buffers must hold at least `HK_NUM_KEYS` entries.
-    func readKeyStates(levels: inout [Float], held: inout [UInt8]) {
+    package func readKeyStates(levels: inout [Float], held: inout [UInt8]) {
         let count = Int32(min(levels.count, held.count))
         _ = hk_engine_get_key_states(pointer, &levels, &held, count)
     }
 
     /// Copies the most recent `count` mono samples (oldest first) into `buffer`.
     @discardableResult
-    func readScope(into buffer: UnsafeMutablePointer<Float>, count: Int) -> Int {
+    package func readScope(into buffer: UnsafeMutablePointer<Float>, count: Int) -> Int {
         Int(hk_engine_read_scope(pointer, buffer, Int32(count)))
     }
 }
 
 /// The three piano pedals, in the left-to-right order a pianist sees them.
-enum Pedal: Int, CaseIterable, Identifiable, Sendable {
+package enum Pedal: Int, CaseIterable, Identifiable, Sendable {
     case soft, sostenuto, sustain
 
-    var id: Int { rawValue }
+    package var id: Int { rawValue }
 
     /// The C enum value used by the engine.
-    var cValue: hk_pedal {
+    package var cValue: hk_pedal {
         switch self {
         case .soft: HK_PEDAL_SOFT
         case .sostenuto: HK_PEDAL_SOSTENUTO
@@ -282,7 +282,7 @@ enum Pedal: Int, CaseIterable, Identifiable, Sendable {
     }
 
     /// Display name.
-    var title: String {
+    package var title: String {
         switch self {
         case .soft: "Una corda"
         case .sostenuto: "Sostenuto"

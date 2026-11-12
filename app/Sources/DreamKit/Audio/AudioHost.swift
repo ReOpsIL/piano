@@ -22,23 +22,23 @@ import PianoEngine
 /// engine at that rate (the hk_engine's rate is fixed at creation, so the
 /// owner may create a fresh one and copy the parameters over).
 @MainActor
-final class AudioHost {
+package final class AudioHost {
     /// Provides an engine for a given sample rate. Called on the main actor
     /// while no audio is running.
-    typealias EngineProvider = (_ sampleRate: Double) -> EngineHandle?
+    package typealias EngineProvider = (_ sampleRate: Double) -> EngineHandle?
 
     /// The buffer sizes offered to the player, shortest first.
-    static let bufferChoices: [UInt32] = [128, 256, 512]
+    package static let bufferChoices: [UInt32] = [128, 256, 512]
     /// Default hardware I/O buffer, in frames (2.7 ms at 48 kHz). `hk_bench` shows the heaviest
     /// patch keeps its margin here, and the buffer is the largest delay we control.
-    static let defaultBufferFrames: UInt32 = 128
+    package static let defaultBufferFrames: UInt32 = 128
     private static let bufferDefaultsKey = "audioBufferFrames"
     private static let deviceDefaultsKey = "audioOutputDevice"
     private static let retryDelay: Duration = .seconds(2)
     /// Helpers beyond this leave nothing for them to do: four parts, and two of them heavy.
     private static let maxRenderHelpers: Int32 = 2
     /// Largest block we promise the engine; larger host requests are chunked.
-    static let maxBlockFrames: Int32 = 4096
+    package static let maxBlockFrames: Int32 = 4096
 
     private let engineProvider: EngineProvider
     private var audioEngine: AVAudioEngine?
@@ -50,7 +50,7 @@ final class AudioHost {
     private var overloadListener: (device: AudioDeviceID, block: AudioObjectPropertyListenerBlock)?
 
     /// The buffer size the player chose. Takes effect when set.
-    var bufferFrames: UInt32 {
+    package var bufferFrames: UInt32 {
         didSet {
             UserDefaults.standard.set(Int(bufferFrames), forKey: Self.bufferDefaultsKey)
             if audioEngine != nil { start() }
@@ -58,7 +58,7 @@ final class AudioHost {
     }
     /// The output device the player chose, by UID, or nil to follow the system's default. A chosen
     /// device that is not connected falls back to the default, and comes back when it is plugged in.
-    var outputDeviceUID: String? {
+    package var outputDeviceUID: String? {
         didSet {
             guard outputDeviceUID != oldValue else { return }
             UserDefaults.standard.set(outputDeviceUID, forKey: Self.deviceDefaultsKey)
@@ -66,27 +66,30 @@ final class AudioHost {
         }
     }
     /// The output devices connected now.
-    private(set) var devices: [AudioDeviceInfo] = []
+    package private(set) var devices: [AudioDeviceInfo] = []
     /// Called on the main actor when a device comes or goes.
-    var onDevicesChange: (([AudioDeviceInfo]) -> Void)?
+    package var onDevicesChange: (([AudioDeviceInfo]) -> Void)?
     /// The device being played through now.
     private var currentDevice: AudioDeviceID?
     private var devicesListener: AudioObjectPropertyListenerBlock?
 
     /// What the output is really doing, after the device has had its say.
-    private(set) var outputInfo = AudioOutputInfo()
+    package private(set) var outputInfo = AudioOutputInfo()
     /// Called on the main actor when `outputInfo` changes.
-    var onOutputInfoChange: ((AudioOutputInfo) -> Void)?
+    package var onOutputInfoChange: ((AudioOutputInfo) -> Void)?
 
     /// Human-readable description of the last start failure, if any.
-    private(set) var lastError: String? {
+    package private(set) var lastError: String? {
         didSet { onErrorChange?(lastError) }
     }
     /// Called on the main actor whenever `lastError` changes (including after
     /// automatic rebuilds on device changes).
-    var onErrorChange: ((String?) -> Void)?
+    package var onErrorChange: ((String?) -> Void)?
 
-    init(engineProvider: @escaping EngineProvider) {
+    /// Runs the engine and meters but sends next to nothing to the speakers (a debug run's choice).
+    package var isMuted = false
+
+    package init(engineProvider: @escaping EngineProvider) {
         self.engineProvider = engineProvider
         let saved = UInt32(UserDefaults.standard.integer(forKey: Self.bufferDefaultsKey))
         bufferFrames = Self.bufferChoices.contains(saved) ? saved : Self.defaultBufferFrames
@@ -105,7 +108,7 @@ final class AudioHost {
     }
 
     /// Builds the graph and starts audio. Safe to call again to rebuild.
-    func start() {
+    package func start() {
         stop()
 
         let engine = AVAudioEngine()
@@ -136,7 +139,7 @@ final class AudioHost {
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
         engine.connect(engine.mainMixerNode, to: output, format: nil)
-        if DebugLaunchOptions.isMuted { engine.mainMixerNode.outputVolume = 1e-5 }  // exactly 0 stops the pull
+        if isMuted { engine.mainMixerNode.outputVolume = 1e-5 }  // exactly 0 stops the pull
         engine.prepare()
 
         do {
@@ -166,7 +169,7 @@ final class AudioHost {
 
     /// Stops audio and releases the graph. After this returns the audio thread
     /// no longer calls into the engine, so it is safe to destroy it.
-    func stop() {
+    package func stop() {
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
         }

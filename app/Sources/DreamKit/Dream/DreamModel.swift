@@ -12,29 +12,29 @@ import UniformTypeIdentifiers
 /// another one. The keyboard stays on your own sound, so you can play along.
 @MainActor
 @Observable
-final class DreamModel {
-    struct Mood: Identifiable {
-        let index: Int
-        let name: String
-        let description: String
-        var id: Int { index }
+package final class DreamModel {
+    package struct Mood: Identifiable {
+        package let index: Int
+        package let name: String
+        package let description: String
+        package var id: Int { index }
     }
 
     /// What the player chose, kept between launches.
-    struct Saved: Codable, Equatable {
-        var mood = 0
-        var key = 0
-        var density: Float = 0.5
-        var minutes = 0
-        var seed: UInt32 = 1
-        var tuning = Tuning.concert
-        var beat = Beat.off
-        var listen: Set<Listen> = [.makeRoom, .waitForMe, .echoMe]
+    package struct Saved: Codable, Equatable {
+        package var mood = 0
+        package var key = 0
+        package var density: Float = 0.5
+        package var minutes = 0
+        package var seed: UInt32 = 1
+        package var tuning = Tuning.concert
+        package var beat = Beat.off
+        package var listen: Set<Listen> = [.makeRoom, .waitForMe, .echoMe]
 
-        init() {}
+        package init() {}
 
         /// Settings saved before a field existed keep its default.
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             mood = try c.decodeIfPresent(Int.self, forKey: .mood) ?? 0
             key = try c.decodeIfPresent(Int.self, forKey: .key) ?? 0
@@ -48,10 +48,10 @@ final class DreamModel {
     }
 
     /// The dream's tuning. 174 Hz is a home of its own: F, tuned so that F below middle C is 174 Hz.
-    enum Tuning: Int, Codable, CaseIterable {
+    package enum Tuning: Int, Codable, CaseIterable {
         case concert, verdi, hz174
 
-        var title: String {
+        package var title: String {
             switch self {
             case .concert: "440 Hz"
             case .verdi: "432 Hz"
@@ -60,7 +60,7 @@ final class DreamModel {
         }
 
         /// A4 for this tuning.
-        var a4: Float {
+        package var a4: Float {
             switch self {
             case .concert: 440
             case .verdi: 432
@@ -70,14 +70,14 @@ final class DreamModel {
         }
 
         /// The key it fixes, if any.
-        var key: Int? { self == .hz174 ? 5 : nil }
+        package var key: Int? { self == .hz174 ? 5 : nil }
     }
 
     /// A binaural beat: a tone in each ear, this far apart. Headphones only.
-    enum Beat: Int, Codable, CaseIterable {
+    package enum Beat: Int, Codable, CaseIterable {
         case off, delta, theta, alpha
 
-        var title: String {
+        package var title: String {
             switch self {
             case .off: "Off"
             case .delta: "Delta · 2 Hz"
@@ -86,16 +86,16 @@ final class DreamModel {
             }
         }
 
-        var hz: Float { [0, 2, 6, 10][rawValue] }
+        package var hz: Float { [0, 2, 6, 10][rawValue] }
     }
 
     /// How it answers you at the keyboard. Each is a switch of its own.
-    enum Listen: String, Codable, CaseIterable, Identifiable {
+    package enum Listen: String, Codable, CaseIterable, Identifiable {
         case makeRoom, waitForMe, followChords, echoMe, rightNotes
 
-        var id: String { rawValue }
+        package var id: String { rawValue }
 
-        var title: String {
+        package var title: String {
             switch self {
             case .makeRoom: "Make room"
             case .waitForMe: "Wait for me"
@@ -105,7 +105,7 @@ final class DreamModel {
             }
         }
 
-        var symbol: String {
+        package var symbol: String {
             switch self {
             case .makeRoom: "arrow.down.right.and.arrow.up.left"
             case .waitForMe: "pause"
@@ -115,7 +115,7 @@ final class DreamModel {
             }
         }
 
-        var help: String {
+        package var help: String {
             switch self {
             case .makeRoom: "Its melodies and sparkles play softer while you play, and come back when you stop."
             case .waitForMe: "The chord waits while you play, so you are not left on the wrong one."
@@ -125,7 +125,7 @@ final class DreamModel {
             }
         }
 
-        var flag: UInt32 {
+        package var flag: UInt32 {
             switch self {
             case .makeRoom: HK_DREAM_MAKE_ROOM.rawValue
             case .waitForMe: HK_DREAM_WAIT_FOR_ME.rawValue
@@ -137,77 +137,77 @@ final class DreamModel {
     }
 
     /// A piece the player kept: everything needed to hear it again.
-    struct Piece: Codable, Identifiable, Equatable {
-        var id = UUID()
-        var name: String
-        var mood: Int
-        var key: Int
-        var density: Float
-        var tuning: Tuning
-        var beat: Beat
-        var seed: UInt32
+    package struct Piece: Codable, Identifiable, Equatable {
+        package var id = UUID()
+        package var name: String
+        package var mood: Int
+        package var key: Int
+        package var density: Float
+        package var tuning: Tuning
+        package var beat: Beat
+        package var seed: UInt32
 
-        func matches(_ saved: Saved) -> Bool {
+        package func matches(_ saved: Saved) -> Bool {
             mood == saved.mood && seed == saved.seed && key == saved.key && tuning == saved.tuning
         }
     }
 
     /// The timer's choices in minutes; 0 goes on until stopped.
-    static let timers = [0, 30, 60, 90]
-    static let keyNames = BandModel.noteNames
+    package static let timers = [0, 30, 60, 90]
+    package static let keyNames = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     /// How long Stop takes to fade out.
-    static let fadeSeconds: Float = 8
+    package static let fadeSeconds: Float = 8
 
-    let moods: [Mood]
+    package let moods: [Mood]
 
-    private(set) var saved = Saved() {
+    package private(set) var saved = Saved() {
         didSet {
             if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: Self.savedKey) }
         }
     }
 
-    private(set) var pieces: [Piece] = [] {
+    package private(set) var pieces: [Piece] = [] {
         didSet {
             if let data = try? JSONEncoder().encode(pieces) { UserDefaults.standard.set(data, forKey: Self.piecesKey) }
         }
     }
 
-    private(set) var isPlaying = false
-    private(set) var isEnding = false
+    package private(set) var isPlaying = false
+    package private(set) var isEnding = false
     /// Home now: the key asked for, or a neighbour it has wandered to for a while. -1 when stopped.
-    private(set) var home = -1
+    package private(set) var home = -1
     /// True while the parts are being set up, which can take a moment for a piano.
-    private(set) var isStarting = false
+    package private(set) var isStarting = false
     /// Whole seconds since it started. Whole, so the page redraws once a second rather than every frame.
-    private(set) var seconds = 0
+    package private(set) var seconds = 0
     /// The chord the pad holds, a bit per pitch class from C, and its root; 0 and -1 when stopped.
-    private(set) var chordNotes: UInt32 = 0
-    private(set) var chordRoot = -1
+    package private(set) var chordNotes: UInt32 = 0
+    package private(set) var chordRoot = -1
     /// The mode in its key, as pitch classes.
-    private(set) var scaleNotes: UInt32 = 0
+    package private(set) var scaleNotes: UInt32 = 0
     /// Its chord, phrase and what comes next as notes, for the chord name and the fretboard. Set
     /// only when it changes, so they redraw as a note or chord begins, not every poll.
-    private(set) var nowPlaying = DreamNotes()
+    package private(set) var nowPlaying = DreamNotes()
 
     /// What it plays now and next, read every poll for the timeline. Not observed: the timeline
     /// redraws itself every frame, and nothing else should.
-    @ObservationIgnored private(set) var events: [hk_dream_event] = []
+    @ObservationIgnored package private(set) var events: [hk_dream_event] = []
     /// The dream's clock when `events` was read, and when that was.
-    @ObservationIgnored private(set) var eventsClock: Double = 0
-    @ObservationIgnored private(set) var eventsReadAt = Date.distantPast
+    @ObservationIgnored package private(set) var eventsClock: Double = 0
+    @ObservationIgnored package private(set) var eventsReadAt = Date.distantPast
     @ObservationIgnored private var eventBuffer = [hk_dream_event](repeating: hk_dream_event(), count: 128)
 
     /// The dream's clock now, between polls.
-    func clock(at date: Date) -> Double { eventsClock + min(max(date.timeIntervalSince(eventsReadAt), 0), 0.25) }
+    package func clock(at date: Date) -> Double { eventsClock + min(max(date.timeIntervalSince(eventsReadAt), 0), 0.25) }
 
     /// Called as it starts: the band's parts now hold the dream's sounds.
-    @ObservationIgnored var onPlay: (() -> Void)?
+    @ObservationIgnored package var onPlay: (() -> Void)?
     @ObservationIgnored private weak var engine: EngineHandle?
 
     private static let savedKey = "dreamSettings"
     private static let piecesKey = "dreamPieces"
 
-    init() {
+    package init() {
         moods = (0..<Int(hk_dream_mood_count())).compactMap { index in
             var info = hk_dream_mood_info()
             guard hk_dream_get_mood(Int32(index), &info) else { return nil }
@@ -224,26 +224,26 @@ final class DreamModel {
     }
 
     /// The key it plays in: the one chosen, unless the tuning fixes one.
-    var key: Int { saved.tuning.key ?? saved.key }
+    package var key: Int { saved.tuning.key ?? saved.key }
 
     /// What this piece is made of, such as "Midnight Felt, Velvet Pad and Tiny Chimes, in rain on the roof".
-    var pieceDescription: String {
+    package var pieceDescription: String {
         var buffer = [CChar](repeating: 0, count: 256)
         hk_dream_describe(Int32(saved.mood), saved.seed, &buffer, Int32(buffer.count))
         return String(cString: buffer)
     }
 
     /// The kept piece this is, if it is one.
-    var currentPiece: Piece? { pieces.first { $0.matches(saved) } }
+    package var currentPiece: Piece? { pieces.first { $0.matches(saved) } }
 
     /// A name for a piece about to be kept: its mood, its key and its number.
-    var suggestedName: String {
+    package var suggestedName: String {
         "\(mood?.name ?? "Dream") in \(Self.keyNames[key]) · \(saved.seed % 10000)"
     }
 
     // MARK: Pieces
 
-    func keep(named name: String) {
+    package func keep(named name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let piece = Piece(name: trimmed.isEmpty ? suggestedName : String(trimmed.prefix(40)), mood: saved.mood,
                           key: saved.key, density: saved.density, tuning: saved.tuning, beat: saved.beat, seed: saved.seed)
@@ -252,7 +252,7 @@ final class DreamModel {
     }
 
     /// Plays a kept piece from its beginning, as it was kept.
-    func load(_ piece: Piece) {
+    package func load(_ piece: Piece) {
         saved.mood = piece.mood
         saved.key = piece.key
         saved.density = piece.density
@@ -263,37 +263,37 @@ final class DreamModel {
         if isPlaying && !isEnding { start() }
     }
 
-    func forget(_ piece: Piece) { pieces.removeAll { $0.id == piece.id } }
+    package func forget(_ piece: Piece) { pieces.removeAll { $0.id == piece.id } }
 
-    var mood: Mood? { moods.indices.contains(saved.mood) ? moods[saved.mood] : moods.first }
+    package var mood: Mood? { moods.indices.contains(saved.mood) ? moods[saved.mood] : moods.first }
 
     /// Minutes left on the timer, or nil if it goes on.
-    var remainingSeconds: Int? {
+    package var remainingSeconds: Int? {
         saved.minutes > 0 && isPlaying ? max(saved.minutes * 60 - seconds, 0) : nil
     }
 
     // MARK: Choices
 
-    func setTuning(_ tuning: Tuning) {
+    package func setTuning(_ tuning: Tuning) {
         saved.tuning = tuning
         apply()
     }
 
-    func setBeat(_ beat: Beat) {
+    package func setBeat(_ beat: Beat) {
         saved.beat = beat
         apply()
     }
 
-    func isListening(_ listen: Listen) -> Bool { saved.listen.contains(listen) }
+    package func isListening(_ listen: Listen) -> Bool { saved.listen.contains(listen) }
 
-    func toggle(_ listen: Listen) {
+    package func toggle(_ listen: Listen) {
         if saved.listen.contains(listen) { saved.listen.remove(listen) } else { saved.listen.insert(listen) }
         apply()
     }
 
     /// Puts back settings taken earlier (the assistant's Undo this turn). A playing dream in another
     /// mood or piece starts again in the one restored.
-    func restoreSettings(_ settings: Saved) {
+    package func restoreSettings(_ settings: Saved) {
         guard settings != saved else { return }
         let restarts = settings.mood != saved.mood || settings.seed != saved.seed
         saved = settings
@@ -302,7 +302,7 @@ final class DreamModel {
     }
 
     /// A new mood needs new sounds, so a playing dream starts again in it.
-    func choose(mood: Int) {
+    package func choose(mood: Int) {
         guard moods.indices.contains(mood), mood != saved.mood else { return }
         saved.mood = mood
         apply()
@@ -310,24 +310,24 @@ final class DreamModel {
     }
 
     /// Taken up at the next chord.
-    func choose(key: Int) {
+    package func choose(key: Int) {
         saved.key = ((key % 12) + 12) % 12
         apply()
     }
 
-    func setDensity(_ value: Float) {
+    package func setDensity(_ value: Float) {
         saved.density = min(max(value, 0), 1)
         apply()
     }
 
     /// Counted from when it started, so a timer set late can end it straight away.
-    func setMinutes(_ minutes: Int) {
+    package func setMinutes(_ minutes: Int) {
         saved.minutes = max(minutes, 0)
         apply()
     }
 
     /// Another piece in the same mood. A playing dream starts it at once.
-    func newPiece() {
+    package func newPiece() {
         saved.seed = UInt32.random(in: 1...UInt32.max)
         apply()
         if isPlaying && !isEnding { start() }
@@ -336,7 +336,7 @@ final class DreamModel {
     // MARK: Playing
 
     /// Starts, or fades out if it is playing; a second press while fading stops it at once.
-    func togglePlay() {
+    package func togglePlay() {
         guard let engine, !isStarting else { return }
         if isPlaying {
             if isEnding { stop() } else { hk_engine_dream_end(engine.pointer, Self.fadeSeconds) }
@@ -345,7 +345,7 @@ final class DreamModel {
         start()
     }
 
-    func stop() {
+    package func stop() {
         guard let engine else { return }
         hk_engine_dream_stop(engine.pointer)
     }
@@ -368,7 +368,7 @@ final class DreamModel {
 
     /// Gives the model an engine. Its settings are sent again, because a new engine starts blank.
     @discardableResult
-    func attach(_ engine: EngineHandle) -> Bool {
+    package func attach(_ engine: EngineHandle) -> Bool {
         guard self.engine !== engine else { return false }
         self.engine = engine
         apply()
@@ -376,7 +376,7 @@ final class DreamModel {
     }
 
     /// In a mood that breathes: true while the pad swells (breathe in), false while it falls; nil otherwise.
-    private(set) var breathingIn: Bool?
+    package private(set) var breathingIn: Bool?
     @ObservationIgnored private var lastBreath: Float = -1
 
     /// Follows the breath's direction. Polls can read one block's value twice, so only a real move counts.
@@ -393,7 +393,7 @@ final class DreamModel {
     }
 
     /// One monitoring tick. Every write is guarded: the poll runs sixty times a second.
-    func update(from engine: EngineHandle) {
+    package func update(from engine: EngineHandle) {
         var status = hk_dream_status()
         hk_engine_dream_get_status(engine.pointer, &status)
         if isPlaying != status.playing { isPlaying = status.playing }
@@ -412,7 +412,7 @@ final class DreamModel {
             eventsClock = now
             eventsReadAt = Date()
             let reading = DreamNotes.read(events: events, now: now, chordRoot: chordRoot, chordNotes: chordNotes,
-                                          upcomingCount: FretboardModel.upcomingCount)
+                                          upcomingCount: DreamNotes.upcomingCount)
             if nowPlaying != reading { nowPlaying = reading }
         } else {
             if !events.isEmpty { events = [] }
@@ -437,19 +437,21 @@ final class DreamModel {
     // MARK: Export
 
     /// The lengths a piece can be saved at, in minutes.
-    static let exportLengths = [10, 30, 60, 90]
+    package static let exportLengths = [10, 30, 60, 90]
+    /// Where the save panel opens; each app sets its own.
+    @ObservationIgnored package var exportFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")
     /// How far an export has got, 0...1, or nil when none is running.
-    private(set) var exportProgress: Double?
+    package private(set) var exportProgress: Double?
     @ObservationIgnored private var exportJob: DreamExport?
 
     /// Saves this piece to an audio file, ending with the timer's fade. It renders on an engine of
     /// its own, several times faster than it plays, so the dream playing now carries on.
-    func export(minutes: Int) {
+    package func export(minutes: Int) {
         guard exportJob == nil else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.mpeg4Audio]
         panel.nameFieldStringValue = "\(suggestedName.replacingOccurrences(of: "·", with: "-")) - \(minutes) min.m4a"
-        let folder = EngineController.takesDirectory
+        let folder = exportFolder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         panel.directoryURL = folder
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -468,7 +470,7 @@ final class DreamModel {
         }
     }
 
-    func cancelExport() { exportJob?.cancel() }
+    package func cancelExport() { exportJob?.cancel() }
 
     private func finishedExport(_ url: URL?) {
         exportJob = nil

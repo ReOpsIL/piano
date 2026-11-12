@@ -180,11 +180,7 @@ struct DreamTimeline: View {
     }
 
     /// "A", "F♯m": the root and whether the third is major or minor.
-    static func chordName(root: Int, notes: UInt32) -> String {
-        let names = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
-        let minor = notes & (1 << UInt32((root + 3) % 12)) != 0 && notes & (1 << UInt32((root + 4) % 12)) == 0
-        return names[((root % 12) + 12) % 12] + (minor ? "m" : "")
-    }
+    static func chordName(root: Int, notes: UInt32) -> String { DreamNotes.plainName(root: root, notes: notes) }
 }
 
 /// The keyboard's layout at one width, kept between frames. The lanes that fall onto the keys share it.

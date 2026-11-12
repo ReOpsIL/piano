@@ -129,8 +129,9 @@ Each new sound follows Hammerklavier's rules: presets within ±3 dB (`preset_lev
 
 - A second SwiftPM executable target, `Horizon`, in this repository.
 - A shared Swift library, `DreamKit`, moved out of `app/Sources/Hammerklavier`: `EngineHandle`, the
-  audio host, `DreamModel`, `DreamTimeline`, `DreamExport`, the theme, palette and controls. Both
-  apps depend on it. Hammerklavier keeps working exactly as now after the move.
+  audio host, `DreamModel`, `DreamNotes`, `DreamExport`, the theme, palette and controls. Both
+  apps depend on it. Hammerklavier keeps working exactly as now after the move. (`DreamTimeline`
+  stays in Hammerklavier: it draws on the keyboard's layout.)
 - The new screens (below), a menu bar player, and its own settings and backup.
 
 ## The screens
@@ -157,6 +158,11 @@ Play-along with a MIDI keyboard is a drawer, not a screen: the keyboard plays in
 
 1. **Share the code.** Move the shared Swift into `DreamKit`; Hammerklavier builds and its tests
    pass unchanged. A bare `Horizon` target that plays a Hammerklavier mood.
+   - [x] Done 2026-11-12: `DreamKit` holds the engine wrapper, audio host, Dream player, theme and
+     controls. Horizon has the Listen window (sessions, the scale circle, transport, coming-up
+     notes, the session's other moods, key, length, density, tuning, binaural) and the menu bar
+     player, playing the existing Dream moods chosen per session. Not yet: the Choose and Scale
+     screens, an app bundle and icon, and the listening-only engine set-up.
 2. **Scales and tuning in the engine.** Cents degrees, 5 to 8 notes, up and down rules, drone moods,
    per-note tuning, glides. Null test for every existing mood. Hammerklavier's Dream gains a Scale
    choice as the first use.

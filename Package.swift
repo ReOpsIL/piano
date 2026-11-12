@@ -14,7 +14,10 @@
 //                        writing, pure Swift (app/Sources/Arranger).
 //  * AssistantKit      — the assistant's connection to models through OpenRouter, Foundation only
 //                        (app/Sources/AssistantKit).
+//  * DreamKit          — what the two apps share: the engine wrapper, the audio host, the Dream
+//                        player, the theme and the controls (app/Sources/DreamKit).
 //  * Hammerklavier     — the SwiftUI macOS front end (app/Sources/Hammerklavier).
+//  * Horizon           — the world-music listening app built on Dream (app/Sources/Horizon).
 //
 // The same engine sources are also built by CMake (engine tests, offline
 // renderer, benchmark). Keep both build descriptions in sync when adding
@@ -26,6 +29,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Hammerklavier", targets: ["Hammerklavier"]),
+        .executable(name: "Horizon", targets: ["Horizon"]),
     ],
     targets: [
         .target(
@@ -87,6 +91,13 @@ let package = Package(
             dependencies: ["AssistantKit"],
             path: "app/Tests/AssistantKitTests"
         ),
+        // What Hammerklavier and Horizon share: the engine wrapper, the audio host, the Dream player,
+        // the theme and the controls. `package` access, so only this package's apps see it.
+        .target(
+            name: "DreamKit",
+            dependencies: ["PianoEngine", "ChordTheory"],
+            path: "app/Sources/DreamKit"
+        ),
         .testTarget(
             name: "HammerklavierTests",
             dependencies: ["Hammerklavier"],
@@ -99,9 +110,15 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard", "DreamKit"],
             path: "app/Sources/Hammerklavier",
             resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
+        ),
+        // Horizon, the world-music listening app: the Dream player on its own (docs/world-dream-app.md).
+        .executableTarget(
+            name: "Horizon",
+            dependencies: ["PianoEngine", "DreamKit"],
+            path: "app/Sources/Horizon"
         ),
     ],
     cxxLanguageStandard: .cxx20

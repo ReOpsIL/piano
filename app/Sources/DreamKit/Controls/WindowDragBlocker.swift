@@ -9,7 +9,7 @@ extension View {
     /// shapes are not views of their own, so a drag on a fader drawn with shapes can be taken
     /// for a drag on the background. A plain view underneath that refuses to move the window
     /// settles it; the click still reaches the control's gesture.
-    func blocksWindowDrag() -> some View {
+    package func blocksWindowDrag() -> some View {
         background(WindowDragBlocker())
     }
 }

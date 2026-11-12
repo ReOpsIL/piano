@@ -2,10 +2,12 @@ import SwiftUI
 
 /// A raised panel: vertical surface gradient, hairline border, a rim light
 /// on the top edge and a soft drop shadow — the "machined" look of the cards.
-struct RaisedPanel: ViewModifier {
-    var cornerRadius: CGFloat = 14
+package struct RaisedPanel: ViewModifier {
+    package var cornerRadius: CGFloat = 14
 
-    func body(content: Content) -> some View {
+    package init(cornerRadius: CGFloat = 14) { self.cornerRadius = cornerRadius }
+
+    package func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background {
@@ -27,10 +29,12 @@ struct RaisedPanel: ViewModifier {
 
 /// A recessed well: darker fill with an inner shadow along the top edge, used
 /// for meter troughs, the visualiser and other "cut into the panel" areas.
-struct RecessedWell: ViewModifier {
-    var cornerRadius: CGFloat = 10
+package struct RecessedWell: ViewModifier {
+    package var cornerRadius: CGFloat = 10
 
-    func body(content: Content) -> some View {
+    package init(cornerRadius: CGFloat = 10) { self.cornerRadius = cornerRadius }
+
+    package func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background {
@@ -44,36 +48,42 @@ struct RecessedWell: ViewModifier {
 
 /// A soft amber bloom: the same content blurred behind itself, giving light-
 /// emitting elements (LEDs, value arcs, the spectrum line) a gentle glow.
-struct Glow: ViewModifier {
-    var color: Color = Palette.accent
-    var radius: CGFloat = 6
-    var opacity: Double = 0.8
+package struct Glow: ViewModifier {
+    package var color: Color = Palette.accent
+    package var radius: CGFloat = 6
+    package var opacity: Double = 0.8
 
-    func body(content: Content) -> some View {
+    package init(color: Color = Palette.accent, radius: CGFloat = 6, opacity: Double = 0.8) {
+        self.color = color
+        self.radius = radius
+        self.opacity = opacity
+    }
+
+    package func body(content: Content) -> some View {
         content
             .shadow(color: color.opacity(opacity * 0.6), radius: radius * 0.5)
             .shadow(color: color.opacity(opacity * 0.35), radius: radius)
     }
 }
 
-extension View {
+package extension View {
     /// Styles the view as a raised instrument panel.
-    func raisedPanel(cornerRadius: CGFloat = 14) -> some View {
+    package func raisedPanel(cornerRadius: CGFloat = 14) -> some View {
         modifier(RaisedPanel(cornerRadius: cornerRadius))
     }
 
     /// Styles the view as a recessed well.
-    func recessedWell(cornerRadius: CGFloat = 10) -> some View {
+    package func recessedWell(cornerRadius: CGFloat = 10) -> some View {
         modifier(RecessedWell(cornerRadius: cornerRadius))
     }
 
     /// Adds a soft light-emitting glow.
-    func glow(_ color: Color = Palette.accent, radius: CGFloat = 6, opacity: Double = 0.8) -> some View {
+    package func glow(_ color: Color = Palette.accent, radius: CGFloat = 6, opacity: Double = 0.8) -> some View {
         modifier(Glow(color: color, radius: radius, opacity: opacity))
     }
 
     /// Engraved small-caps group label styling.
-    func groupLabelStyle() -> some View {
+    package func groupLabelStyle() -> some View {
         self.font(Typography.groupLabel)
             .tracking(Typography.groupTracking)
             .foregroundStyle(Palette.textSecondary)

@@ -257,6 +257,7 @@ final class EngineController {
         host.onDevicesChange = { [weak self] devices in self?.status.outputDevices = devices }
         status.outputDevices = host.devices
         status.outputDeviceUID = host.outputDeviceUID
+        host.isMuted = DebugLaunchOptions.isMuted
         host.start()
 
         if !background {
@@ -562,6 +563,7 @@ final class EngineController {
         }
         band.onTempoChange = { [weak self] bpm in self?.mirrorTempo(bpm) }
         dream.onPlay = { [weak band] in band?.partsTaken() }
+        dream.exportFolder = Self.takesDirectory
         mirrorTempo(band.tempo)
         if isNew, let voicing = DebugLaunchOptions.compVoicing {
             band.lesson.setVoicing(voicing)
