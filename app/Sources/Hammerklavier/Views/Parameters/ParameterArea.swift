@@ -2,16 +2,19 @@ import SwiftUI
 
 /// The pages of parameter cards. Only one shows at a time, so the keyboard and
 /// the parts stay in view however many controls an instrument has.
+///
+/// The tabs follow this order: first the patch's own pages, then the arpeggiator, a way of
+/// playing it, and last the players that play by themselves on the band's parts.
 enum ParameterPage: String, CaseIterable, Identifiable {
     case sound = "Sound"
     case body = "Body"
     case motion = "Mod & Voices"
-    case arp = "Arpeggiator"
     case effects = "Effects & Room"
     case ambience = "Ambience"
+    case keyboard = "Keyboard & Tuning"
+    case arp = "Arpeggiator"
     case band = "Band"
     case dream = "Dream"
-    case keyboard = "Keyboard & Tuning"
 
     var id: String { rawValue }
 
