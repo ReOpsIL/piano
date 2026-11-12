@@ -444,10 +444,10 @@ struct FretboardSwitch: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Text("fretboard")
-                .font(Typography.caption)
+            Text(mode == .off ? "Fretboard" : "Fretboard: \(mode.title)")
+                .font(Typography.control)
                 .fixedSize()
-                .foregroundStyle(mode == .off ? Palette.textSecondary : Palette.accent)
+                .foregroundStyle(mode == .off ? Palette.textSecondary : Palette.accentHot)
                 .selectFrame()
         }
         .menuStyle(.button)

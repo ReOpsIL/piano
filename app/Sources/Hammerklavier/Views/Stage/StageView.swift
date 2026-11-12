@@ -43,16 +43,17 @@ private struct StageTopBar: View {
         HStack(spacing: 16) {
             Text(controller.selectedPartHint)
                 .font(Typography.caption)
-                .tracking(1.2)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
             Spacer()
             LoopControls()
             PerformanceReadout()
-            Button("Edit Set") { isEditing.toggle() }
-            Button("Leave Stage View") { controller.isStageViewOpen = false }
+            Button("Edit set") { isEditing.toggle() }
+                .buttonStyle(CapsuleButtonStyle(isCompact: true, isLit: isEditing))
+            Button("Leave stage view") { controller.isStageViewOpen = false }
+                .buttonStyle(.compactCapsule)
                 .help("Esc also leaves")
         }
-        .controlSize(.small)
     }
 }
 
@@ -101,7 +102,7 @@ private struct SetColumn: View {
             } else {
                 Text(sets.current?.name ?? "Favourites")
                     .font(Typography.groupLabel)
-                    .tracking(1.6)
+                    .tracking(Typography.captionTracking)
                     .foregroundStyle(Palette.textTertiary)
             }
             ScrollViewReader { scroller in
@@ -127,9 +128,10 @@ private struct SetColumn: View {
                 }
             }
             if isEditing {
-                Button("Add Song with This Patch") {
+                Button("Add song with this patch") {
                     sets.addSong(named: "Song \(sets.songs.count + 1)", first: controller.loadedPreset)
                 }
+                .buttonStyle(.capsule)
                 StepControlEditor()
             } else {
                 Text("→ next  ← back  ↓ next song  ↑ last song")
@@ -165,23 +167,38 @@ private struct SetListHeader: View {
         let sets = controller.setLists
         HStack(spacing: 6) {
             if sets.lists.isEmpty {
-                Text("No set yet").foregroundStyle(Palette.textSecondary)
+                Text("No set yet")
+                    .font(Typography.control)
+                    .foregroundStyle(Palette.textSecondary)
             } else {
-                Picker("Set", selection: Binding(get: { sets.selectedID ?? UUID() }, set: { sets.selectList($0) })) {
-                    ForEach(sets.lists) { Text($0.name).tag($0.id) }
+                Menu {
+                    Picker("Set", selection: Binding(get: { sets.selectedID ?? UUID() }, set: { sets.selectList($0) })) {
+                        ForEach(sets.lists) { Text($0.name).tag($0.id) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(sets.current?.name ?? "Set")
+                        .font(Typography.control)
+                        .foregroundStyle(Palette.accentHot)
+                        .selectFrame(width: 130)
                 }
-                .labelsHidden()
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Set")
+                .accessibilityValue(sets.current?.name ?? "")
             }
             Button("New") { sets.addList(named: "Set \(sets.lists.count + 1)") }
+                .buttonStyle(.capsule)
             if sets.current != nil {
                 Button("Delete", role: .destructive) { sets.deleteList() }
+                    .buttonStyle(.capsule)
             }
         }
-        .controlSize(.small)
         if sets.current != nil {
             TextField("Set name", text: Binding(get: { sets.current?.name ?? "" }, set: { sets.renameList(to: $0) }))
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
+                .stageField()
         }
     }
 }
@@ -196,13 +213,10 @@ private struct SongEditor: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 TextField("Song", text: Binding(get: { song.name }, set: { sets.renameSong(song.id, to: $0) }))
-                    .textFieldStyle(.roundedBorder)
-                Button { sets.moveSong(song.id, by: -1) } label: { Image(systemName: "chevron.up") }
-                    .accessibilityLabel("Move \(song.name) up")
-                Button { sets.moveSong(song.id, by: 1) } label: { Image(systemName: "chevron.down") }
-                    .accessibilityLabel("Move \(song.name) down")
-                Button { sets.deleteSong(song.id) } label: { Image(systemName: "trash") }
-                    .accessibilityLabel("Delete \(song.name)")
+                    .stageField()
+                IconButton(symbol: "chevron.up", label: "Move \(song.name) up") { sets.moveSong(song.id, by: -1) }
+                IconButton(symbol: "chevron.down", label: "Move \(song.name) down") { sets.moveSong(song.id, by: 1) }
+                IconButton(symbol: "trash", label: "Delete \(song.name)") { sets.deleteSong(song.id) }
             }
             ForEach(Array(song.patches.enumerated()), id: \.offset) { index, patch in
                 HStack {
@@ -211,15 +225,16 @@ private struct SongEditor: View {
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
                     Spacer()
-                    Button { sets.removePatch(at: index, from: song.id) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(patch.name)")
+                    IconButton(symbol: "minus.circle", label: "Remove \(patch.name)") {
+                        sets.removePatch(at: index, from: song.id)
+                    }
                 }
                 .padding(.leading, 8)
             }
-            Button("Add Current Patch") {
+            Button("Add current patch") {
                 if let patch = controller.loadedPreset { sets.addPatch(patch, to: song.id) }
             }
+            .buttonStyle(.capsule)
             .disabled(controller.loadedPreset == nil)
             HStack(spacing: 4) {
                 Image(systemName: "music.quarternote.3")
@@ -230,19 +245,19 @@ private struct SongEditor: View {
                     .foregroundStyle(song.band == nil ? Palette.textTertiary : Palette.textSecondary)
                     .lineLimit(1)
                 Spacer()
-                Button(song.band == nil ? "Remember the Band" : "Update") {
+                Button(song.band == nil ? "Remember the band" : "Update") {
                     sets.setBand(controller.band.settingsSnapshot, summary: controller.band.settingsSummary, for: song.id)
                 }
+                .buttonStyle(.capsule)
                 .help("Keep the band's style, chart, key, tempo and sounds with this song. Going to the song sets the band up again.")
                 if song.band != nil {
-                    Button { sets.setBand(nil, summary: nil, for: song.id) } label: { Image(systemName: "xmark.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Forget the band for \(song.name)")
+                    IconButton(symbol: "xmark.circle", label: "Forget the band for \(song.name)") {
+                        sets.setBand(nil, summary: nil, for: song.id)
+                    }
                 }
             }
             .padding(.leading, 8)
         }
-        .controlSize(.small)
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.ink.opacity(0.04)))
     }
@@ -255,13 +270,11 @@ private struct StepControlEditor: View {
     var body: some View {
         let sets = controller.setLists
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Two pedal taps step the set", isOn: Binding(
-                get: { sets.step.doubleTapPedal },
-                set: { value in
-                    var step = sets.step
-                    step.doubleTapPedal = value
-                    sets.setStep(step)
-                }))
+            LedToggle(title: "Two pedal taps step the set", isOn: sets.step.doubleTapPedal) {
+                var step = sets.step
+                step.doubleTapPedal.toggle()
+                sets.setStep(step)
+            }
             HStack {
                 Text(stepLabel(sets.step))
                     .font(Typography.caption)
@@ -269,8 +282,10 @@ private struct StepControlEditor: View {
                 Spacer()
                 if controller.isLearningStep {
                     Button("Cancel") { controller.cancelStepLearn() }
+                        .buttonStyle(.capsule)
                 } else {
                     Button("Learn") { controller.learnStepControl() }
+                        .buttonStyle(.capsule)
                     if sets.step.note != nil || sets.step.controller != nil {
                         Button("Clear") {
                             var step = sets.step
@@ -278,6 +293,7 @@ private struct StepControlEditor: View {
                             step.controller = nil
                             sets.setStep(step)
                         }
+                        .buttonStyle(.capsule)
                     }
                 }
             }
@@ -287,12 +303,42 @@ private struct StepControlEditor: View {
                     .foregroundStyle(Palette.accent)
             }
         }
-        .controlSize(.small)
     }
 
     private func stepLabel(_ step: StepControl) -> String {
         if let note = step.note { return "Steps on MIDI note \(note)" }
         if let controller = step.controller { return "Steps on MIDI CC \(controller)" }
         return "No MIDI step control"
+    }
+}
+
+/// A small glyph button in the set editor: move, delete, remove.
+private struct IconButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    /// A text field in the set editor, framed as a control (see `Control`).
+    func stageField() -> some View {
+        textFieldStyle(.plain)
+            .font(Typography.control)
+            .padding(.horizontal, Control.padding)
+            .frame(height: Control.height)
+            .controlCapsule()
     }
 }

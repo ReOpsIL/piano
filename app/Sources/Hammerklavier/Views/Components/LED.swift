@@ -10,7 +10,7 @@ struct LED: View {
     var body: some View {
         Circle()
             .fill(isOn ? color : color.opacity(0.14))
-            .overlay(Circle().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5))
+            .overlay(Circle().strokeBorder(Palette.shadow(0.4), lineWidth: 0.5))
             .frame(width: size, height: size)
             .glow(color, radius: 5, opacity: isOn ? 1 : 0)
             .animation(isOn ? nil : .easeOut(duration: 0.25), value: isOn)

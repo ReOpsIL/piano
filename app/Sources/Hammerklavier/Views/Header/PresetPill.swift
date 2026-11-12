@@ -29,7 +29,7 @@ struct PresetPill: View {
                     }
                     Text(controller.scroller.pending?.category ?? controller.presetCategory ?? "Unsaved sound")
                         .font(Typography.caption)
-                        .tracking(1.0)
+                        .tracking(Typography.captionTracking)
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(1)
                 }

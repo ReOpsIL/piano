@@ -12,21 +12,10 @@ struct ChordDisplay: View {
 
     var body: some View {
         let display = controller.chordDisplay
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button {
-                showsChord.toggle()
-            } label: {
-                Text("chord")
-                    .font(Typography.caption)
-                    .fixedSize()
-                    .foregroundStyle(showsChord ? Palette.accent : Palette.textSecondary)
-                    .selectFrame(showsChevron: false)
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help(showsChord ? "Hide the chord name" : "Show the name of the chord you play")
-            .accessibilityLabel("Chord display")
-            .accessibilityValue(showsChord ? "On" : "Off")
+        HStack(alignment: .center, spacing: 8) {
+            LedToggle(title: "Chord", isOn: showsChord) { showsChord.toggle() }
+                .help(showsChord ? "Hide the chord name" : "Show the name of the chord you play")
+                .accessibilityLabel("Chord display")
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if showsChord, let chord = display.chord {

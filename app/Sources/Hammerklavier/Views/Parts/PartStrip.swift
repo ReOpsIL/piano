@@ -47,7 +47,7 @@ private struct PartCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(part.title.lowercased())
                     .font(Typography.groupLabel)
-                    .tracking(1.6)
+                    .tracking(Typography.captionTracking)
                     .foregroundStyle(isSelected ? Palette.accent : Palette.textSecondary)
                 HStack(spacing: 5) {
                     Text(soundName(isOn: isOn))
@@ -125,12 +125,12 @@ private struct PartSettingsBar: View {
                        range: -48...48, step: 1, defaultValue: 0) { value in
                 controller.updateLayout(part) { $0.transpose = Int(value) }
             }
-            ScrubField(label: "Lowest Key", text: NoteName.of(layout.keyLow), value: Double(layout.keyLow),
+            ScrubField(label: "Lowest key", text: NoteName.of(layout.keyLow), value: Double(layout.keyLow),
                        range: Double(HammerklavierKeys.first)...Double(layout.keyHigh), step: 1,
                        defaultValue: Double(HammerklavierKeys.first)) { value in
                 controller.updateLayout(part) { $0.keyLow = Int(value) }
             }
-            ScrubField(label: part == .lower ? "Split" : "Highest Key", text: NoteName.of(layout.keyHigh),
+            ScrubField(label: part == .lower ? "Split" : "Highest key", text: NoteName.of(layout.keyHigh),
                        value: Double(layout.keyHigh),
                        range: Double(layout.keyLow)...Double(HammerklavierKeys.last), step: 1,
                        defaultValue: Double(HammerklavierKeys.last)) { value in
@@ -144,15 +144,17 @@ private struct PartSettingsBar: View {
                        range: Double(layout.velocityLow)...127, step: 1, defaultValue: 127) { value in
                 controller.updateLayout(part) { $0.velocityHigh = Int(value) }
             }
-            PartOption(title: "Pedals", isOn: layout.receivePedals,
-                       help: "Sustain and the other pedals affect this part") {
+            LedToggle(title: "Pedals", isOn: layout.receivePedals) {
                 controller.updateLayout(part) { $0.receivePedals.toggle() }
             }
+            .help("Sustain and the other pedals affect this part")
+            .accessibilityAddTraits(.isToggle)
             if part != .main {  // Main must always be able to play chords
-                PartOption(title: "Low Note", isOn: layout.lowNotePriority,
-                           help: "Play only the lowest note held in this part's range") {
+                LedToggle(title: "Low note", isOn: layout.lowNotePriority) {
                     controller.updateLayout(part) { $0.lowNotePriority.toggle() }
                 }
+                .help("Play only the lowest note held in this part's range")
+                .accessibilityAddTraits(.isToggle)
             }
         }
     }
@@ -168,36 +170,6 @@ private struct PartSettingsBar: View {
 
     private static func semitones(_ value: Int) -> String {
         value == 0 ? "0" : String(format: "%+d", value)
-    }
-}
-
-/// A small on/off button in the settings bar.
-private struct PartOption: View {
-    let title: String
-    let isOn: Bool
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                LED(isOn: isOn, color: Palette.accent, size: 6)
-                Text(title)
-                    .font(Typography.knobLabel)
-                    .foregroundStyle(isOn ? Palette.textPrimary : Palette.textSecondary)
-                    .fixedSize()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .recessedWell(cornerRadius: 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help(help)
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
     }
 }
 

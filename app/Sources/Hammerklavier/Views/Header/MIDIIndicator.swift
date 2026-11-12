@@ -16,7 +16,7 @@ struct MIDIIndicator: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("midi")
                         .font(Typography.caption)
-                        .tracking(1.2)
+                        .tracking(Typography.captionTracking)
                         .foregroundStyle(Palette.textTertiary)
                         .fixedSize()
                     Text(summary(names))
@@ -59,9 +59,10 @@ private struct KeyboardPanel: View {
     var body: some View {
         let model = controller.midiSettings
         VStack(alignment: .leading, spacing: 10) {
-            Text("Keyboard")
+            Text("keyboard")
                 .font(Typography.groupLabel)
-                .foregroundStyle(Palette.textPrimary)
+                .tracking(Typography.captionTracking)
+                .foregroundStyle(Palette.textTertiary)
 
             Text(names.isEmpty ? "No MIDI input connected." : names.joined(separator: "\n"))
                 .font(Typography.readout)
@@ -70,21 +71,17 @@ private struct KeyboardPanel: View {
 
             Divider()
 
-            Text("Touch")
+            Text("touch")
                 .font(Typography.caption)
-                .tracking(1.2)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
 
-            Picker("Touch", selection: Binding(get: { model.touch.kind }, set: { kind in
+            SegmentedChoice(options: KeyboardTouch.Kind.allCases.map { .init($0, $0.title) },
+                            selection: Binding(get: { model.touch.kind }, set: { kind in
                 guard kind == .fitted, !model.hasFit else { asksForKeyboard = false; model.choose(kind); return }
                 if names.isEmpty { asksForKeyboard = true } else { model.startFit() }
-            })) {
-                ForEach(KeyboardTouch.Kind.allCases, id: \.self) { kind in
-                    Text(kind.title).tag(kind)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            }))
+            .accessibilityLabel("Touch")
 
             if asksForKeyboard && names.isEmpty {
                 Text("Connect a keyboard to fit the touch to your playing.")
@@ -114,7 +111,8 @@ private struct KeyboardPanel: View {
             if let step = model.fitting {
                 FitStepView(step: step, count: model.stepCount, cancel: model.cancelFit)
             } else {
-                Button(model.hasFit ? "Fit to My Playing Again…" : "Fit to My Playing…", action: model.startFit)
+                Button(model.hasFit ? "Fit to my playing again…" : "Fit to my playing…", action: model.startFit)
+                    .buttonStyle(.capsule)
                     .disabled(names.isEmpty)
                     .help(names.isEmpty ? "Connect a keyboard to fit the touch to your playing." : "Play a few notes softly, normally and loudly, and the touch is fitted to them.")
             }
@@ -125,8 +123,9 @@ private struct KeyboardPanel: View {
 
             Divider()
 
-            Toggle("Program changes pick songs", isOn: Binding(get: { model.followsProgramChanges },
-                                                             set: { model.followsProgramChanges = $0 }))
+            LedToggle(title: "Program changes pick songs", isOn: model.followsProgramChanges) {
+                model.followsProgramChanges.toggle()
+            }
             Text("Program 1 is the first song of the open set, or the first favourite when no set is open.")
                 .font(Typography.caption)
                 .foregroundStyle(Palette.textSecondary)
@@ -155,19 +154,47 @@ private struct SecondKeyboardSection: View {
     var body: some View {
         let second = model.secondKeyboard
         VStack(alignment: .leading, spacing: 6) {
-            Text("Second keyboard")
+            Text("second keyboard")
                 .font(Typography.caption)
-                .tracking(1.2)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
-            Picker("Plays", selection: Binding(get: { second.part }, set: { model.secondKeyboard.part = $0 })) {
-                Text("None").tag(KeyboardPart?.none)
-                ForEach(KeyboardPart.displayOrder) { part in
-                    Text(part.title).tag(KeyboardPart?.some(part))
+            HStack(spacing: 8) {
+                fieldLabel("plays")
+                Menu {
+                    Picker("Plays", selection: Binding(get: { second.part }, set: { model.secondKeyboard.part = $0 })) {
+                        Text("None").tag(KeyboardPart?.none)
+                        ForEach(KeyboardPart.displayOrder) { part in
+                            Text(part.title).tag(KeyboardPart?.some(part))
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    selectLabel(second.part?.title ?? "None", width: 120)
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Plays")
+                .accessibilityValue(second.part?.title ?? "None")
             }
             if let part = second.part {
-                Picker("On channel", selection: Binding(get: { second.channel }, set: { model.secondKeyboard.channel = $0 })) {
-                    ForEach(1...16, id: \.self) { Text("\($0)").tag($0) }
+                HStack(spacing: 8) {
+                    fieldLabel("on channel")
+                    Menu {
+                        Picker("On channel", selection: Binding(get: { second.channel }, set: { model.secondKeyboard.channel = $0 })) {
+                            ForEach(1...16, id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        selectLabel("\(second.channel)", width: 64)
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("On channel")
+                    .accessibilityValue("\(second.channel)")
                 }
                 Text("Set the second keyboard to send on channel \(second.channel). It plays \(part.title) across its whole range, and the other keyboard stops playing \(part.title). The part must be on.")
                     .font(Typography.caption)
@@ -175,6 +202,23 @@ private struct SecondKeyboardSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// A select box's caption: small caps, wide enough for the longest so the boxes line up.
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Typography.caption)
+            .tracking(Typography.captionTracking)
+            .foregroundStyle(Palette.textTertiary)
+            .frame(width: 76, alignment: .leading)
+    }
+
+    /// The value shown in a select box.
+    private func selectLabel(_ text: String, width: CGFloat) -> some View {
+        Text(text)
+            .font(Typography.control)
+            .foregroundStyle(Palette.accentHot)
+            .selectFrame(width: width)
     }
 }
 
@@ -186,9 +230,9 @@ private struct FitStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Step \(step.rawValue + 1) of \(MIDISettingsModel.Step.allCases.count)")
+            Text("step \(step.rawValue + 1) of \(MIDISettingsModel.Step.allCases.count)")
                 .font(Typography.caption)
-                .tracking(1.2)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
             Text(step.instruction + ".")
                 .font(Typography.presetName)
@@ -202,6 +246,7 @@ private struct FitStepView: View {
                 }
                 Spacer()
                 Button("Cancel", action: cancel)
+                    .buttonStyle(.capsule)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(count) of \(MIDISettingsModel.notesPerStep) notes")

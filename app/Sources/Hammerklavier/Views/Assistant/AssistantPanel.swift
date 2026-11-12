@@ -103,7 +103,7 @@ struct AssistantPanel: View {
             iconButton("square.and.pencil", help: "New chat") { assistant.newChat() }
                 .disabled(assistant.entries.isEmpty)
             iconButton("gearshape", help: "Key, model and privacy") { showsSettings = true }
-            iconButton("xmark", help: "Close (⌘K)") { assistant.isOpen = false }
+            CloseButton(help: "Close (⌘K)") { assistant.isOpen = false }
         }
         .padding(.horizontal, 14)
         .frame(height: 40)
@@ -186,10 +186,11 @@ struct AssistantPanel: View {
             HStack {
                 Spacer()
                 Button("Don't") { assistant.answerConfirmation(false) }
+                    .buttonStyle(.capsule)
                 Button("Save") { assistant.answerConfirmation(true) }
+                    .buttonStyle(.capsule)
                     .keyboardShortcut(.defaultAction)
             }
-            .controlSize(.small)
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Palette.accent.opacity(0.08)))
@@ -303,7 +304,7 @@ struct AssistantPanel: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Palette.isDark ? Color.black : Color.white)
+                .foregroundStyle(Palette.surfaceBottom)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(tint))
                 .contentShape(Circle())
@@ -505,9 +506,7 @@ private struct TakeCard: View {
                             .foregroundStyle(Palette.textTertiary)
                         if model.savedURL != nil {
                             Button("Show in Finder") { controller.revealArrangement() }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(Palette.accent)
+                                .buttonStyle(.textLink)
                         }
                     }
                 }
@@ -532,11 +531,9 @@ private struct TakeCard: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.textSecondary)
-                .frame(width: 28, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Palette.ink.opacity(0.06)))
-                .contentShape(Rectangle())
+                .frame(width: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.capsule)
         .help(help)
         .accessibilityLabel(help)
     }
@@ -626,9 +623,14 @@ struct AssistantKeySetup: View {
                 .font(.system(size: 11, weight: .medium))
             HStack(spacing: 8) {
                 SecureField("sk-or-…", text: $key)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(Typography.control)
+                    .padding(.horizontal, Control.padding)
+                    .frame(height: Control.height)
+                    .controlCapsule()
                     .onSubmit(save)
                 Button(isChecking ? "Checking…" : "Save", action: save)
+                    .buttonStyle(.capsule)
                     .disabled(key.isEmpty || isChecking)
             }
             if let problem {

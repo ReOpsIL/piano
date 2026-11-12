@@ -25,7 +25,7 @@ struct PerformanceReadout: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("voices")
                     .font(Typography.caption)
-                    .tracking(1.2)
+                    .tracking(Typography.captionTracking)
                     .foregroundStyle(Palette.textTertiary)
                     .fixedSize()
                 Text("\(status.activeVoices)")
@@ -57,7 +57,7 @@ private struct CPUMeter: View {
             HStack(spacing: 6) {
                 Text("cpu")
                     .font(Typography.caption)
-                    .tracking(1.2)
+                    .tracking(Typography.captionTracking)
                     .foregroundStyle(Palette.textTertiary)
                     .fixedSize()
                 Text("\(status.cpuPercent)%")
@@ -105,9 +105,10 @@ private struct AudioHealthPanel: View {
     var body: some View {
         let status = controller.status
         VStack(alignment: .leading, spacing: 10) {
-            Text("Audio health")
+            Text("audio health")
                 .font(Typography.groupLabel)
-                .foregroundStyle(Palette.textPrimary)
+                .tracking(Typography.captionTracking)
+                .foregroundStyle(Palette.textTertiary)
 
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
                 row("Average load", "\(status.cpuPercent)%")
@@ -118,24 +119,41 @@ private struct AudioHealthPanel: View {
                 row("Key to sound", String(format: "about %.0f ms", status.output.keyToSoundSeconds * 1000))
             }
 
-            Picker("Output", selection: Binding(get: { status.outputDeviceUID ?? "" },
-                                                set: { controller.setOutputDevice($0.isEmpty ? nil : $0) })) {
-                Text(defaultLabel(status)).tag("")
-                ForEach(status.outputDevices) { device in
-                    Text(device.name).tag(device.uid)
+            HStack(spacing: 8) {
+                fieldLabel("output")
+                Menu {
+                    Picker("Output", selection: Binding(get: { status.outputDeviceUID ?? "" },
+                                                        set: { controller.setOutputDevice($0.isEmpty ? nil : $0) })) {
+                        Text(defaultLabel(status)).tag("")
+                        ForEach(status.outputDevices) { device in
+                            Text(device.name).tag(device.uid)
+                        }
+                        if let uid = status.outputDeviceUID, !status.outputDevices.contains(where: { $0.uid == uid }) {
+                            Text("Chosen device (not connected)").tag(uid)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(outputLabel(status))
+                        .font(Typography.control)
+                        .foregroundStyle(Palette.accentHot)
+                        .selectFrame(width: 190)
                 }
-                if let uid = status.outputDeviceUID, !status.outputDevices.contains(where: { $0.uid == uid }) {
-                    Text("Chosen device (not connected)").tag(uid)
-                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Output")
+                .accessibilityValue(outputLabel(status))
             }
 
-            Picker("Buffer", selection: Binding(get: { controller.audioBufferFrames },
-                                                set: { controller.audioBufferFrames = $0 })) {
-                ForEach(AudioHost.bufferChoices, id: \.self) { frames in
-                    Text(bufferLabel(frames)).tag(frames)
-                }
+            HStack(spacing: 8) {
+                fieldLabel("buffer")
+                SegmentedChoice(options: AudioHost.bufferChoices.map { .init($0, bufferLabel($0)) },
+                                selection: Binding(get: { controller.audioBufferFrames },
+                                                   set: { controller.audioBufferFrames = $0 }))
+                    .accessibilityLabel("Buffer")
             }
-            .pickerStyle(.segmented)
 
             Text("A shorter buffer answers faster. If you hear clicks, choose a longer one.")
                 .font(Typography.caption)
@@ -143,6 +161,7 @@ private struct AudioHealthPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button("Clear counts", action: controller.resetAudioHealth)
+                .buttonStyle(.capsule)
                 .disabled(status.overloads == 0 && status.shedVoices == 0)
         }
         .padding(14)
@@ -160,9 +179,24 @@ private struct AudioHealthPanel: View {
         }
     }
 
+    /// A select box's caption: small caps, the width of the longest so the boxes line up.
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Typography.caption)
+            .tracking(Typography.captionTracking)
+            .foregroundStyle(Palette.textTertiary)
+            .frame(width: 46, alignment: .leading)
+    }
+
+    /// The name shown in the output select box: the chosen device's, as the menu would tick it.
+    private func outputLabel(_ status: EngineStatusModel) -> String {
+        guard let uid = status.outputDeviceUID else { return defaultLabel(status) }
+        return status.outputDevices.first { $0.uid == uid }?.name ?? "Chosen device (not connected)"
+    }
+
     private func defaultLabel(_ status: EngineStatusModel) -> String {
-        guard status.outputDeviceUID == nil, !status.output.deviceName.isEmpty else { return "System Default" }
-        return "System Default (\(status.output.deviceName))"
+        guard status.outputDeviceUID == nil, !status.output.deviceName.isEmpty else { return "System default" }
+        return "System default (\(status.output.deviceName))"
     }
 
     private func bufferLabel(_ frames: UInt32) -> String {

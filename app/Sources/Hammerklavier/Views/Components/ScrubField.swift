@@ -11,8 +11,8 @@ struct ScrubField: View {
     let defaultValue: Double
     /// One press of a button or one notch of the wheel. Without it, one `step` and no buttons.
     var nudge: Double?
-    /// 30 beside the part strips' controls; 26 beside the capsule menus of the band.
-    var height: CGFloat = 30
+    /// `Control.height`, like every control in a row (see `Control`).
+    var height: CGFloat = Control.height
     let onChange: (Double) -> Void
 
     @State private var dragStart: Double?
@@ -49,13 +49,12 @@ struct ScrubField: View {
                 stepButton("plus", label: "More") { set(value + nudge) }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 12)
+        .padding(.trailing, nudge == nil ? 12 : 5)
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .recessedWell(cornerRadius: 8)
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(isHovering ? Palette.accent.opacity(0.3) : .clear, lineWidth: 1))
-        .contentShape(Rectangle())
+        .controlCapsule(isLit: isHovering || dragStart != nil)
+        .animation(.easeOut(duration: 0.12), value: isHovering)
         .blocksWindowDrag()
         .onHover(perform: hover)
         .onDisappear { hover(false) }
@@ -75,9 +74,9 @@ struct ScrubField: View {
             Image(systemName: symbol)
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(Palette.textSecondary)
-                .frame(width: 16, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.ink.opacity(0.06)))
-                .contentShape(Rectangle())
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(Palette.ink.opacity(0.06)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()

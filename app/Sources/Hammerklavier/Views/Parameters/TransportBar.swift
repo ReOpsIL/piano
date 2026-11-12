@@ -34,7 +34,7 @@ struct TransportBar: View {
 
             Button(action: controller.toggleRecording) {
                 Image(systemName: take.isRecording ? "stop.fill" : "circle.fill")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(take.isRecording ? Palette.textPrimary : Palette.warning)
                     .frame(width: 22, height: 18)
                     .contentShape(Rectangle())
@@ -44,7 +44,7 @@ struct TransportBar: View {
 
             Button(action: controller.togglePlayback) {
                 Image(systemName: take.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(take.loadedLength > 0 ? Palette.textPrimary : Palette.textTertiary)
                     .frame(width: 22, height: 18)
                     .contentShape(Rectangle())
@@ -64,8 +64,9 @@ struct TransportBar: View {
                 .disabled(take.isRecording)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 22, height: 18)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

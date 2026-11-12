@@ -56,11 +56,7 @@ struct ChoiceControl: View {
                 .frame(width: width, height: segmentHeight)
                 .background {
                     if isSelected {
-                        Capsule()
-                            .fill(LinearGradient(colors: [Palette.isDark ? Color(white: 0.2) : Palette.surfaceTop, Palette.surfaceBottom],
-                                                 startPoint: .top, endPoint: .bottom))
-                            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.45), lineWidth: 1))
-                            .shadow(color: Palette.accent.opacity(0.25), radius: 4)
+                        SegmentThumb()
                             .matchedGeometryEffect(id: "selection", in: selectionSpace)
                     }
                 }

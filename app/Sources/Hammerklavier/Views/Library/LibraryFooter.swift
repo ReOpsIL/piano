@@ -3,7 +3,7 @@ import SwiftUI
 /// Bottom of the library: details of the selected preset (full description
 /// and every tag) on the left; preset actions and keyboard hints on the right.
 ///
-/// "Save Current As…" stores what you hear now (it is not tied to the
+/// "Save current as…" stores what you hear now (it is not tied to the
 /// selection). Rename and Delete act on the *selected* preset and are only
 /// enabled for user presets — factory presets are read-only.
 struct LibraryFooter: View {
@@ -66,7 +66,7 @@ struct LibraryFooter: View {
                         .lineLimit(1)
                     Text(item.category)
                         .font(Typography.caption)
-                        .tracking(1.0)
+                        .tracking(Typography.captionTracking)
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(1)
                 }
@@ -95,7 +95,7 @@ struct LibraryFooter: View {
     private func actions(_ selected: LibraryItem?) -> some View {
         let userTarget = selected?.isUser == true ? selected?.reference : nil
         return HStack(spacing: 8) {
-            FooterButton(title: "Save Current As…", symbol: "square.and.arrow.down") {
+            FooterButton(title: "Save current as…", symbol: "square.and.arrow.down") {
                 newName = controller.suggestedPresetName
                 isSaving = true
             }
@@ -122,15 +122,9 @@ struct LibraryFooter: View {
     }
 
     private var previewSwitch: some View {
-        @Bindable var preview = controller.preview
-        return Toggle(isOn: $preview.isEnabled) {
-            Text("play notes")
-                .font(Typography.caption)
-                .foregroundStyle(Palette.textTertiary)
+        LedToggle(title: "Play notes", isOn: controller.preview.isEnabled) {
+            controller.preview.isEnabled.toggle()
         }
-        .toggleStyle(.switch)
-        .controlSize(.mini)
-        .tint(Palette.accent)
         .help("Plays a few notes when you choose a sound. Turn this off on stage.")
     }
 
@@ -144,7 +138,8 @@ struct LibraryFooter: View {
     }
 }
 
-/// A small capsule action button for the library footer.
+/// A capsule action button for the library footer (`CapsuleButtonStyle`); a destructive one
+/// letters its label in the clip colour.
 private struct FooterButton: View {
     let title: String
     let symbol: String
@@ -152,29 +147,16 @@ private struct FooterButton: View {
     var isDestructive = false
     let action: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold))
+                Text(title)
             }
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Capsule().fill(Palette.ink.opacity(isHovering && isEnabled ? 0.09 : 0.05)))
-            .overlay(Capsule().strokeBorder(isHovering && isEnabled ? foreground.opacity(0.5) : Palette.hairline, lineWidth: 1))
-            .contentShape(Capsule())
+            .foregroundStyle(isDestructive && isEnabled ? Palette.clip.opacity(0.9) : Palette.textPrimary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.capsule)
         .focusEffectDisabled()
         .disabled(!isEnabled)
-        .onHover { isHovering = $0 }
-    }
-
-    private var foreground: Color {
-        guard isEnabled else { return Palette.textTertiary.opacity(0.6) }
-        return isDestructive ? Palette.clip.opacity(0.9) : Palette.textPrimary
     }
 }

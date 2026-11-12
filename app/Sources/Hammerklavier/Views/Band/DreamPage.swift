@@ -32,7 +32,7 @@ struct DreamPage: View {
                              sections: [("", DreamModel.timers.map { ($0, Self.timerLabel($0)) })],
                              selected: dream.saved.minutes) { dream.setMinutes($0) }
                         .help("Fades out over the last minute and a half, and stops. Counted from Play.")
-                    DreamCapsuleButton(title: "NEW PIECE", symbol: "dice", action: dream.newPiece)
+                    DreamCapsuleButton(title: "New piece", symbol: "dice", action: dream.newPiece)
                         .help("Another piece in the same mood: other sounds, surroundings, mode and phrases. The same piece always comes back from the same number.")
                     piecesMenu(dream)
                     Spacer(minLength: 0)
@@ -62,10 +62,8 @@ struct DreamPage: View {
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 8) {
-                    Text("PLAY ALONG")
-                        .font(Typography.groupLabel)
-                        .tracking(1.2)
-                        .foregroundStyle(Palette.textTertiary)
+                    Text("play along")
+                        .groupLabelStyle()
                         .fixedSize()
                         .help("How the dream answers you at the keyboard.")
                     ForEach(DreamModel.Listen.allCases) { listen in
@@ -140,7 +138,7 @@ struct DreamPage: View {
     @ViewBuilder
     private func exportControl(_ dream: DreamModel) -> some View {
         if let progress = dream.exportProgress {
-            DreamCapsuleButton(title: "SAVING \(Int(progress * 100))%", symbol: "xmark", action: dream.cancelExport)
+            DreamCapsuleButton(title: "Saving \(Int(progress * 100))%", symbol: "xmark", action: dream.cancelExport)
                 .help("Rendering the piece to a file, faster than it plays. Click to cancel.")
         } else {
             Menu {
@@ -150,7 +148,7 @@ struct DreamPage: View {
                     }
                 }
             } label: {
-                BandCapsule(text: "Save to File", width: 120)
+                BandCapsule(text: "Save to file", width: 120)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -175,22 +173,17 @@ private struct DreamPlayButton: View {
     let dream: DreamModel
 
     var body: some View {
-        let label = dream.isStarting ? "…" : dream.isEnding ? "STOP" : dream.isPlaying ? "FADE" : "PLAY"
+        let label = dream.isStarting ? "…" : dream.isEnding ? "Stop" : dream.isPlaying ? "Fade" : "Play"
         Button(action: dream.togglePlay) {
             HStack(spacing: 6) {
                 Image(systemName: dream.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                 Text(label)
-                    .font(Typography.groupLabel)
-                    .tracking(1.2)
             }
             .foregroundStyle(dream.isPlaying ? Palette.led : Palette.accentHot)
-            .frame(width: 78, height: BandCapsule.height)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(dream.isPlaying ? Palette.led.opacity(0.5) : Palette.accent.opacity(0.4), lineWidth: 1))
-            .contentShape(Capsule())
+            .frame(minWidth: 54)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CapsuleButtonStyle(tint: dream.isPlaying ? Palette.led : nil))
         .focusEffectDisabled()
         .help(dream.isPlaying ? "Fade out over a few seconds. Press again to stop at once." : "Start a dream")
         .accessibilityLabel(label)
@@ -209,19 +202,10 @@ struct DreamCapsuleButton: View {
                 Image(systemName: symbol)
                     .font(.system(size: 10, weight: .semibold))
                 Text(title)
-                    .font(Typography.groupLabel)
-                    .tracking(1.0)
-                    .fixedSize()
             }
-            .foregroundStyle(Palette.textSecondary)
-            .padding(.horizontal, 12)
-            .frame(height: BandCapsule.height)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.capsule)
         .focusEffectDisabled()
-        .accessibilityLabel(title.capitalized)
+        .accessibilityLabel(title)
     }
 }

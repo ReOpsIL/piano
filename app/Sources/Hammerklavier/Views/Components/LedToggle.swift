@@ -1,34 +1,39 @@
 import SwiftUI
 
-/// A switch as a capsule, with a light that is on when it is.
+/// A switch as a capsule, with an amber light that is on when it is (see `Control`).
 struct LedToggle: View {
     let title: String
-    let symbol: String
+    var symbol: String?
     let isOn: Bool
+    /// The toolbar size (`Control.compactHeight`) instead of the card size.
+    var isCompact = false
     let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(isOn ? Palette.led : Palette.textTertiary.opacity(0.35))
-                    .frame(width: 6, height: 6)
-                    .shadow(color: isOn ? Palette.led.opacity(0.7) : .clear, radius: 3)
-                Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
+                LED(isOn: isOn, color: Palette.accent, size: 6)
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 10, weight: .semibold))
+                }
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(Typography.control)
                     .fixedSize()
             }
             .foregroundStyle(isOn ? Palette.textPrimary : Palette.textSecondary)
-            .padding(.horizontal, 11)
-            .frame(height: BandCapsule.height)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(isOn ? Palette.led.opacity(0.45) : Palette.accent.opacity(0.2), lineWidth: 1))
-            .contentShape(Capsule())
+            .padding(.horizontal, isCompact ? 9 : 11)
+            .frame(height: isCompact ? Control.compactHeight : Control.height)
+            .controlCapsule(isLit: isEnabled && (isOn || isHovering))
+            .opacity(isEnabled ? 1 : 0.45)
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
         .accessibilityLabel(title)
         .accessibilityValue(isOn ? "On" : "Off")
     }

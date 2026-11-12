@@ -33,7 +33,7 @@ struct LibrarySidebar: View {
     private func heading(_ text: String) -> some View {
         Text(text)
             .font(Typography.caption)
-            .tracking(1.6)
+            .tracking(Typography.captionTracking)
             .foregroundStyle(Palette.textTertiary)
             .padding(.leading, 10)
             .padding(.top, 10)

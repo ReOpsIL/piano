@@ -77,11 +77,14 @@ struct ParameterCard: View {
         return Button {
             controller.toggleAdvanced(name)
         } label: {
-            Text("advanced")
-                .font(Typography.caption)
-                .tracking(1)
-                .foregroundStyle(isOn ? Palette.accent : Palette.textTertiary)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                LED(isOn: isOn, color: Palette.accent, size: 5)
+                Text("advanced")
+                    .font(Typography.caption)
+                    .tracking(Typography.captionTracking)
+                    .foregroundStyle(isOn ? Palette.accent : Palette.textTertiary)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()

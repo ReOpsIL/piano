@@ -104,10 +104,8 @@ private struct BandLibraryList: View {
                 }
             }
             HStack {
-                Button("Import Charts…", action: importCharts)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Palette.accent)
+                Button("Import charts…", action: importCharts)
+                    .buttonStyle(.textLink)
                     .help("A text file: each chart's title on a line, its chords below, and a blank line between charts.")
                 Text(band.importMessage ?? "\(band.charts.count) charts, in any key")
                     .font(.system(size: 11))

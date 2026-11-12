@@ -36,43 +36,20 @@ struct CompLessonCard: View {
     }
 }
 
-/// Show Me or Your Turn, as two halves of one capsule.
+/// Show Me or Your Turn, as two segments of one capsule.
 private struct TurnSwitch: View {
     let yourTurn: Bool
     let choose: (Bool) -> Void
 
-    var body: some View {
-        HStack(spacing: 0) {
-            half("SHOW ME", symbol: "eye", selected: !yourTurn) { choose(false) }
-                .help("The band's pianist plays each chord as it falls, so you can watch and listen.")
-            half("YOUR TURN", symbol: "hand.raised", selected: yourTurn) { choose(true) }
-                .help("The pianist stays out: you play each chord, and it is marked right, close or wrong, early or late.")
-        }
-        .background(Capsule().fill(Palette.well))
-        .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-        .clipShape(Capsule())
-    }
+    private static var options: [SegmentedChoice<Bool>.Option] {[
+        .init(false, "Show me", symbol: "eye",
+              help: "The band's pianist plays each chord as it falls, so you can watch and listen."),
+        .init(true, "Your turn", symbol: "hand.raised",
+              help: "The pianist stays out: you play each chord, and it is marked right, close or wrong, early or late."),
+    ]}
 
-    private func half(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
-                Text(title)
-                    .font(Typography.groupLabel)
-                    .tracking(1.0)
-                    .fixedSize()
-            }
-            .foregroundStyle(selected ? Palette.led : Palette.textSecondary)
-            .padding(.horizontal, 12)
-            .frame(height: BandCapsule.height)
-            .background(selected ? Palette.led.opacity(0.12) : .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(title.capitalized)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    var body: some View {
+        SegmentedChoice(options: Self.options, selection: Binding(get: { yourTurn }, set: { choose($0) }))
     }
 }
 
@@ -83,9 +60,9 @@ private struct ScoreView: View {
     var body: some View {
         if score.judged > 0 || score.lastJudged > 0 {
             VStack(alignment: .trailing, spacing: 2) {
-                line("THIS TIME", judged: score.judged, right: score.right, onTime: score.onTime)
+                line("this time", judged: score.judged, right: score.right, onTime: score.onTime)
                 if score.lastJudged > 0 {
-                    line("LAST TIME", judged: score.lastJudged, right: score.lastRight, onTime: score.lastOnTime)
+                    line("last time", judged: score.lastJudged, right: score.lastRight, onTime: score.lastOnTime)
                 }
             }
             .help("Chords played with the right notes, and within 70 ms of the beat. Right notes in another order count as right.")
@@ -96,6 +73,7 @@ private struct ScoreView: View {
         HStack(spacing: 6) {
             Text(title)
                 .font(Typography.caption)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
             Text("\(right) of \(judged) right · \(onTime) on time")
                 .font(Typography.readout)

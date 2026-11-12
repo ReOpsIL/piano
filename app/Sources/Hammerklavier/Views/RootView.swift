@@ -77,7 +77,7 @@ private struct ProblemBanner: View {
             .foregroundStyle(Palette.warning)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Capsule().fill(Color.black.opacity(0.7)))
+            .background(Capsule().fill(Palette.surfaceBottom))
             .overlay(Capsule().strokeBorder(Palette.warning.opacity(0.4), lineWidth: 1))
     }
 }

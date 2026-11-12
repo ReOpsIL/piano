@@ -76,9 +76,7 @@ struct LibraryList: View {
                     Button("Show \(total) match\(total == 1 ? "" : "es") in All Presets") {
                         browser.section = .all
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .buttonStyle(.textLink)
                     .focusEffectDisabled()
                 }
             }

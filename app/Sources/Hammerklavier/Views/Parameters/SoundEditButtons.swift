@@ -61,8 +61,6 @@ private struct CompareButton: View {
     let isOn: Bool
     let action: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
@@ -73,20 +71,9 @@ private struct CompareButton: View {
                 Text("B")
                     .foregroundStyle(isOn ? Palette.accentHot : Palette.textTertiary)
             }
-            .font(Typography.groupLabel)
-            .tracking(0.6)
-            .padding(.horizontal, 9)
-            .frame(height: 20)
-            .background(Capsule().fill(isOn ? Palette.accent.opacity(0.18) : Palette.well))
-            .overlay {
-                Capsule().strokeBorder(isOn ? Palette.accent.opacity(0.7) : isHovering ? Palette.accent.opacity(0.4) : Palette.hairline,
-                                       lineWidth: 1)
-            }
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CapsuleButtonStyle(isCompact: true, isLit: isOn))
         .focusEffectDisabled()
-        .onHover { isHovering = $0 }
         .help(isOn ? "B: the saved patch is playing. Click to go back to your edits, A (⌥⌘B)."
                    : "A: your edits are playing. Click to hear the saved patch, B, and again to come back (⌥⌘B). Changing a control brings your edits back first.")
         .accessibilityLabel("Compare with the saved patch")

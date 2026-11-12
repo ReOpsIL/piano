@@ -102,7 +102,7 @@ private struct PlayingMarker: View {
                 .font(.system(size: 8, weight: .bold))
             Text(isModified ? "edited" : "playing")
                 .font(Typography.caption)
-                .tracking(0.8)
+                .tracking(Typography.captionTracking)
         }
         .foregroundStyle(Palette.accent.opacity(0.85))
         .fixedSize()

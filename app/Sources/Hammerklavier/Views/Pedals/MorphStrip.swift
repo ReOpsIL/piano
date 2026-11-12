@@ -29,7 +29,7 @@ struct MorphStrip: View {
                     Text("coupled")
                 }
                 .font(Typography.caption)
-                .tracking(1)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
                 .padding(.horizontal, 14)
                 Circle()

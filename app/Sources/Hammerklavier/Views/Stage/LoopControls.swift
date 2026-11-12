@@ -15,7 +15,7 @@ struct LoopControls: View {
                 Image(systemName: "guitars")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(band.isPlaying ? Palette.led : Palette.textTertiary)
-                    .frame(width: 18, height: 18)
+                    .frame(width: 22, height: 18)
                     .contentShape(Rectangle())
             }
             .help(band.isPlaying ? "End the band on a last chord at the next bar." : "Start the band. The Band page chooses what it plays.")
@@ -25,7 +25,7 @@ struct LoopControls: View {
                 Image(systemName: "snowflake")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(controller.isFrozen ? Palette.accentHot : Palette.textTertiary)
-                    .frame(width: 18, height: 18)
+                    .frame(width: 22, height: 18)
                     .contentShape(Rectangle())
             }
             .help("Freeze: hold what you just played in a Live cloud. The ` key does the same.")
@@ -44,6 +44,7 @@ struct LoopControls: View {
                         .foregroundStyle(colour(loop))
                 }
                 .frame(width: 18, height: 18)
+                .frame(width: 22, height: 18)
                 .contentShape(Rectangle())
             }
             .help("Loop: \(loop.nextAction). Tab does the same; Shift-Tab stops, and the menu clears.")

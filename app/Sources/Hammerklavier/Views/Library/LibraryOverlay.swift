@@ -40,7 +40,7 @@ struct LibraryOverlay: View {
     private var backdrop: some View {
         Rectangle()
             .fill(.ultraThinMaterial)
-            .overlay(Color.black.opacity(0.42))
+            .overlay(Palette.shadow(0.42))
             .overlay {
                 RadialGradient(colors: [Palette.accent.opacity(0.06), .clear],
                                center: .center, startRadius: 0, endRadius: 600)

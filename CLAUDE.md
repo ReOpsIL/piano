@@ -154,6 +154,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     lines with `Palette.ink.opacity(…)` and shadows with `Palette.shadow(…)`, never `Color.white`
     or `.black`, so they work on a light theme too. Physical things (keys, knob caps, drawbars)
     keep fixed colours.
+  - Controls come from `Views/Components/Controls.swift` (`.buttonStyle(.capsule)`, `.textLink`,
+    `LedToggle`, `SegmentedChoice`, `CloseButton`) and `.selectFrame()` for anything that opens a
+    list: one 26 pt capsule (20 in toolbar rows), one amber border, sentence-case text in
+    `Typography.control`. Amber means on; green (`Palette.led`) only means playing or MIDI arriving.
+    No system-styled buttons, toggles or pickers on the app's own surfaces.
   - `Support/Backup`: everything the player made, to one `.hkbackup` and back (File menu). A new
     setting kept in the defaults that a player would miss goes in `Backup.defaultsKeys`. A restore
     is applied in `HammerklavierApp.init`, before the controller reads anything.

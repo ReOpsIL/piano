@@ -13,19 +13,11 @@ struct DemoButton: View {
             HStack(spacing: 5) {
                 Image(systemName: isPlaying ? "waveform" : "music.note")
                     .font(.system(size: 10, weight: .semibold))
-                Text("DEMOS")
-                    .font(Typography.groupLabel)
-                    .tracking(1.2)
-                    .fixedSize()
+                Text("Demos")
             }
-            .foregroundStyle(isPlaying ? Palette.accentHot : Palette.textSecondary)
-            .padding(.horizontal, 9)
-            .frame(height: 20)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(isPlaying ? Palette.accent.opacity(0.5) : Palette.hairline, lineWidth: 1))
-            .contentShape(Capsule())
-            .fixedSize()
         }
+        .buttonStyle(CapsuleButtonStyle(isCompact: true, isLit: isOpen, tint: isPlaying ? Palette.led : nil))
+        .focusEffectDisabled()
         .help("Hear what this instrument can do")
         .accessibilityLabel("Demos")
         .accessibilityValue(controller.demos.playing?.title ?? "")
@@ -40,9 +32,9 @@ private struct DemoList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("DEMOS")
+            Text("demos")
                 .font(Typography.groupLabel)
-                .tracking(1.6)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 4)

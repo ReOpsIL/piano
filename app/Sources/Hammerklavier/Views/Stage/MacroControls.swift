@@ -437,7 +437,11 @@ private struct MacroEditor: View {
         let definition = controller.macros(on: slot.page)[slot.index]
         VStack(alignment: .leading, spacing: 12) {
             TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(Typography.control)
+                .padding(.horizontal, Control.padding)
+                .frame(height: Control.height)
+                .controlCapsule()
                 .onSubmit { controller.renameMacro(slot, to: name) }
             if definition.targets.isEmpty {
                 Text("Drag the ring beside the slider's name to a knob on this page to connect it.")
@@ -457,13 +461,15 @@ private struct MacroEditor: View {
             }
             HStack {
                 Button("Clear", role: .destructive) { controller.clearMacro(slot) }
+                    .buttonStyle(.capsule)
                     .disabled(definition.targets.isEmpty)
                 Spacer()
                 Button("Done") {
                     controller.renameMacro(slot, to: name)
                     dismiss()
                 }
-                    .keyboardShortcut(.defaultAction)
+                .buttonStyle(.capsule)
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(14)

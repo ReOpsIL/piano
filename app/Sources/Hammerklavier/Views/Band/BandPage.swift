@@ -152,26 +152,17 @@ struct BandPage: View {
                      sections: [("", [(0, "Ending: Last Chord"), (1, "Ending: Tag")])],
                      selected: band.endsWithTag ? 1 : 0) { band.setEndsWithTag($0 == 1) }
                 .help("End with a tag: the last four bars twice more, then the last chord. Not with a lesson or marked bars, or on a chart of fewer than eight bars.")
-            Toggle(isOn: Binding(get: { band.followsLeftHand }, set: { band.setFollowsLeftHand($0) })) {
-                Text("Left hand sets the chords")
-                    .font(Typography.knobLabel)
-                    .foregroundStyle(Palette.textSecondary)
+            LedToggle(title: "Left hand sets the chords", isOn: band.followsLeftHand) {
+                band.setFollowsLeftHand(!band.followsLeftHand)
             }
-            .toggleStyle(.checkbox)
             .help("While the band plays, the chord held below middle C replaces the chart, and those keys do not sound.")
-            Toggle(isOn: Binding(get: { band.chordOnKeys }, set: { band.setChordOnKeys($0) })) {
-                Text("Chord on keys")
-                    .font(Typography.knobLabel)
-                    .foregroundStyle(Palette.textSecondary)
+            LedToggle(title: "Chord on keys", isOn: band.chordOnKeys) {
+                band.setChordOnKeys(!band.chordOnKeys)
             }
-            .toggleStyle(.checkbox)
             .help("While the band plays, the keyboard lights the notes of the chord it is on, the root strongest.")
-            Toggle(isOn: Binding(get: { band.scaleOnKeys }, set: { band.setScaleOnKeys($0) })) {
-                Text("Scale")
-                    .font(Typography.knobLabel)
-                    .foregroundStyle(Palette.textSecondary)
+            LedToggle(title: "Scale", isOn: band.scaleOnKeys) {
+                band.setScaleOnKeys(!band.scaleOnKeys)
             }
-            .toggleStyle(.checkbox)
             .help("While the band plays, marks with a small dot the notes of a scale that fits the chord it is on. With Chord on keys off, it shows the scale alone.")
             BandMenu(title: "", value: band.markRange.title, id: "band-mark-range", width: 130,
                      sections: [("", BandMarkRange.allCases.map { ($0.rawValue, $0.title) })],
@@ -230,7 +221,7 @@ private struct BandPlayerStrip: View {
         HStack(alignment: .bottom, spacing: 4) {
             Button { band.toggleMute(player) } label: {
                 Circle()
-                    .fill(band.isMuted(player) ? Palette.well : Palette.led)
+                    .fill(band.isMuted(player) ? Palette.well : Palette.accent)
                     .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
                     .frame(width: 12, height: 12)
                     .padding(.bottom, 7)
@@ -259,22 +250,17 @@ struct BandPlayButton: View {
     let band: BandModel
 
     var body: some View {
-        let label = band.isStarting ? "…" : band.isEnding ? "STOP" : band.isPlaying ? "END" : "PLAY"
+        let label = band.isStarting ? "…" : band.isEnding ? "Stop" : band.isPlaying ? "End" : "Play"
         Button(action: band.togglePlay) {
             HStack(spacing: 6) {
                 Image(systemName: band.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                 Text(label)
-                    .font(Typography.groupLabel)
-                    .tracking(1.2)
             }
             .foregroundStyle(band.isPlaying ? Palette.led : Palette.accentHot)
-            .frame(width: 78, height: BandCapsule.height)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(band.isPlaying ? Palette.led.opacity(0.5) : Palette.accent.opacity(0.4), lineWidth: 1))
-            .contentShape(Capsule())
+            .frame(minWidth: 54)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CapsuleButtonStyle(tint: band.isPlaying ? Palette.led : nil))
         .focusEffectDisabled()
         .help(band.isPlaying ? "End on a last chord at the next bar. Press again to stop at once." : "Start the band")
         .accessibilityLabel(label)
@@ -388,8 +374,8 @@ private struct BandChartView: View {
                         .padding(.horizontal, 10)
                         .frame(height: 28)
                         .recessedWell(cornerRadius: 8)
-                    Button("Use", action: use).buttonStyle(.plain).foregroundStyle(Palette.accentHot)
-                    Button("Cancel") { isEditing = false }.buttonStyle(.plain).foregroundStyle(Palette.textSecondary)
+                    Button("Use", action: use).buttonStyle(.textLink)
+                    Button("Cancel") { isEditing = false }.buttonStyle(.textLink)
                 }
                 HStack(spacing: 8) {
                     TextField("Name, to keep it in My Charts", text: $name)
@@ -403,8 +389,7 @@ private struct BandChartView: View {
                         band.saveChart(named: name, chart: text)
                         if band.chartProblem == nil { isEditing = false }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Palette.accentHot)
+                    .buttonStyle(.textLink)
                     Spacer()
                 }
                 Text(band.chartProblem ?? "Bars split by |, and chords share a bar evenly. A dot holds a chord: C . . G7")
@@ -424,9 +409,7 @@ private struct BandChartView: View {
                         isEditing = true
                         focused = true
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Palette.accent)
+                    .buttonStyle(.textLink)
                     Text(footnote)
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.textTertiary)

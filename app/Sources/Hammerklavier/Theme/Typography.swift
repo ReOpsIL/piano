@@ -20,6 +20,12 @@ enum Typography {
     static let readout = Font.system(size: 11, weight: .medium, design: .rounded).monospacedDigit()
     /// Captions under readouts.
     static let caption = Font.system(size: 10, weight: .semibold).smallCaps()
+    /// Tracking for captions and popover headings: tighter than a card title's.
+    static let captionTracking: CGFloat = 1.2
+
+    /// The text of a control: a button, a switch, a select box. Controls speak in sentence case;
+    /// small caps are for headings and captions.
+    static let control = Font.system(size: 11, weight: .semibold, design: .rounded)
 
     /// The preset name in the header.
     static let presetName = Font.system(size: 13, weight: .semibold, design: .rounded)

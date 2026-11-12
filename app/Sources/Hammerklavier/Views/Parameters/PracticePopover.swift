@@ -35,9 +35,9 @@ private struct PracticePanel: View {
         let practice = controller.practice
         let take = controller.take
         VStack(alignment: .leading, spacing: 14) {
-            section("METRONOME") {
+            section("metronome") {
                 HStack(spacing: 10) {
-                    PracticeSwitch(title: "Click", isOn: practice.saved.metronome, action: practice.toggleMetronome)
+                    LedToggle(title: "Click", isOn: practice.saved.metronome, action: practice.toggleMetronome)
                         .help("A click on every beat, the first of the bar higher. It is never in a take. (⇧⌘M)")
                     ScrubField(label: "Level", text: "\(Int((practice.saved.level * 100).rounded()))%",
                                value: Double(practice.saved.level), range: 0...1, step: 0.01, defaultValue: 0.6,
@@ -62,23 +62,18 @@ private struct PracticePanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            section("PLAYBACK SPEED") {
-                HStack(spacing: 6) {
-                    ForEach(PracticeModel.speeds, id: \.self) { speed in
-                        PracticeChoice(title: "\(Int((speed * 100).rounded()))%", isOn: practice.saved.speed == speed) {
-                            practice.setSpeed(speed)
-                        }
-                    }
-                }
+            section("playback speed") {
+                SegmentedChoice(options: PracticeModel.speeds.map { SegmentedChoice<Float>.Option($0, "\(Int(($0 * 100).rounded()))%") },
+                                selection: Binding(get: { practice.saved.speed }, set: { practice.setSpeed($0) }))
                 Text("For playing a take back slower, to learn it. The notes keep their pitch.")
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.textSecondary)
             }
 
-            section("LOOP A SECTION") {
+            section("loop a section") {
                 if take.loadedLength > 0 {
                     HStack(spacing: 10) {
-                        PracticeSwitch(title: "Loop", isOn: practice.loopOn) { practice.setLoop(!practice.loopOn) }
+                        LedToggle(title: "Loop", isOn: practice.loopOn) { practice.setLoop(!practice.loopOn) }
                             .help("Plays the section round and round, from its start.")
                         Text("\(Self.time(practice.loopStart)) – \(Self.time(practice.loopEnd))")
                             .font(Typography.readout)
@@ -88,15 +83,16 @@ private struct PracticePanel: View {
                         Button("Start here") {
                             practice.setSection(start: take.seconds, end: practice.loopEnd, length: take.loadedLength)
                         }
+                        .buttonStyle(.capsule)
                         .disabled(!take.isPlaying)
                         .help("The section starts where playback is now.")
                         Button("End here") {
                             practice.setSection(start: practice.loopStart, end: take.seconds, length: take.loadedLength)
                         }
+                        .buttonStyle(.capsule)
                         .disabled(!take.isPlaying)
                         .help("The section ends where playback is now.")
                     }
-                    .controlSize(.small)
                     SectionBar(length: take.loadedLength, start: practice.loopStart, end: practice.loopEnd,
                                position: take.isPlaying ? take.seconds : nil, isOn: practice.loopOn) { start, end in
                         practice.setSection(start: start, end: end, length: take.loadedLength)
@@ -124,7 +120,7 @@ private struct PracticePanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(Typography.groupLabel)
-                .tracking(1.6)
+                .tracking(Typography.captionTracking)
                 .foregroundStyle(Palette.textTertiary)
             content()
         }
@@ -133,60 +129,6 @@ private struct PracticePanel: View {
     static func time(_ seconds: Double) -> String {
         let tenths = Int((seconds * 10).rounded())
         return String(format: "%d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10)
-    }
-}
-
-/// An on/off capsule with a light.
-private struct PracticeSwitch: View {
-    let title: String
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isOn ? Palette.led : Palette.textTertiary.opacity(0.35))
-                    .frame(width: 6, height: 6)
-                    .shadow(color: isOn ? Palette.led.opacity(0.7) : .clear, radius: 3)
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .fixedSize()
-            }
-            .foregroundStyle(isOn ? Palette.textPrimary : Palette.textSecondary)
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Capsule().fill(Palette.well))
-            .overlay(Capsule().strokeBorder(isOn ? Palette.led.opacity(0.45) : Palette.accent.opacity(0.2), lineWidth: 1))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
-    }
-}
-
-/// One of a row of choices.
-private struct PracticeChoice: View {
-    let title: String
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(isOn ? Palette.accentHot : Palette.textSecondary)
-                .frame(width: 52, height: 24)
-                .background(Capsule().fill(isOn ? Palette.accent.opacity(0.18) : Palette.well))
-                .overlay(Capsule().strokeBorder(isOn ? Palette.accent.opacity(0.6) : Palette.hairline, lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 }
 

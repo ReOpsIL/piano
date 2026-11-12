@@ -51,20 +51,9 @@ struct LibraryTopBar: View {
     }
 
     private var closeButton: some View {
-        Button {
+        CloseButton(help: "Close (Esc)") {
             controller.browser.close()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Palette.textSecondary)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Palette.ink.opacity(0.05)))
-                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .help("Close (Esc)")
     }
 }
 

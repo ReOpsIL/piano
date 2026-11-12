@@ -93,13 +93,13 @@ struct ScoreStrip: View {
                     .foregroundStyle(Palette.textTertiary)
                     .lineLimit(1)
             }
-            pill("START", symbol: "arrow.right.to.line", lit: marked && practice.loopStart > 0.01) { mark(start: true, score) }
+            pill("Start", symbol: "arrow.right.to.line", lit: marked && practice.loopStart > 0.01) { mark(start: true, score) }
                 .help("Mark the start of the passage: where the caret is, or where playing has got to.")
-            pill("END", symbol: "arrow.left.to.line", lit: marked && practice.loopEnd < controller.take.loadedLength - 0.01) {
+            pill("End", symbol: "arrow.left.to.line", lit: marked && practice.loopEnd < controller.take.loadedLength - 0.01) {
                 mark(start: false, score)
             }
             .help("Mark the end of the passage: where the caret is, or where playing has got to.")
-            pill("LOOP", symbol: "repeat", lit: practice.loopOn) { practice.setLoop(!practice.loopOn) }
+            LedToggle(title: "Loop", symbol: "repeat", isOn: practice.loopOn, isCompact: true) { practice.setLoop(!practice.loopOn) }
                 .help(practice.loopOn ? "Stop going round the passage." : "Go round the marked passage, from its start.")
             if marked {
                 Button { clearSection() } label: {
@@ -120,46 +120,31 @@ struct ScoreStrip: View {
         .padding(.top, 4)
     }
 
+    /// A mark button: lit while its end of the passage is set.
     private func pill(_ title: String, symbol: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 9, weight: .bold))
-                Text(title).font(Typography.groupLabel).tracking(0.8).fixedSize()
+                Text(title)
             }
-            .foregroundStyle(lit ? Palette.led : Palette.textSecondary)
-            .padding(.horizontal, 8)
-            .frame(height: 18)
-            .background(Capsule().fill(lit ? Palette.led.opacity(0.12) : Palette.ink.opacity(0.04)))
-            .overlay(Capsule().strokeBorder(lit ? Palette.led.opacity(0.4) : Palette.hairline, lineWidth: 1))
-            .contentShape(Capsule())
         }
-        .accessibilityLabel(title.capitalized)
+        .buttonStyle(CapsuleButtonStyle(isCompact: true, isLit: lit))
+        .accessibilityLabel(title)
         .accessibilityAddTraits(lit ? .isSelected : [])
     }
 
-    private static let speeds: [(Float, String)] = [(0.25, "×0.25"), (0.5, "×0.5"), (1, "×1")]
+    private static let speedHelp = "Playing speed. The notes keep their pitch, and the score slows with them."
+    private static let speeds: [SegmentedChoice<Float>.Option] = [
+        .init(0.25, "×0.25", help: speedHelp), .init(0.5, "×0.5", help: speedHelp), .init(1, "×1", help: speedHelp),
+    ]
 
     private func speedSwitch(_ practice: PracticeModel) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Self.speeds, id: \.0) { speed, title in
-                let selected = abs(practice.saved.speed - speed) < 0.001
-                Button { practice.setSpeed(speed) } label: {
-                    Text(title)
-                        .font(Typography.caption)
-                        .foregroundStyle(selected ? Palette.led : Palette.textSecondary)
-                        .padding(.horizontal, 7)
-                        .frame(height: 18)
-                        .background(selected ? Palette.led.opacity(0.12) : .clear)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Speed \(title)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .background(Capsule().fill(Palette.ink.opacity(0.04)))
-        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
-        .clipShape(Capsule())
-        .help("Playing speed. The notes keep their pitch, and the score slows with them.")
+        // The popover offers other speeds; only these three show as chosen here.
+        let current = Self.speeds.first { abs(practice.saved.speed - $0.value) < 0.001 }?.value ?? practice.saved.speed
+        return SegmentedChoice(options: Self.speeds,
+                               selection: Binding(get: { current }, set: { practice.setSpeed($0) }),
+                               segmentHeight: 16)
+            .accessibilityLabel("Speed")
     }
 
     /// Large print: the size the score is drawn at, and high contrast.
@@ -176,7 +161,7 @@ struct ScoreStrip: View {
         } label: {
             Image(systemName: "textformat.size")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(enlarged ? Palette.led : Palette.textSecondary)
+                .foregroundStyle(enlarged ? Palette.accent : Palette.textSecondary)
                 .frame(width: 24, height: 18)
                 .contentShape(Rectangle())
         }
