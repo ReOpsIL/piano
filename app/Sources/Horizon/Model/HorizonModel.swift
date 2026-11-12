@@ -32,6 +32,9 @@ final class HorizonModel {
         if let name = HorizonLaunchOptions.mood, let mood = dream.moods.first(where: { $0.name == name }) {
             dream.choose(mood: mood.index)
         }
+        if let name = HorizonLaunchOptions.scale, let scale = dream.scales.first(where: { $0.name == name }) {
+            dream.setScale(scale.index)
+        }
     }
 
     // MARK: Session
@@ -42,8 +45,8 @@ final class HorizonModel {
     }
 
     /// Chooses a session: its first mood unless the one playing suits it too, its length and density.
+    /// Choosing the session already chosen puts its length and density back.
     func choose(_ session: Session) {
-        guard session != self.session else { return }
         self.session = session
         UserDefaults.standard.set(session.rawValue, forKey: Self.sessionKey)
         applySession(session)
@@ -93,7 +96,14 @@ final class HorizonModel {
         return engine
     }
 
-    private func poll() {
+    /// Plays through `engine` without starting audio: for the controls tests, which render it
+    /// themselves. Then `poll()` reads the dream's state, as the poll does every frame.
+    func use(_ engine: EngineHandle) {
+        self.engine = engine
+        poll()
+    }
+
+    func poll() {
         guard let engine else { return }
         if dream.attach(engine), HorizonLaunchOptions.startsPlaying, !dream.isPlaying { dream.togglePlay() }
         dream.update(from: engine)

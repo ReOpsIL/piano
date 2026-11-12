@@ -28,7 +28,9 @@ scripts/screenshots.sh [DIR]              # every page, one patch per instrument
 swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
 swift run -c release Hammerklavier        # launch the app
-scripts/run_horizon.sh [--debug] [--console] [--no-launch]   # build and launch Horizon, the listening app
+scripts/run_horizon.sh [--debug] [--console] [--no-launch]   # build build/Horizon.app and open it
+scripts/horizon_screenshots.sh [DIR]      # every section of Horizon, from muted copies (build/screenshots/horizon)
+swift test --filter HorizonControlsTests  # every Horizon control, heard in rendered audio
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 scripts/package_release.sh 1.0.0          # build/release/*.dmg for itch.io (--pkg, --universal, --push; --help)
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
@@ -160,6 +162,9 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   over `HorizonModel`, which owns the audio host, an engine and a `DreamModel`. `Session` lists the
   moods each session offers by name; `Catalog` holds the traditions, raga times and note names.
   `HorizonIcon` draws the Dock icon. `scripts/run_horizon.sh`; debug switches in `HorizonLaunchOptions`.
+  `app/Tests/HorizonTests` drives each control through the calls its views make on a real engine and
+  checks the rendered sound changes (two renders with the same choices must be identical): a new
+  control gets a case there. `scripts/build_app.sh` builds either app (`PRODUCT=Horizon`).
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
     Every UI change to a sound goes through `setValue`, which records it in `EditHistory` (undo,

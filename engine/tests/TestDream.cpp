@@ -756,8 +756,8 @@ TEST_CASE("dream: a chosen scale arrives with a chord, and its notes are the one
     for (; t < 180.0; t += kBlock) dream.tick(t, settings, out);  // a chord or more later
     out.notes = out.outside = 0;
     for (; t < 480.0; t += kBlock) dream.tick(t, settings, out);
-    // Blues on home: home, E flat, F, G flat, G, B flat, and the D the chords keep (from C).
-    const uint32_t onC = (1u << 0) | (1u << 2) | (1u << 3) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10);
+    // Blues on home: home, E flat, F, G flat, G and B flat (from C), and nothing else.
+    const uint32_t onC = (1u << 0) | (1u << 3) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10);
     const int32_t home = dream.home();
     CHECK(dream.scale() == (((onC << home) | (onC >> (12 - home))) & 0xFFFu));
     CHECK(out.notes > 20);

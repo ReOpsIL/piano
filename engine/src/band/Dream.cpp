@@ -436,7 +436,8 @@ bool restsOn(const std::array<int8_t, 7>& mode, int32_t degree) noexcept {
 }
 
 // The scales a player may choose in place of a mood's modes. Five- and six-note scales are seven
-// steps with the rest left out of the phrases; the whole-tone scale's seventh step is its octave.
+// steps with the rest left out of the phrases; the whole-tone and blues scales' seventh step is
+// their octave.
 const std::array<DreamScale, 21> kScales = {{
     {"Mood's own", "", {}, 0},
     {"Major", "Major and its modes", {0, 2, 4, 5, 7, 9, 11}, 0},
@@ -450,7 +451,9 @@ const std::array<DreamScale, 21> kScales = {{
     {"Melodic minor", "Minor", {0, 2, 3, 5, 7, 9, 11}, 0},
     {"Major pentatonic", "Pentatonic and blues", {0, 2, 4, 5, 7, 9, 11}, (1u << 3) | (1u << 6)},
     {"Minor pentatonic", "Pentatonic and blues", {0, 2, 3, 5, 7, 8, 10}, (1u << 1) | (1u << 5)},
-    {"Blues", "Pentatonic and blues", {0, 2, 3, 5, 6, 7, 10}, 1u << 1},
+    // Six notes and the octave, so the chords built on every other step rest on a fifth (C sus4,
+    // not the C diminished the flat fifth would make), and the phrases play the blues notes alone.
+    {"Blues", "Pentatonic and blues", {0, 3, 5, 6, 7, 10, 12}, 0},
     {"Lydian dominant", "Jazz", {0, 2, 4, 6, 7, 9, 10}, 0},
     {"Altered", "Jazz", {0, 1, 3, 4, 6, 8, 10}, 0},
     {"Phrygian dominant", "Jazz", {0, 1, 4, 5, 7, 8, 10}, 0},

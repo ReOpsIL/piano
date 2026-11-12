@@ -103,6 +103,12 @@ let package = Package(
             dependencies: ["Hammerklavier"],
             path: "app/Tests/HammerklavierTests"
         ),
+        // Every control of Horizon, through the calls its views make, heard in rendered audio.
+        .testTarget(
+            name: "HorizonTests",
+            dependencies: ["Horizon", "DreamKit", "PianoEngine"],
+            path: "app/Tests/HorizonTests"
+        ),
         .testTarget(
             name: "ChordTheoryTests",
             dependencies: ["ChordTheory"],

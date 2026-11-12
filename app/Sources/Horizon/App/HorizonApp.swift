@@ -75,7 +75,13 @@ final class HorizonAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if let path = HorizonLaunchOptions.snapshotPath {
-            DispatchQueue.main.asyncAfter(deadline: .now() + HorizonLaunchOptions.snapshotDelay) { Self.snapshot(to: path) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + HorizonLaunchOptions.snapshotDelay) { [weak self] in
+                if HorizonLaunchOptions.sheet == "menubar", let model = self?.model {
+                    Self.snapshotMenuBar(model: model, to: path)
+                } else {
+                    Self.snapshot(to: path)
+                }
+            }
         }
     }
 
@@ -85,6 +91,15 @@ final class HorizonAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Draws the menu bar player into a PNG at Retina size: its window only exists while it is open.
+    @MainActor private static func snapshotMenuBar(model: HorizonModel, to path: String) {
+        let renderer = ImageRenderer(content: MenuBarPlayer().environment(model).environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return }
+        try? data.write(to: URL(fileURLWithPath: path))
+    }
 
     /// Draws the main window into a PNG at Retina size, from inside the app.
     @MainActor private static func snapshot(to path: String) {

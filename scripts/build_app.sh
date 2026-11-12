@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #
-# Builds Hammerklavier in release mode and assembles a double-clickable,
-# signed macOS app bundle at build/Hammerklavier.app.
+# Builds Hammerklavier (or Horizon) in release mode and assembles a double-clickable,
+# signed macOS app bundle at build/Hammerklavier.app (or build/Horizon.app).
 #
 # Usage: scripts/build_app.sh
+#   PRODUCT=Horizon               the world-music listening app instead (default: Hammerklavier)
+#   CONFIG=debug                  a debug build, whose HK_ switches work (default: release)
 #   PACKAGE_DIR=/path/to/package  build a different SwiftPM package (default: repo root)
 #   OUTPUT_DIR=/path/to/dir       where to put the .app (default: <repo>/build)
 #   VERSION=1.2.0                 version shown in Finder and About (default: 1.0.0)
@@ -17,8 +19,13 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGE_DIR="${PACKAGE_DIR:-$REPO_ROOT}"
 OUTPUT_DIR="${OUTPUT_DIR:-$REPO_ROOT/build}"
-PRODUCT="Hammerklavier"
-BUNDLE_ID="com.hammerklavier.app"
+PRODUCT="${PRODUCT:-Hammerklavier}"
+case "$PRODUCT" in
+    Hammerklavier) BUNDLE_ID="com.hammerklavier.app" ;;
+    Horizon) BUNDLE_ID="com.hammerklavier.horizon" ;;
+    *) echo "unknown product: $PRODUCT" >&2; exit 2 ;;
+esac
+CONFIG="${CONFIG:-release}"
 VERSION="${VERSION:-1.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
 ARCHS="${ARCHS:-$(uname -m)}"
@@ -27,9 +34,9 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 ARCH_FLAGS=()
 for arch in $ARCHS; do ARCH_FLAGS+=(--arch "$arch"); done
 
-echo "==> Building $PRODUCT $VERSION ($BUILD_NUMBER) for $ARCHS (release)"
-swift build --package-path "$PACKAGE_DIR" -c release --product "$PRODUCT" "${ARCH_FLAGS[@]}"
-BIN_DIR="$(swift build --package-path "$PACKAGE_DIR" -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
+echo "==> Building $PRODUCT $VERSION ($BUILD_NUMBER) for $ARCHS ($CONFIG)"
+swift build --package-path "$PACKAGE_DIR" -c "$CONFIG" --product "$PRODUCT" "${ARCH_FLAGS[@]}"
+BIN_DIR="$(swift build --package-path "$PACKAGE_DIR" -c "$CONFIG" "${ARCH_FLAGS[@]}" --show-bin-path)"
 
 APP="$OUTPUT_DIR/$PRODUCT.app"
 echo "==> Assembling $APP"
@@ -44,6 +51,9 @@ echo "==> Stripping (symbols kept in $PRODUCT.app.dSYM)"
 rm -rf "$OUTPUT_DIR/$PRODUCT.app.dSYM"
 dsymutil "$APP/Contents/MacOS/$PRODUCT" -o "$OUTPUT_DIR/$PRODUCT.app.dSYM"
 strip "$APP/Contents/MacOS/$PRODUCT"
+# Stripping breaks the linker's signature, and macOS kills an unsigned binary on Apple silicon:
+# sign it again before running it below for the icon (the whole bundle is signed at the end).
+codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/$PRODUCT"
 
 # SwiftPM resource bundles (the demos). DemoPlayer looks for them in Contents/Resources.
 shopt -s nullglob

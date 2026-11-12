@@ -10,7 +10,8 @@ import Foundation
 ///     HK_SESSION=sleep       start in this session (focus, yoga, relax, meditate, sleep)
 ///     HK_SNAPSHOT=/path.png  after HK_SNAPSHOT_AFTER seconds (default 6), draw the window into this file
 ///     HK_FLOW=1              show the Flow view; HK_SHEET=choose|scale opens that screen
-///     HK_MOOD=Yaman          play this mood
+///     HK_MOOD=Yaman          play this mood; HK_SCALE=Blues in this scale in place of its own
+///     HK_SHEET=menubar       with HK_SNAPSHOT, draw the menu bar player instead of the window
 enum HorizonLaunchOptions {
     static var isMuted: Bool { value("HK_MUTE") == "1" }
     static var staysInBackground: Bool { value("HK_BACKGROUND") == "1" }
@@ -22,6 +23,7 @@ enum HorizonLaunchOptions {
     static var showsFlow: Bool { value("HK_FLOW") == "1" }
     static var sheet: String? { value("HK_SHEET") }
     static var mood: String? { value("HK_MOOD") }
+    static var scale: String? { value("HK_SCALE") }
     static var snapshotDelay: Double { value("HK_SNAPSHOT_AFTER").flatMap(Double.init) ?? 6 }
 
     private static func value(_ key: String) -> String? {
