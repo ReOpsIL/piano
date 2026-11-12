@@ -10,6 +10,7 @@
 #include <numeric>
 
 #include "dsp/MathUtil.h"
+#include "model/Temperament.h"
 
 namespace hk {
 namespace {
@@ -27,7 +28,7 @@ ReverbSettings room(float size, float decaySec, float damping, float predelayMs,
 // Scene numbers of AmbienceScene.h.
 constexpr int8_t kNone = 0, kRain = 1, kWind = 2, kOcean = 3, kStream = 7, kFire = 8, kForest = 9, kNight = 10,
                  kCave = 11, kRoofRain = 14, kWaterfall = 15, kBeach = 16, kHarbour = 17, kSnow = 18, kPond = 21,
-                 kChimes = 22, kTemple = 23, kUnderwater = 28, kSpace = 29;
+                 kChimes = 22, kTemple = 23, kUnderwater = 28, kSpace = 29, kJungle = 20;
 
 constexpr std::array<std::string_view, 31> kSceneNames = {
     "no surroundings", "rain", "wind", "the sea", "a quiet room", "vinyl", "a storm", "a stream", "a fire",
@@ -40,14 +41,43 @@ constexpr std::array<int8_t, 7> kLydian = {0, 2, 4, 6, 7, 9, 11};
 constexpr std::array<int8_t, 7> kMixolydian = {0, 2, 4, 5, 7, 9, 10};
 constexpr std::array<int8_t, 7> kDorian = {0, 2, 3, 5, 7, 9, 10};
 constexpr std::array<int8_t, 7> kAeolian = {0, 2, 3, 5, 7, 8, 10};
+constexpr std::array<int8_t, 7> kPhrygian = {0, 1, 3, 5, 7, 8, 10};
 
 // A five-note scale, as the steps a phrase leaves out: the fourth and seventh of a major mode
 // (Ionian, Lydian or Mixolydian). A minor one (Dorian or Aeolian) would leave out its second and sixth.
 constexpr uint8_t kMajorFive = (1u << 3) | (1u << 6);
 
+// ---- Scales of other traditions, as semitones above home; their tunings are in Temperament.h.
+// Ragas (Hindustani thaats and Carnatic melakartas use the same notes).
+constexpr std::array<int8_t, 7> kBhairav = {0, 1, 4, 5, 7, 8, 11};   // also Mayamalavagowla
+constexpr std::array<int8_t, 7> kTodi = {0, 1, 3, 6, 7, 8, 11};
+constexpr std::array<int8_t, 7> kBhairavi = {0, 1, 3, 5, 7, 8, 10};
+// Maqamat, in the semitones their quarter tones are tuned from.
+constexpr std::array<int8_t, 7> kSaba = {0, 2, 3, 4, 7, 8, 10};      // the second tuned half-flat
+constexpr std::array<int8_t, 7> kHijaz = {0, 1, 4, 5, 7, 8, 10};
+constexpr std::array<int8_t, 7> kNahawand = {0, 2, 3, 5, 7, 8, 11};
+constexpr std::array<int8_t, 7> kSikah = {0, 2, 4, 6, 7, 9, 11};     // tuned 0 150 350 550 700 850 1050
+// Pelog on seven pitch classes, tuned in Temperament.h.
+constexpr std::array<int8_t, 7> kPelog = {0, 1, 3, 5, 7, 8, 9};
+
+// Steps a phrase leaves out to make the five-note scales of these traditions.
+constexpr uint8_t kSkip(int a, int b) { return static_cast<uint8_t>((1u << a) | (1u << b)); }
+constexpr uint8_t kDegrees(int a, int b) { return static_cast<uint8_t>((1u << a) | (1u << b)); }
+
+// The seventh step falls a semitone coming down (Rast's B half-flat to B flat, Nahawand's B to B flat).
+constexpr std::array<int8_t, 7> kSeventhFalls = {0, 0, 0, 0, 0, 0, -1};
+
+// The cycles of the hand drums, one character a step (see DreamMood::rhythm).
+constexpr const char* kKeherwa = "DgTkTkdT";               // dha ge na ti | na ka dhi na
+constexpr const char* kTeental = "DddDDddDDttTTddD";       // dha dhin dhin dha, ... ta dhin dhin dha
+constexpr const char* kMaqsum = "DT.TD.T.";                // dum tek - tek dum - tek -
+
+/** The room for drone music: a warm hall that lets the drone bloom. */
+ReverbSettings droneRoom() { return room(0.75f, 4.0f, 0.55f, 30.0f, 0); }
+
 using R = DreamRole;
 
-const std::array<DreamMood, 14> kMoods = {{
+const std::array<DreamMood, 36> kMoods = {{
     {"Sleep", "Soft felt piano phrases over a warm pad, in the rain.",
      {{{R::Phrases, {"Felt Piano", "Midnight Felt", "Wool Blanket"}, 0.0f, 4, 0.25f},
        {R::Pad, {"Warm Blanket", "Velvet Pad", "Warm Pad"}, -5.0f, 3, 0.4f},
@@ -150,6 +180,238 @@ const std::array<DreamMood, 14> kMoods = {{
      {kIonian, kMixolydian}, 44.0f, {23.9f, 31.3f, 39.7f}, 48.0f,
      {kRain, kRoofRain, kOcean}, 0.42f, room(0.8f, 4.5f, 0.65f, 30.0f, 0), 0.42f,
      {kMajorFive, kMajorFive}},
+    // ---- Ragas: drone music over a tanpura, in a raga's own intonation. ------------------------
+    DreamMood{.name = "Yaman",
+              .description = "Raga Yaman, for the evening: phrases over a tanpura drone, bright and calm, with the raised fourth.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Santur", "Bamboo Flute", "Zither"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -14.0f, 5, 0.6f},
+                          {}}},
+              .modes = {kLydian, kLydian}, .chordSeconds = 60.0f, .loopSeconds = {19.3f, 27.1f, 35.9f}, .orbitSeconds = 50.0f,
+              .scenes = {kStream, kNight, kTemple}, .sceneLevel = 0.16f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(2, 6), .grace = 0.3f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Bhairav",
+              .description = "Raga Bhairav, for dawn: the lowered second and sixth over the drone, solemn and devotional, as the birds wake.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Bamboo Flute", "Santur", "Zither"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Church Bells", "Singing Bowl", "Soft Chimes"}, -14.0f, 5, 0.5f},
+                          {}}},
+              .modes = {kBhairav, kBhairav}, .chordSeconds = 60.0f, .loopSeconds = {21.1f, 28.7f, 37.3f}, .orbitSeconds = 55.0f,
+              .scenes = {kForest, kTemple, kStream}, .sceneLevel = 0.18f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(1, 5), .grace = 0.3f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Todi",
+              .description = "Raga Todi, for the morning: three lowered notes and the raised fourth, tender and searching.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Bamboo Flute", "Zither", "Santur"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Soft Chimes", "Singing Bowl", "Tiny Chimes"}, -14.0f, 5, 0.6f},
+                          {}}},
+              .modes = {kTodi, kTodi}, .chordSeconds = 60.0f, .loopSeconds = {20.3f, 29.9f, 38.1f}, .orbitSeconds = 50.0f,
+              .scenes = {kForest, kStream, kPond}, .sceneLevel = 0.18f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(2, 5), .grace = 0.35f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Bhairavi",
+              .description = "Raga Bhairavi, often sung last: every note that can be lowered is, gentle and full of longing.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Santur", "Bamboo Flute", "Dolce Nylon"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Singing Bowl", "Church Bells", "Soft Chimes"}, -14.0f, 5, 0.5f},
+                          {}}},
+              .modes = {kBhairavi, kBhairavi}, .chordSeconds = 60.0f, .loopSeconds = {18.7f, 26.3f, 34.9f}, .orbitSeconds = 50.0f,
+              .scenes = {kStream, kRain, kTemple}, .sceneLevel = 0.16f, .room = droneRoom(), .roomMix = 0.42f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(0, 3), .grace = 0.3f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Bageshree",
+              .description = "Raga Bageshree, for late evening: a minor colour that waits on the fourth, the drone tuned to Ma, the fifth barely touched.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Bamboo Flute", "Santur", "Zither"}, -3.0f, 4, 0.25f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -15.0f, 5, 0.6f},
+                          {}}},
+              .modes = {kDorian, kDorian}, .chordSeconds = 60.0f, .loopSeconds = {22.3f, 30.1f, 39.7f}, .orbitSeconds = 60.0f,
+              .scenes = {kNight, kPond, kRain}, .sceneLevel = 0.18f, .room = droneRoom(), .roomMix = 0.42f,
+              .skip = {1u << 4, 1u << 4},
+              .temperament = kTemperamentRaga, .still = true, .droneStep = 5, .dwell = kDegrees(0, 3), .grace = 0.3f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Malkauns",
+              .description = "Raga Malkauns, for the depth of the night: five notes, no second and no fifth, the drone tuned to Ma.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Santur", "Bamboo Flute", "Zither"}, -3.0f, 3, 0.25f},
+                          {R::Glints, {"Singing Bowl", "Church Bells", "Soft Chimes"}, -15.0f, 4, 0.5f},
+                          {}}},
+              .modes = {kAeolian, kAeolian}, .chordSeconds = 60.0f, .loopSeconds = {23.9f, 31.7f, 41.3f}, .orbitSeconds = 60.0f,
+              .scenes = {kNight, kCave, kRain}, .sceneLevel = 0.2f, .room = droneRoom(), .roomMix = 0.45f,
+              .skip = {kSkip(1, 4), kSkip(1, 4)},
+              .temperament = kTemperamentRaga, .still = true, .droneStep = 5, .dwell = kDegrees(0, 3), .grace = 0.25f,
+              .tradition = "Hindustani raga"},
+    DreamMood{.name = "Keherwa Morning",
+              .description = "Raga Bilawal, the major scale of the morning, over a tanpura, with hand drums softly keeping keherwa.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -11.0f, 2, 0.0f},
+                          {R::Phrases, {"Santur", "Bamboo Flute", "Zither"}, -3.0f, 4, 0.3f},
+                          {R::Rhythm, {"Tabla Tones", "Hand Drums", "Frame Drums"}, -9.0f, 3, 0.0f},
+                          {R::Glints, {"Soft Chimes", "Singing Bowl", "Tiny Chimes"}, -15.0f, 5, 0.6f}}},
+              .modes = {kIonian, kIonian}, .chordSeconds = 60.0f, .loopSeconds = {17.9f, 25.3f, 33.1f}, .orbitSeconds = 45.0f,
+              .scenes = {kForest, kStream, kPond}, .sceneLevel = 0.14f, .room = droneRoom(), .roomMix = 0.36f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(0, 4), .grace = 0.25f,
+              .rhythm = kKeherwa, .rhythmBpm = 76.0f, .stepsPerBeat = 1,
+              .tradition = "Hindustani raga", .cycle = "Keherwa, 8 beats"},
+    DreamMood{.name = "Teental Kafi",
+              .description = "Raga Kafi, warm and folk-like, with the drums keeping teental, sixteen slow beats.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -11.0f, 2, 0.0f},
+                          {R::Phrases, {"Bamboo Flute", "Santur", "Dolce Nylon"}, -3.0f, 4, 0.3f},
+                          {R::Rhythm, {"Tabla Tones", "Hand Drums", "Frame Drums"}, -9.0f, 3, 0.0f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -15.0f, 5, 0.5f}}},
+              .modes = {kDorian, kDorian}, .chordSeconds = 60.0f, .loopSeconds = {19.9f, 27.7f, 36.7f}, .orbitSeconds = 50.0f,
+              .scenes = {kStream, kNight, kRain}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.38f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(2, 4), .grace = 0.3f,
+              .rhythm = kTeental, .rhythmBpm = 66.0f, .stepsPerBeat = 1,
+              .tradition = "Hindustani raga", .cycle = "Teental, 16 beats"},
+    DreamMood{.name = "Hamsadhwani",
+              .description = "Carnatic raga Hamsadhwani: five bright notes, ornamented as a veena would, over the drone.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Zither", "Santur", "Bamboo Flute"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Soft Chimes", "Church Bells", "Tiny Chimes"}, -15.0f, 5, 0.6f},
+                          {}}},
+              .modes = {kIonian, kIonian}, .chordSeconds = 60.0f, .loopSeconds = {16.7f, 24.1f, 31.9f}, .orbitSeconds = 45.0f,
+              .scenes = {kTemple, kStream, kForest}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.36f,
+              .skip = {kSkip(3, 5), kSkip(3, 5)},
+              .temperament = 6, .still = true, .dwell = kDegrees(0, 4), .grace = 0.45f,
+              .tradition = "Carnatic raga"},
+    DreamMood{.name = "Kharaharapriya",
+              .description = "Carnatic raga Kharaharapriya: the Dorian notes, curved with gamaka, over the drone.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Zither", "Bamboo Flute", "Santur"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -15.0f, 5, 0.5f},
+                          {}}},
+              .modes = {kDorian, kDorian}, .chordSeconds = 60.0f, .loopSeconds = {20.9f, 28.3f, 37.9f}, .orbitSeconds = 50.0f,
+              .scenes = {kTemple, kRain, kStream}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = 6, .still = true, .dwell = kDegrees(2, 4), .grace = 0.45f,
+              .tradition = "Carnatic raga"},
+    DreamMood{.name = "Mayamalavagowla",
+              .description = "Carnatic raga Mayamalavagowla, the first one students learn: the lowered second and sixth, over the drone.",
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Velvet Pad"}, -10.0f, 2, 0.0f},
+                          {R::Phrases, {"Santur", "Zither", "Bamboo Flute"}, -3.0f, 4, 0.3f},
+                          {R::Glints, {"Church Bells", "Singing Bowl", "Soft Chimes"}, -15.0f, 5, 0.5f},
+                          {}}},
+              .modes = {kBhairav, kBhairav}, .chordSeconds = 60.0f, .loopSeconds = {18.1f, 25.7f, 34.3f}, .orbitSeconds = 50.0f,
+              .scenes = {kTemple, kForest, kStream}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = kTemperamentRaga, .still = true, .dwell = kDegrees(0, 4), .grace = 0.4f,
+              .tradition = "Carnatic raga"},
+
+    // ---- Maqamat: quarter tones, a slow drone, oud and zither. ------------------------------------
+    DreamMood{.name = "Rast",
+              .description = "Maqam Rast in quarter tones: the third and seventh half-flat; coming down, the seventh falls to a full flat.",
+              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Phrases, {"Oud", "Zither", "Bamboo Flute"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Soft Chimes", "Singing Bowl", "Tiny Chimes"}, -11.5f, 5, 0.6f},
+                          {}}},
+              .modes = {kIonian, kIonian}, .chordSeconds = 60.0f, .loopSeconds = {17.3f, 24.7f, 32.9f}, .orbitSeconds = 50.0f,
+              .scenes = {kWind, kNight, kStream}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.36f,
+              .temperament = kTemperamentRast, .still = true, .down = {kSeventhFalls, kSeventhFalls},
+              .dwell = kDegrees(0, 4), .grace = 0.2f, .tradition = "Arabic maqam"},
+    DreamMood{.name = "Bayati",
+              .description = "Maqam Bayati: the half-flat second, warm and of the earth, the maqam of so much folk song.",
+              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Phrases, {"Oud", "Bamboo Flute", "Zither"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
+                          {}}},
+              .modes = {kAeolian, kAeolian}, .chordSeconds = 60.0f, .loopSeconds = {19.1f, 26.9f, 35.3f}, .orbitSeconds = 50.0f,
+              .scenes = {kWind, kNight, kFire}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.38f,
+              .temperament = kTemperamentBayati, .still = true, .dwell = kDegrees(0, 3), .grace = 0.2f,
+              .tradition = "Arabic maqam"},
+    DreamMood{.name = "Saba",
+              .description = "Maqam Saba: the half-flat second and the lowered fourth, the maqam of sorrow, played slowly.",
+              .voices = {{{R::Drone, {"Night Air", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Phrases, {"Bamboo Flute", "Oud", "Zither"}, 0.5f, 4, 0.25f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -12.5f, 5, 0.5f},
+                          {}}},
+              .modes = {kSaba, kSaba}, .chordSeconds = 60.0f, .loopSeconds = {23.3f, 31.1f, 40.7f}, .orbitSeconds = 60.0f,
+              .scenes = {kNight, kWind, kRain}, .sceneLevel = 0.16f, .room = droneRoom(), .roomMix = 0.42f,
+              .temperament = kTemperamentBayati, .still = true, .dwell = kDegrees(0, 2), .grace = 0.2f,
+              .tradition = "Arabic maqam"},
+    DreamMood{.name = "Hijaz",
+              .description = "Maqam Hijaz: the wide step from the second to the third, over a slow maqsum on hand drums.",
+              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -6.5f, 2, 0.0f},
+                          {R::Phrases, {"Oud", "Zither", "Bamboo Flute"}, 0.5f, 4, 0.3f},
+                          {R::Rhythm, {"Frame Drums", "Hand Drums", "Tabla Tones"}, -5.5f, 3, 0.0f},
+                          {R::Glints, {"Soft Chimes", "Tiny Chimes", "Singing Bowl"}, -12.5f, 5, 0.6f}}},
+              .modes = {kHijaz, kHijaz}, .chordSeconds = 60.0f, .loopSeconds = {16.9f, 23.9f, 31.3f}, .orbitSeconds = 45.0f,
+              .scenes = {kWind, kFire, kNight}, .sceneLevel = 0.14f, .room = droneRoom(), .roomMix = 0.34f,
+              .still = true, .dwell = kDegrees(0, 4), .grace = 0.2f,
+              .rhythm = kMaqsum, .rhythmBpm = 70.0f, .stepsPerBeat = 2,
+              .tradition = "Arabic maqam", .cycle = "Maqsum, 4 beats"},
+    DreamMood{.name = "Sikah",
+              .description = "Maqam Sikah: it rests on a half-flat note itself, so every step around home is a quarter tone off the piano's.",
+              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Phrases, {"Zither", "Oud", "Bamboo Flute"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
+                          {}}},
+              .modes = {kSikah, kSikah}, .chordSeconds = 60.0f, .loopSeconds = {20.1f, 28.9f, 37.1f}, .orbitSeconds = 55.0f,
+              .scenes = {kNight, kStream, kWind}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.4f,
+              .temperament = kTemperamentSikah, .still = true, .dwell = kDegrees(0, 2), .grace = 0.2f,
+              .tradition = "Arabic maqam"},
+    DreamMood{.name = "Nahawand",
+              .description = "Maqam Nahawand: the harmonic minor of Arabic music going up, the natural minor coming down. Tender.",
+              .voices = {{{R::Drone, {"Night Air", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Phrases, {"Oud", "Dolce Nylon", "Zither"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Soft Chimes", "Singing Bowl", "Church Bells"}, -11.5f, 5, 0.5f},
+                          {}}},
+              .modes = {kNahawand, kNahawand}, .chordSeconds = 60.0f, .loopSeconds = {18.3f, 26.1f, 34.7f}, .orbitSeconds = 50.0f,
+              .scenes = {kNight, kRain, kFire}, .sceneLevel = 0.15f, .room = droneRoom(), .roomMix = 0.4f,
+              .still = true, .down = {kSeventhFalls, kSeventhFalls}, .dwell = kDegrees(0, 4), .grace = 0.2f,
+              .tradition = "Arabic maqam"},
+
+    // ---- Gamelan, Japan and the Celtic north. -----------------------------------------------------
+    DreamMood{.name = "Slendro",
+              .description = "Gamelan in slendro: five nearly equal steps on bronze keys, and a great gong now and then.",
+              .voices = {{{R::Phrases, {"Gamelan Saron", "Gamelan Bonang", "Balafon"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Gong Ageng", "Gamelan Bonang", "Singing Bowl"}, -2.5f, 2, 0.2f},
+                          {R::Drone, {"Velvet Pad", "Night Air", "Warm Pad"}, -10.5f, 2, 0.0f},
+                          {}}},
+              .modes = {kIonian, kIonian}, .chordSeconds = 60.0f, .loopSeconds = {12.7f, 17.3f, 23.9f}, .orbitSeconds = 40.0f,
+              .scenes = {kJungle, kRain, kPond}, .sceneLevel = 0.16f, .room = room(0.6f, 2.8f, 0.5f, 20.0f, 0), .roomMix = 0.32f,
+              .skip = {kSkip(2, 6), kSkip(2, 6)},
+              .temperament = kTemperamentSlendro, .still = true, .dwell = kDegrees(0, 3),
+              .tradition = "Gamelan"},
+    DreamMood{.name = "Pelog",
+              .description = "Gamelan in pelog: unequal steps between bronze keys, with gongs, as in Java.",
+              .voices = {{{R::Phrases, {"Gamelan Bonang", "Gamelan Saron", "Balafon"}, 0.5f, 4, 0.3f},
+                          {R::Glints, {"Gong Ageng", "Singing Bowl", "Gamelan Saron"}, -2.5f, 2, 0.2f},
+                          {R::Drone, {"Night Air", "Velvet Pad", "Warm Pad"}, -10.5f, 2, 0.0f},
+                          {}}},
+              .modes = {kPelog, kPelog}, .chordSeconds = 60.0f, .loopSeconds = {13.9f, 18.7f, 25.3f}, .orbitSeconds = 40.0f,
+              .scenes = {kJungle, kRain, kNight}, .sceneLevel = 0.16f, .room = room(0.6f, 2.8f, 0.5f, 20.0f, 0), .roomMix = 0.32f,
+              .skip = {kSkip(3, 6), kSkip(3, 6)},
+              .temperament = kTemperamentPelog, .still = true, .dwell = kDegrees(0, 4),
+              .tradition = "Gamelan"},
+    DreamMood{.name = "Hirajoshi",
+              .description = "The hirajoshi scale on koto, over a quiet drone, in a garden by the water.",
+              .voices = {{{R::Phrases, {"Koto", "Concert Harp", "Bamboo Flute"}, 0.5f, 4, 0.3f},
+                          {R::Drone, {"Night Air", "Whisper Field", "Velvet Pad"}, -8.5f, 2, 0.0f},
+                          {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
+                          {}}},
+              .modes = {kAeolian, kAeolian}, .chordSeconds = 60.0f, .loopSeconds = {19.7f, 27.3f, 36.3f}, .orbitSeconds = 55.0f,
+              .scenes = {kPond, kStream, kRain}, .sceneLevel = 0.2f, .room = room(0.65f, 3.2f, 0.55f, 25.0f, 0), .roomMix = 0.36f,
+              .skip = {kSkip(3, 6), kSkip(3, 6)},
+              .still = true, .dwell = kDegrees(0, 4), .grace = 0.15f, .tradition = "Japanese"},
+    DreamMood{.name = "Miyako-bushi",
+              .description = "The in scale of the koto, with its two half steps, by a temple at night.",
+              .voices = {{{R::Phrases, {"Koto", "Bamboo Flute", "Concert Harp"}, 0.5f, 4, 0.3f},
+                          {R::Drone, {"Whisper Field", "Night Air", "Velvet Pad"}, -8.5f, 2, 0.0f},
+                          {R::Glints, {"Church Bells", "Singing Bowl", "Soft Chimes"}, -11.5f, 5, 0.5f},
+                          {}}},
+              .modes = {kPhrygian, kPhrygian}, .chordSeconds = 60.0f, .loopSeconds = {21.7f, 29.3f, 38.9f}, .orbitSeconds = 55.0f,
+              .scenes = {kTemple, kNight, kRain}, .sceneLevel = 0.2f, .room = room(0.7f, 3.6f, 0.55f, 25.0f, 0), .roomMix = 0.4f,
+              .skip = {kSkip(2, 6), kSkip(2, 6)},
+              .still = true, .dwell = kDegrees(0, 3), .grace = 0.15f, .tradition = "Japanese"},
+    DreamMood{.name = "Highland",
+              .description = "Mixolydian and Dorian airs on harp over a drone like the pipes', in the wind.",
+              .voices = {{{R::Phrases, {"Concert Harp", "Dolce Nylon", "Bamboo Flute"}, 0.5f, 4, 0.3f},
+                          {R::Drone, {"Shruti Box", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+                          {R::Glints, {"Soft Chimes", "Church Bells", "Tiny Chimes"}, -11.5f, 5, 0.6f},
+                          {}}},
+              .modes = {kMixolydian, kDorian}, .chordSeconds = 60.0f, .loopSeconds = {17.1f, 24.3f, 32.3f}, .orbitSeconds = 50.0f,
+              .scenes = {kWind, kRain, kFire}, .sceneLevel = 0.18f, .room = room(0.7f, 3.5f, 0.55f, 25.0f, 0), .roomMix = 0.38f,
+              .temperament = 6, .still = true, .dwell = kDegrees(0, 4), .grace = 0.2f, .tradition = "Celtic"},
 }};
 
 constexpr int32_t kHomeAfter = 3;          ///< Chords away from home before it goes back.
@@ -173,9 +435,37 @@ bool restsOn(const std::array<int8_t, 7>& mode, int32_t degree) noexcept {
     return (mode[static_cast<size_t>((degree + 4) % 7)] - mode[static_cast<size_t>(degree)] + 12) % 12 == 7;
 }
 
+// The scales a player may choose in place of a mood's modes. Five- and six-note scales are seven
+// steps with the rest left out of the phrases; the whole-tone scale's seventh step is its octave.
+const std::array<DreamScale, 21> kScales = {{
+    {"Mood's own", "", {}, 0},
+    {"Major", "Major and its modes", {0, 2, 4, 5, 7, 9, 11}, 0},
+    {"Dorian", "Major and its modes", {0, 2, 3, 5, 7, 9, 10}, 0},
+    {"Phrygian", "Major and its modes", {0, 1, 3, 5, 7, 8, 10}, 0},
+    {"Lydian", "Major and its modes", {0, 2, 4, 6, 7, 9, 11}, 0},
+    {"Mixolydian", "Major and its modes", {0, 2, 4, 5, 7, 9, 10}, 0},
+    {"Natural minor", "Major and its modes", {0, 2, 3, 5, 7, 8, 10}, 0},
+    {"Locrian", "Major and its modes", {0, 1, 3, 5, 6, 8, 10}, 0},
+    {"Harmonic minor", "Minor", {0, 2, 3, 5, 7, 8, 11}, 0},
+    {"Melodic minor", "Minor", {0, 2, 3, 5, 7, 9, 11}, 0},
+    {"Major pentatonic", "Pentatonic and blues", {0, 2, 4, 5, 7, 9, 11}, (1u << 3) | (1u << 6)},
+    {"Minor pentatonic", "Pentatonic and blues", {0, 2, 3, 5, 7, 8, 10}, (1u << 1) | (1u << 5)},
+    {"Blues", "Pentatonic and blues", {0, 2, 3, 5, 6, 7, 10}, 1u << 1},
+    {"Lydian dominant", "Jazz", {0, 2, 4, 6, 7, 9, 10}, 0},
+    {"Altered", "Jazz", {0, 1, 3, 4, 6, 8, 10}, 0},
+    {"Phrygian dominant", "Jazz", {0, 1, 4, 5, 7, 8, 10}, 0},
+    {"Dorian flat 2", "Jazz", {0, 1, 3, 5, 7, 9, 10}, 0},
+    {"Lydian augmented", "Jazz", {0, 2, 4, 6, 8, 9, 11}, 0},
+    {"Locrian natural 2", "Jazz", {0, 2, 3, 5, 6, 8, 10}, 0},
+    {"Mixolydian flat 6", "Jazz", {0, 2, 4, 5, 7, 8, 10}, 0},
+    {"Whole tone", "Jazz", {0, 2, 4, 6, 8, 10, 12}, 0},
+}};
+
 }  // namespace
 
 std::span<const DreamMood> dreamMoods() noexcept { return kMoods; }
+
+std::span<const DreamScale> dreamScales() noexcept { return kScales; }
 
 int32_t dreamRightNote(int32_t midi, uint32_t scale, uint32_t chord) noexcept {
     const auto in = [](uint32_t set, int32_t m) { return (set >> (((m % 12) + 12) % 12) & 1u) != 0; };
@@ -249,6 +539,9 @@ void Dream::start(double now, int32_t mood, uint32_t seed, const DreamSettings& 
     mood_ = std::clamp(mood, 0, static_cast<int32_t>(kMoods.size()) - 1);
     settings_ = settings;
     key_ = std::clamp(settings.key, 0, 11);  // home from the first block, before the first chord
+    scale_ = std::clamp(settings.scale, 0, static_cast<int32_t>(kScales.size()) - 1);
+    nextStroke_ = now + 8.0;  // the drums come in after the drone
+    strokeIndex_ = 0;
     plan_ = dreamPlan(mood_, seed);
     random_ = mix(seed);
     playing_ = true;
@@ -330,20 +623,47 @@ float Dream::pan(int32_t voice) const noexcept {
 
 bool Dream::chord(uint32_t& notes, int32_t& root) const noexcept {
     if (!playing_ || degree_ < 0) return false;
-    const auto& mode = moodInfo().modes[static_cast<size_t>(plan_.mode)];
+    chordOf(key_, degree_, notes, root);
+    return true;
+}
+
+void Dream::chordOf(int32_t key, int32_t degree, uint32_t& notes, int32_t& root) const noexcept {
+    const DreamMood& mood = moodInfo();
+    if (mood.still) {
+        // Drone music has no chords: home and its drone note.
+        notes = (1u << key) | (1u << ((key + mood.droneStep) % 12));
+        root = key;
+        return;
+    }
+    const auto& mode = steps();
     notes = 0;
     for (int32_t step = 0; step <= 4; step += 2) {
-        notes |= 1u << ((key_ + mode[static_cast<size_t>((degree_ + step) % 7)]) % 12);
+        notes |= 1u << ((key + mode[static_cast<size_t>((degree + step) % 7)]) % 12);
     }
-    root = (key_ + mode[static_cast<size_t>(degree_)]) % 12;
-    return true;
+    root = (key + mode[static_cast<size_t>(degree)]) % 12;
 }
 
 uint32_t Dream::scale() const noexcept {
     if (!playing_) return 0;
     uint32_t notes = 0;
-    for (int8_t step : moodInfo().modes[static_cast<size_t>(plan_.mode)]) notes |= 1u << ((key_ + step) % 12);
+    const auto& mode = steps();
+    for (size_t i = 0; i < mode.size(); ++i) {
+        notes |= 1u << ((key_ + mode[i]) % 12);
+        // A note a phrase turns into coming down is the scale's too.
+        if (scale_ == 0) {
+            const int32_t down = moodInfo().down[static_cast<size_t>(plan_.mode)][i];
+            if (down != 0) notes |= 1u << ((key_ + mode[i] + down + 12) % 12);
+        }
+    }
     return notes;
+}
+
+const std::array<int8_t, 7>& Dream::steps() const noexcept {
+    return scale_ > 0 ? kScales[static_cast<size_t>(scale_)].steps : moodInfo().modes[static_cast<size_t>(plan_.mode)];
+}
+
+uint8_t Dream::skipSteps() const noexcept {
+    return scale_ > 0 ? kScales[static_cast<size_t>(scale_)].skip : moodInfo().skip[static_cast<size_t>(plan_.mode)];
 }
 
 AmbienceSettings Dream::ambience() const noexcept {
@@ -399,7 +719,7 @@ void Dream::tick(double now, const DreamSettings& settings, Sink& sink) noexcept
                     const double at = loop.start + static_cast<double>(n.offset);
                     if (at > horizon) break;
                     // The player's phrase comes back even in a section that rests.
-                    if ((!resting_ || n.yours) && loop.plays[static_cast<size_t>(loop.cursor)]) playNote(voice, n, at);
+                    if ((!resting_ || n.yours) && loop.plays[static_cast<size_t>(loop.cursor)]) playNote(voice, loop, loop.cursor, at);
                     ++loop.cursor;
                 }
             }
@@ -407,6 +727,12 @@ void Dream::tick(double now, const DreamSettings& settings, Sink& sink) noexcept
             while (nextGlint_ <= horizon) {
                 glint(voice, nextGlint_);
                 nextGlint_ += (16.0 - 9.0 * static_cast<double>(e)) * (0.6 + 0.8 * uniform());
+            }
+        } else if (role == DreamRole::Rhythm && mood.rhythm != nullptr && mood.rhythmBpm > 0.0f) {
+            const double step = 60.0 / (static_cast<double>(mood.rhythmBpm) * std::max<int32_t>(mood.stepsPerBeat, 1));
+            while (nextStroke_ <= horizon) {
+                stroke(voice, nextStroke_);
+                nextStroke_ += step;
             }
         }
     }
@@ -476,7 +802,7 @@ void Dream::dropPending(double from) noexcept {
 }
 
 int32_t Dream::pitch(int32_t octave, int32_t degree) const noexcept {
-    const auto& mode = moodInfo().modes[static_cast<size_t>(plan_.mode)];
+    const auto& mode = steps();
     // Home stays within a tritone of C, so a key never moves a voice out of its register.
     const int32_t home = 12 * (octave + 1) + (key_ <= 6 ? key_ : key_ - 12);
     const int32_t octaves = degree >= 0 ? degree / 7 : (degree - 6) / 7;
@@ -485,7 +811,7 @@ int32_t Dream::pitch(int32_t octave, int32_t degree) const noexcept {
 }
 
 int32_t Dream::phraseDegree(int32_t degree, bool yours) const noexcept {
-    const uint8_t skip = moodInfo().skip[static_cast<size_t>(plan_.mode)];
+    const uint8_t skip = skipSteps();
     if (skip == 0 || yours) return degree;
     const int32_t step = ((degree % 7) + 7) % 7;
     return (skip >> step & 1u) != 0 ? degree + 1 : degree;
@@ -511,7 +837,7 @@ void Dream::beginSection(double at) noexcept {
     resting_ = later && uniform() < 0.18f;
     lift_ = later && !resting_ && uniform() < 0.2f ? 1 : 0;
     // After a while, home moves to a neighbour a fifth away, and comes back.
-    if (sections_ > 2) {
+    if (sections_ > 2 && !moodInfo().still) {
         if (wander_ == 0 && uniform() < 0.3f) {
             wander_ = uniform() < 0.5f ? 7 : 5;
         } else if (wander_ != 0 && uniform() < 0.6f) {
@@ -524,11 +850,14 @@ void Dream::changeChord(double at) noexcept {
     // A new key, asked for or wandered to, waits for a new chord, so it arrives as a change of
     // harmony rather than a jolt, and starts from home.
     const int32_t wantedKey = (std::clamp(settings_.key, 0, 11) + wander_) % 12;
+    const int32_t wantedScale = std::clamp(settings_.scale, 0, static_cast<int32_t>(kScales.size()) - 1);
     bool newKey = false;
     if (degree_ < 0) {
         key_ = wantedKey;
-    } else if (wantedKey != key_) {
+        scale_ = wantedScale;
+    } else if (wantedKey != key_ || wantedScale != scale_) {
         key_ = wantedKey;
+        scale_ = wantedScale;
         newKey = true;
         dropPending(now_);
     }
@@ -551,7 +880,8 @@ void Dream::changeChord(double at) noexcept {
 }
 
 int32_t Dream::pickChord(int32_t from) noexcept {
-    const auto& mode = moodInfo().modes[static_cast<size_t>(plan_.mode)];
+    if (moodInfo().still) return 0;  // drone music stays on home
+    const auto& mode = steps();
     if (from != 0 && awayFromHome_ >= kHomeAfter) return 0;
     // Any other chord the mode can rest on: home three times as likely, IV and vi twice.
     std::array<int32_t, 7> weights{};
@@ -578,7 +908,6 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
     const double now = now_ - origin_;
     const double until = now + ahead;
     const DreamMood& mood = moodInfo();
-    const auto& mode = mood.modes[static_cast<size_t>(plan_.mode)];
 
     // The chord now, and the next one.
     if (degree_ >= 0) {
@@ -591,11 +920,9 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
         const int32_t key = wantedKey;
         const int32_t degree = wantedKey != key_ ? 0 : nextDegree_;
         uint32_t nextNotes = 0;
-        for (int32_t step = 0; step <= 4; step += 2) {
-            nextNotes |= 1u << ((key + mode[static_cast<size_t>((degree + step) % 7)]) % 12);
-        }
-        add({chordEnds_ - origin_, plan_.chordSeconds, 0.9f, nextNotes,
-             static_cast<int16_t>((key + mode[static_cast<size_t>(degree)]) % 12), 0, DreamEvent::Chord});
+        int32_t nextRoot = 0;
+        chordOf(key, degree, nextNotes, nextRoot);
+        add({chordEnds_ - origin_, plan_.chordSeconds, 0.9f, nextNotes, static_cast<int16_t>(nextRoot), 0, DreamEvent::Chord});
     }
 
     // What the pads and drones hold, until the chord changes.
@@ -638,8 +965,7 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
             const double at = nextGlint_ - origin_;
             if (at <= until) {
                 add({at, 6.0f, nextGlint_ < chordEnds_ ? 1.0f : 0.6f, 0,
-                     static_cast<int16_t>(pitch(v.octave, degree_ + nextGlintStep_)), static_cast<uint8_t>(voice),
-                     DreamEvent::Glint});
+                     static_cast<int16_t>(glintPitch(v.octave)), static_cast<uint8_t>(voice), DreamEvent::Glint});
             }
         }
         if (v.role != DreamRole::Phrases) continue;
@@ -664,7 +990,7 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
                     // Exact until the chord changes; after, the pad may move it by a semitone.
                     const float certainty = !sure ? 0.4f : at < settled ? 1.0f : 0.75f;
                     add({at - origin_, note.length, certainty, 0,
-                         static_cast<int16_t>(avoidClash(pitch(v.octave + lift_, phraseDegree(note.degree, note.yours)))), static_cast<uint8_t>(voice),
+                         static_cast<int16_t>(phrasePitch(v.octave + lift_, notes.data(), count, n)), static_cast<uint8_t>(voice),
                          DreamEvent::Phrase, note.yours});
                 }
             }
@@ -675,6 +1001,18 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
 
 void Dream::voicePad(int32_t voice, double at) noexcept {
     const int32_t octave = moodInfo().voices[static_cast<size_t>(voice)].octave;
+    if (moodInfo().still) {
+        // Drone music: home and its drone note, open, with no third to make a chord of it.
+        const int32_t home = pitch(octave, 0);
+        const int32_t drone = home + moodInfo().droneStep;
+        const std::array<int32_t, kPadNotes> notes = {home, drone, home + 12, energy() > 0.45f ? drone + 12 : -1};
+        padClasses_ = 0;
+        for (int32_t midi : notes) {
+            if (midi >= 0) padClasses_ |= 1u << (midi % 12);
+        }
+        hold(voice, notes.data(), kPadNotes, 0.4f + 0.15f * energy(), at, kPadOverlap);
+        return;
+    }
     const int32_t root = pitch(octave, degree_);
     const int32_t second = pitch(octave, degree_ + 1);
     const int32_t third = pitch(octave, degree_ + 2);
@@ -745,7 +1083,7 @@ void Dream::holdDrone(int32_t voice, double at) noexcept {
     const int32_t home = pitch(moodInfo().voices[static_cast<size_t>(voice)].octave, 0);
     if (home == droneKey_) return;
     droneKey_ = home;
-    const std::array<int32_t, 2> notes = {home, home + 7};
+    const std::array<int32_t, 2> notes = {home, home + moodInfo().droneStep};
     hold(voice, notes.data(), 2, 0.4f, at, kPadOverlap * 2.0);
 }
 
@@ -793,9 +1131,19 @@ void Dream::writePhrase(Loop& loop) noexcept {
         loop.notes[2] = {at + answer, static_cast<int8_t>(std::min(a + 1, kHighestDegree)), 0.34f, 4.0f};
         loop.notes[3] = {at + answer + gap, static_cast<int8_t>(std::min(b + 1, kHighestDegree)), 0.28f, 5.0f};
     } else {
-        // One long note.
+        // One long note: in a raga, on a note the phrases rest on.
         loop.count = 1;
-        loop.notes[0] = {at, static_cast<int8_t>(uniform() * 7.99f), 0.4f + 0.12f * uniform(), 7.0f + 2.0f * uniform()};
+        const float draw = uniform();
+        int32_t degree = static_cast<int32_t>(draw * 7.99f);
+        if (const uint8_t dwell = moodInfo().dwell; dwell != 0) {
+            std::array<int32_t, 7> rests{};
+            int32_t restCount = 0;
+            for (int32_t d = 0; d < 7; ++d) {
+                if ((dwell >> d & 1u) != 0) rests[static_cast<size_t>(restCount++)] = d;
+            }
+            degree = rests[static_cast<size_t>(std::min(static_cast<int32_t>(draw * static_cast<float>(restCount)), restCount - 1))];
+        }
+        loop.notes[0] = {at, static_cast<int8_t>(degree), 0.4f + 0.12f * uniform(), 7.0f + 2.0f * uniform()};
     }
 }
 
@@ -811,12 +1159,35 @@ void Dream::roll(Loop& loop) noexcept {
     for (int32_t i = 0; i < draws; ++i) loop.plays[static_cast<size_t>(i)] = uniform() < chance && heard;
 }
 
-void Dream::playNote(int32_t voice, const PhraseNote& n, double at) noexcept {
+void Dream::playNote(int32_t voice, const Loop& loop, int32_t index, double at) noexcept {
+    const PhraseNote& n = loop.notes[static_cast<size_t>(index)];
+    const DreamMood& mood = moodInfo();
     const float e = energy();
-    const int32_t octave = moodInfo().voices[static_cast<size_t>(voice)].octave + lift_;
+    const int32_t octave = mood.voices[static_cast<size_t>(voice)].octave + lift_;
     const double when = at + 0.04 * (uniform() - 0.5);
-    note(voice, avoidClash(pitch(octave, phraseDegree(n.degree, n.yours))), n.velocity * (0.85f + 0.3f * uniform()) * (0.85f + 0.3f * e), when,
-         static_cast<double>(n.length), n.yours);
+    const int32_t midi = phrasePitch(octave, loop.notes.data(), loop.count, index);
+    const float velocity = n.velocity * (0.85f + 0.3f * uniform()) * (0.85f + 0.3f * e);
+    // An ornament: the note reached from a quick touch of the one above (a kan, a grace note).
+    if (mood.grace > 0.0f && !n.yours && uniform() < mood.grace) {
+        const int32_t above = pitch(octave, phraseDegree(n.degree + 1, false));
+        if (above != midi) note(voice, above, velocity * 0.5f, when - 0.11, 0.13);
+    }
+    note(voice, midi, velocity, when, static_cast<double>(n.length), n.yours);
+}
+
+int32_t Dream::phrasePitch(int32_t octave, const PhraseNote* notes, int32_t count, int32_t index) const noexcept {
+    const DreamMood& mood = moodInfo();
+    const PhraseNote& n = notes[index];
+    const int32_t degree = phraseDegree(n.degree, n.yours);
+    int32_t midi = pitch(octave, degree);
+    // Coming down, a degree may take its descending form (a raga's avaroha, Rast's B flat).
+    if (scale_ == 0 && !n.yours) {
+        const bool falling = index > 0 ? notes[index - 1].degree > n.degree : count > 1 && notes[1].degree < n.degree;
+        const int32_t step = ((degree % 7) + 7) % 7;
+        if (falling) midi += mood.down[static_cast<size_t>(plan_.mode)][static_cast<size_t>(step)];
+    }
+    // Drone music leans on the notes beside the drone; other moods keep off them.
+    return mood.still ? midi : avoidClash(midi);
 }
 
 void Dream::evolve(Loop& loop) noexcept {
@@ -850,8 +1221,41 @@ void Dream::glint(int32_t voice, double at) noexcept {
     if (degree_ < 0) return;
     const int32_t octave = moodInfo().voices[static_cast<size_t>(voice)].octave;
     // Root, third or fifth, chosen a glint ahead so it can be shown coming.
-    note(voice, pitch(octave, degree_ + nextGlintStep_), 0.3f + 0.15f * uniform(), at, 4.0 + 5.0 * uniform());
+    note(voice, glintPitch(octave), 0.3f + 0.15f * uniform(), at, 4.0 + 5.0 * uniform());
     nextGlintStep_ = 2 * static_cast<int32_t>(uniform() * 2.99f);
+}
+
+int32_t Dream::glintPitch(int32_t octave) const noexcept {
+    // In drone music a glint keeps to the notes the phrases use, so a raga's missing note never rings.
+    return moodInfo().still ? pitch(octave, phraseDegree(degree_ + nextGlintStep_, false))
+                            : pitch(octave, degree_ + nextGlintStep_);
+}
+
+void Dream::stroke(int32_t voice, double at) noexcept {
+    const DreamMood& mood = moodInfo();
+    const std::string_view cycle = mood.rhythm != nullptr ? mood.rhythm : "";
+    if (cycle.empty()) return;
+    const char c = cycle[static_cast<size_t>(strokeIndex_ % static_cast<int32_t>(cycle.size()))];
+    ++strokeIndex_;
+    const float e = energy();
+    // The soft strokes fill the cycle out when it is fuller, and fall away when it rests.
+    const bool soft = c == 'd' || c == 't' || c == 'k';
+    if (c == '.' || (soft && (resting_ || e < 0.25f))) return;
+    const double when = at + 0.012 * (static_cast<double>(uniform()) - 0.5);
+    const float v = (0.85f + 0.3f * uniform()) * (0.7f + 0.4f * e);
+    // General MIDI hand drums: the low drum (36), and the open (64, 63) and muted (62) heads.
+    switch (c) {
+        case 'D':
+            note(voice, 36, 0.3f * v, when, 0.5);
+            note(voice, 64, 0.5f * v, when, 0.5);
+            break;
+        case 'd': note(voice, 64, 0.3f * v, when, 0.4); break;
+        case 'T': note(voice, 63, 0.46f * v, when, 0.35); break;
+        case 't': note(voice, 63, 0.27f * v, when, 0.3); break;
+        case 'k': note(voice, 62, 0.24f * v, when, 0.2); break;
+        case 'g': note(voice, 36, 0.4f * v, when, 0.5); break;
+        default: break;
+    }
 }
 
 // ---- The player at the keyboard ---------------------------------------------------------------
@@ -955,7 +1359,7 @@ int32_t Dream::heldDegree() const noexcept {
         held |= 1u << (m % 12);
         if (lowest < 0) lowest = m % 12;
     }
-    const auto& mode = moodInfo().modes[static_cast<size_t>(plan_.mode)];
+    const auto& mode = steps();
     int32_t best = -1, bestScore = 0;
     for (int32_t d = 0; d < 7; ++d) {
         if (!restsOn(mode, d)) continue;

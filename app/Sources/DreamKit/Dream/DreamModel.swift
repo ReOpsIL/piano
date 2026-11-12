@@ -17,7 +17,36 @@ package final class DreamModel {
         package let index: Int
         package let name: String
         package let description: String
+        /// Where its music comes from ("Hindustani raga"); empty for the first moods.
+        package let tradition: String
+        /// Its drum cycle ("Keherwa, 8 beats"), or empty.
+        package let cycle: String
+        /// The tuning its parts are given (an index of the temperament parameter), 0 for theirs.
+        package let temperament: Int
+        /// Drone music: no chord changes, and home never wanders.
+        package let still: Bool
         package var id: Int { index }
+    }
+
+    /// A scale that can take the place of a mood's own: the Western and jazz scales. Index 0 is the mood's own.
+    package struct Scale: Identifiable {
+        package let index: Int
+        package let name: String
+        package let family: String
+        /// Its notes as semitones above home, a bit each; 0 for the mood's own.
+        package let notes: UInt32
+        package var id: Int { index }
+    }
+
+    /// One step of the scale playing, at its true pitch.
+    package struct Degree: Equatable {
+        package let semitones: Int
+        /// Above home as tuned: Rast's third is 350.
+        package let cents: Double
+        /// Coming down through it; equal to `cents` unless the step changes.
+        package let downCents: Double
+        package let skipped: Bool
+        package let dwell: Bool
     }
 
     /// What the player chose, kept between launches.
@@ -30,6 +59,8 @@ package final class DreamModel {
         package var tuning = Tuning.concert
         package var beat = Beat.off
         package var listen: Set<Listen> = [.makeRoom, .waitForMe, .echoMe]
+        /// A scale of `scales` in place of the mood's own; 0 keeps it.
+        package var scale = 0
 
         package init() {}
 
@@ -44,6 +75,7 @@ package final class DreamModel {
             tuning = try c.decodeIfPresent(Tuning.self, forKey: .tuning) ?? .concert
             beat = try c.decodeIfPresent(Beat.self, forKey: .beat) ?? .off
             listen = try c.decodeIfPresent(Set<Listen>.self, forKey: .listen) ?? Saved().listen
+            scale = try c.decodeIfPresent(Int.self, forKey: .scale) ?? 0
         }
     }
 
@@ -146,9 +178,12 @@ package final class DreamModel {
         package var tuning: Tuning
         package var beat: Beat
         package var seed: UInt32
+        /// Optional, so pieces kept before scales existed still load.
+        package var scale: Int?
 
         package func matches(_ saved: Saved) -> Bool {
             mood == saved.mood && seed == saved.seed && key == saved.key && tuning == saved.tuning
+                && (scale ?? 0) == saved.scale
         }
     }
 
@@ -159,6 +194,7 @@ package final class DreamModel {
     package static let fadeSeconds: Float = 8
 
     package let moods: [Mood]
+    package let scales: [Scale]
 
     package private(set) var saved = Saved() {
         didSet {
@@ -183,6 +219,8 @@ package final class DreamModel {
     /// The chord the pad holds, a bit per pitch class from C, and its root; 0 and -1 when stopped.
     package private(set) var chordNotes: UInt32 = 0
     package private(set) var chordRoot = -1
+    /// Which of its mood's two modes this piece plays in.
+    package private(set) var mode = 0
     /// The mode in its key, as pitch classes.
     package private(set) var scaleNotes: UInt32 = 0
     /// Its chord, phrase and what comes next as notes, for the chord name and the fretboard. Set
@@ -211,7 +249,15 @@ package final class DreamModel {
         moods = (0..<Int(hk_dream_mood_count())).compactMap { index in
             var info = hk_dream_mood_info()
             guard hk_dream_get_mood(Int32(index), &info) else { return nil }
-            return Mood(index: index, name: String(cString: info.name), description: String(cString: info.description))
+            return Mood(index: index, name: String(cString: info.name), description: String(cString: info.description),
+                        tradition: info.tradition.map { String(cString: $0) } ?? "",
+                        cycle: info.cycle.map { String(cString: $0) } ?? "",
+                        temperament: Int(info.temperament), still: info.still)
+        }
+        scales = (0..<Int(hk_dream_scale_count())).compactMap { index in
+            var info = hk_dream_scale_info()
+            guard hk_dream_get_scale(Int32(index), &info) else { return nil }
+            return Scale(index: index, name: String(cString: info.name), family: String(cString: info.family), notes: info.notes)
         }
         if let data = UserDefaults.standard.data(forKey: Self.savedKey),
            let loaded = try? JSONDecoder().decode(Saved.self, from: data) {
@@ -246,7 +292,8 @@ package final class DreamModel {
     package func keep(named name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let piece = Piece(name: trimmed.isEmpty ? suggestedName : String(trimmed.prefix(40)), mood: saved.mood,
-                          key: saved.key, density: saved.density, tuning: saved.tuning, beat: saved.beat, seed: saved.seed)
+                          key: saved.key, density: saved.density, tuning: saved.tuning, beat: saved.beat, seed: saved.seed,
+                          scale: saved.scale == 0 ? nil : saved.scale)
         pieces.removeAll { $0.matches(saved) }
         pieces.append(piece)
     }
@@ -259,6 +306,7 @@ package final class DreamModel {
         saved.tuning = piece.tuning
         saved.beat = piece.beat
         saved.seed = piece.seed
+        saved.scale = piece.scale ?? 0
         apply()
         if isPlaying && !isEnding { start() }
     }
@@ -277,6 +325,27 @@ package final class DreamModel {
     package func setTuning(_ tuning: Tuning) {
         saved.tuning = tuning
         apply()
+    }
+
+    /// Taken up at the next chord, as a key is.
+    package func setScale(_ index: Int) {
+        guard scales.indices.contains(index) else { return }
+        saved.scale = index
+        apply()
+    }
+
+    /// The scale chosen, nil for the mood's own.
+    package var scale: Scale? { saved.scale > 0 && scales.indices.contains(saved.scale) ? scales[saved.scale] : nil }
+
+    /// The seven steps of what plays: the scale chosen, or the mood's mode for this piece, at their
+    /// true pitch in the mood's tuning.
+    package var degrees: [Degree] {
+        var buffer = [hk_dream_degree](repeating: hk_dream_degree(), count: 8)
+        let count = Int(hk_dream_get_degrees(Int32(saved.mood), Int32(mode), Int32(saved.scale), &buffer, 8))
+        return buffer.prefix(count).map {
+            Degree(semitones: Int($0.semitones), cents: Double($0.cents), downCents: Double($0.down_cents),
+                   skipped: $0.skipped, dwell: $0.dwell)
+        }
     }
 
     package func setBeat(_ beat: Beat) {
@@ -404,6 +473,7 @@ package final class DreamModel {
         if chordRoot != Int(status.chord_root) { chordRoot = Int(status.chord_root) }
         if scaleNotes != status.scale_notes { scaleNotes = status.scale_notes }
         if home != Int(status.home) { home = Int(status.home) }
+        if mode != Int(status.mode) { mode = Int(status.mode) }
         updateBreath(status.playing && !status.ending ? status.breath : -1)
         if status.playing {
             var now = 0.0
@@ -425,7 +495,7 @@ package final class DreamModel {
         hk_dream_settings(mood: Int32(saved.mood), key: Int32(key), density: saved.density,
                           minutes: Float(saved.minutes), seed: saved.seed,
                           a4_hz: saved.tuning.a4, beat_hz: saved.beat.hz,
-                          listen: saved.listen.reduce(0) { $0 | $1.flag })
+                          listen: saved.listen.reduce(0) { $0 | $1.flag }, scale: Int32(saved.scale))
     }
 
     private func apply() {

@@ -12,10 +12,10 @@ struct MenuBarPlayer: View {
         let dream = model.dream
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(model.session.title.uppercased()) · DREAM MOOD")
+                Text("\(model.session.title) · \(dream.mood?.tradition.isEmpty == false ? dream.mood!.tradition : "Dream mood")".uppercased())
                     .font(Typography.caption)
                     .tracking(Typography.captionTracking)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Tradition.of(dream.mood).colour)
                 Text(dream.mood?.name ?? "Dream")
                     .font(.system(size: 28, weight: .regular, design: .serif))
                     .foregroundStyle(Palette.textPrimary)

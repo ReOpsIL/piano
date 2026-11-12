@@ -1,42 +1,75 @@
 import DreamKit
 import SwiftUI
 
-/// The scale on a circle, home at the top: the notes of the mode as dots, the drone (home and its
-/// fifth) ringed, the chord the pad holds filled, and the phrase's note lit as it sounds.
+/// Where the notes of what plays sit on a circle: home at the top and each step at its true pitch,
+/// so a maqam's quarter tones and a gamelan's steps fall between the faint ticks of the piano's
+/// twelve notes. Shared by the Listen circle and the Scale screen.
+struct TrueScale {
+    let home: Int
+    let degrees: [DreamModel.Degree]
+    /// Pitch class to cents above home, for every note it plays, coming down too.
+    let centsOf: [Int: Double]
+
+    @MainActor init(dream: DreamModel) {
+        home = dream.home >= 0 ? dream.home : dream.key
+        degrees = dream.degrees
+        var map: [Int: Double] = [:]
+        for degree in degrees {
+            map[(home + degree.semitones) % 12] = degree.cents
+            if degree.downCents != degree.cents {
+                let shift = Int(((degree.downCents - degree.cents) / 100).rounded())
+                map[((home + degree.semitones + shift) % 12 + 12) % 12] = degree.downCents
+            }
+        }
+        centsOf = map
+    }
+
+    /// Cents above home of a sounding note.
+    func cents(ofMIDI midi: Int) -> Double {
+        let pitchClass = ((midi % 12) + 12) % 12
+        return centsOf[pitchClass] ?? Double(((pitchClass - home) % 12 + 12) % 12) * 100
+    }
+
+    /// The point on a circle at `cents` above home, home at the top, going clockwise.
+    static func point(cents: Double, centre: CGPoint, radius: CGFloat) -> CGPoint {
+        let angle = cents / 1200 * 2 * .pi - .pi / 2
+        return CGPoint(x: centre.x + radius * cos(angle), y: centre.y + radius * sin(angle))
+    }
+}
+
+/// The scale on a circle, home at the top: the notes of the mode as dots at their true pitch, the
+/// drone ringed, the chord the pad holds filled, and the phrase's note lit as it sounds.
 ///
 /// A circle rather than a keyboard because the music goes round it: a drone, a mode, and phrases that
-/// leave home and come back. When world scales arrive (docs/world-dream-app.md, phase 2) each degree
-/// sits at its true pitch in cents, between the faint ticks of the piano's twelve notes.
+/// leave home and come back.
 struct ScaleCircle: View {
     let dream: DreamModel
 
-    static let noteNames = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+    static let noteNames = NoteName.names
 
     var body: some View {
-        let home = dream.home >= 0 ? dream.home : dream.key
-        let scale = dream.scaleNotes
-        let chord = dream.chordNotes
-        let phrase = Set(dream.nowPlaying.phrase.map { (($0 % 12) + 12) % 12 })
+        let scale = TrueScale(dream: dream)
+        let phrase = dream.nowPlaying.phrase
         Canvas { gc, size in
-            draw(in: &gc, size: size, home: home, scale: scale, chord: chord, phrase: phrase)
+            draw(in: &gc, size: size, scale: scale, phrase: phrase)
         }
         .aspectRatio(1, contentMode: .fit)
-        .overlay { centre }
+        .overlay { centre(scale) }
         .accessibilityElement()
-        .accessibilityLabel(spoken(home: home, scale: scale))
+        .accessibilityLabel(spoken(scale))
     }
 
     // MARK: Centre
 
-    private var centre: some View {
+    private func centre(_ scale: TrueScale) -> some View {
         VStack(spacing: 6) {
             if let note = dream.nowPlaying.phrase.last {
-                Text(Self.noteNames[((note % 12) + 12) % 12])
-                    .font(.system(size: 40, weight: .regular, design: .serif))
+                Text(NoteName.tuned(home: scale.home, cents: scale.cents(ofMIDI: note)))
+                    .font(.system(size: 36, weight: .regular, design: .serif))
                     .foregroundStyle(Palette.textPrimary)
             } else {
                 Text(dream.isPlaying ? "·" : "")
-                    .font(.system(size: 40, weight: .regular, design: .serif))
+                    .font(.system(size: 36, weight: .regular, design: .serif))
                     .foregroundStyle(Palette.textTertiary)
             }
             Text(caption)
@@ -50,74 +83,89 @@ struct ScaleCircle: View {
         if let breathing = dream.breathingIn { return breathing ? "Breathe in" : "Breathe out" }
         guard dream.isPlaying else { return dream.isStarting ? "Starting…" : "Press Play" }
         guard dream.chordRoot >= 0 else { return "" }
+        if dream.mood?.still == true { return "over the drone" }
         return "over " + DreamNotes.name(root: dream.chordRoot, notes: dream.chordNotes)
     }
 
     // MARK: Drawing
 
-    private func draw(in gc: inout GraphicsContext, size: CGSize, home: Int, scale: UInt32, chord: UInt32, phrase: Set<Int>) {
+    private func draw(in gc: inout GraphicsContext, size: CGSize, scale: TrueScale, phrase: [Int]) {
         let side = min(size.width, size.height)
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
         let radius = side * 0.36
         let labelRadius = side * 0.455
-        func point(_ pitchClass: Int, _ r: CGFloat) -> CGPoint {
-            let step = ((pitchClass - home) % 12 + 12) % 12
-            let angle = Double(step) * .pi / 6 - .pi / 2
-            return CGPoint(x: centre.x + r * cos(angle), y: centre.y + r * sin(angle))
-        }
         func circle(_ p: CGPoint, _ r: CGFloat) -> Path {
             Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
         }
+        func at(_ cents: Double, _ r: CGFloat) -> CGPoint { TrueScale.point(cents: cents, centre: centre, radius: r) }
 
         gc.stroke(circle(centre, radius), with: .color(Palette.ink.opacity(0.09)), lineWidth: 1)
         gc.fill(circle(centre, radius * 0.55), with: .color(Palette.accent.opacity(dream.isPlaying ? 0.05 : 0.02)))
         gc.stroke(circle(centre, radius * 0.55), with: .color(Palette.accent.opacity(0.15)), lineWidth: 1)
 
         // The piano's twelve notes, faint.
-        for pitchClass in 0..<12 {
+        for step in 0..<12 {
             var tick = Path()
-            tick.move(to: point(pitchClass, radius - 6))
-            tick.addLine(to: point(pitchClass, radius + 6))
+            tick.move(to: at(Double(step) * 100, radius - 6))
+            tick.addLine(to: at(Double(step) * 100, radius + 6))
             gc.stroke(tick, with: .color(Palette.ink.opacity(0.16)), lineWidth: 1)
         }
+        guard dream.isPlaying || dream.scaleNotes != 0 || !scale.degrees.isEmpty else { return }
 
-        guard scale != 0 else { return }
-        let inScale = (0..<12).filter { scale & (1 << UInt32($0)) != 0 }
-        let fifth = (home + 7) % 12
+        let droneCents = dream.mood?.still == true ? Double(Self.droneStep(dream)) * 100 : 700
+        let litCents = Set(phrase.map { Int(scale.cents(ofMIDI: $0).rounded()) })
 
-        // The drone: lines from the centre to home and its fifth, and rings round them.
-        for pitchClass in [home, fifth] where dream.isPlaying {
-            var line = Path()
-            line.move(to: centre)
-            line.addLine(to: point(pitchClass, radius))
-            gc.stroke(line, with: .color(Palette.accent.opacity(0.3)), lineWidth: 1)
-            gc.stroke(circle(point(pitchClass, radius), side * 0.045), with: .color(Palette.accent.opacity(0.55)), lineWidth: 1.5)
+        // The drone: lines from the centre to home and its drone note, and rings round them.
+        if dream.isPlaying {
+            for cents in [0, droneCents] {
+                var line = Path()
+                line.move(to: centre)
+                line.addLine(to: at(cents, radius))
+                gc.stroke(line, with: .color(Palette.accent.opacity(0.3)), lineWidth: 1)
+                gc.stroke(circle(at(cents, radius), side * 0.045), with: .color(Palette.accent.opacity(0.55)), lineWidth: 1.5)
+            }
         }
 
-        for pitchClass in inScale {
-            let p = point(pitchClass, radius)
-            let inChord = chord & (1 << UInt32(pitchClass)) != 0
-            if phrase.contains(pitchClass) {
+        for degree in scale.degrees where !(degree.skipped && dream.mood?.still == true) {
+            let pitchClass = (scale.home + degree.semitones) % 12
+            let inChord = dream.chordNotes & (1 << UInt32(pitchClass)) != 0
+            let isLit = litCents.contains(Int(degree.cents.rounded()))
+            let isDrone = degree.cents == 0 || abs(degree.cents - droneCents) < 1
+            let p = at(degree.cents, radius)
+            if isLit {
                 gc.fill(circle(p, side * 0.06), with: .color(Palette.accentHot.opacity(0.18)))
                 gc.fill(circle(p, side * 0.026), with: .color(Palette.accentHot))
-            } else if pitchClass == home || pitchClass == fifth {
+            } else if isDrone {
                 gc.fill(circle(p, side * 0.022), with: .color(Palette.accent))
             } else {
                 gc.fill(circle(p, side * (inChord ? 0.019 : 0.014)),
                         with: .color(inChord ? Palette.accent.opacity(0.75) : Palette.textTertiary))
             }
-            let lit = phrase.contains(pitchClass) || pitchClass == home
-            gc.draw(Text(Self.noteNames[pitchClass])
-                        .font(.system(size: max(11, side * 0.034), weight: lit ? .semibold : .regular))
-                        .foregroundStyle(lit ? Palette.accentHot : Palette.textSecondary),
-                    at: point(pitchClass, labelRadius))
+            // Its descending form, a hollow dot where it falls to.
+            if degree.downCents != degree.cents {
+                let q = at(degree.downCents, radius)
+                let lit = litCents.contains(Int(degree.downCents.rounded()))
+                gc.stroke(circle(q, side * 0.016), with: .color(lit ? Palette.accentHot : Palette.textTertiary), lineWidth: 1.5)
+            }
+            let bright = isLit || degree.cents == 0
+            gc.draw(Text(NoteName.tuned(home: scale.home, cents: degree.cents))
+                        .font(.system(size: max(11, side * 0.032), weight: bright ? .semibold : .regular))
+                        .foregroundStyle(bright ? Palette.accentHot : Palette.textSecondary),
+                    at: at(degree.cents, labelRadius))
         }
     }
 
-    private func spoken(home: Int, scale: UInt32) -> String {
-        guard scale != 0 else { return "Scale circle, nothing playing" }
-        let notes = (0..<12).map { (home + $0) % 12 }.filter { scale & (1 << UInt32($0)) != 0 }.map { Self.noteNames[$0] }
-        let now = dream.nowPlaying.phrase.last.map { ", playing " + Self.noteNames[(($0 % 12) + 12) % 12] } ?? ""
-        return "Scale from \(Self.noteNames[home]): " + notes.joined(separator: " ") + now
+    /// The drone's second note above home, in semitones: the mood's fifth or fourth.
+    static func droneStep(_ dream: DreamModel) -> Int {
+        guard dream.chordRoot >= 0 else { return 7 }
+        for step in 1..<12 where dream.chordNotes & (1 << UInt32((dream.chordRoot + step) % 12)) != 0 { return step }
+        return 7
+    }
+
+    private func spoken(_ scale: TrueScale) -> String {
+        guard !scale.degrees.isEmpty else { return "Scale circle, nothing playing" }
+        let notes = scale.degrees.filter { !$0.skipped }.map { NoteName.tuned(home: scale.home, cents: $0.cents) }
+        let now = dream.nowPlaying.phrase.last.map { ", playing " + NoteName.tuned(home: scale.home, cents: scale.cents(ofMIDI: $0)) } ?? ""
+        return "Scale from \(NoteName.of(scale.home)): " + notes.joined(separator: " ") + now
     }
 }

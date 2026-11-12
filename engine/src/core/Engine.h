@@ -307,6 +307,8 @@ public:
     int32_t dreamHome() const noexcept { return statDreamHome_.load(std::memory_order_relaxed); }
     /** In a mood that breathes, how full the lungs are, 0..1; -1 otherwise. */
     float dreamBreath() const noexcept { return statDreamBreath_.load(std::memory_order_relaxed); }
+    /** Which of its mood's two modes the piece plays in, 0 or 1. */
+    int32_t dreamMode() const noexcept { return statDreamMode_.load(std::memory_order_relaxed); }
 
     EngineStatus status() const noexcept;
     int32_t keyStates(float* levels, uint8_t* held, int32_t count) const noexcept;
@@ -475,7 +477,9 @@ private:
     double clockSeconds_ = 0.0;
     Dream dream_;
     float dreamBus_ = 1.0f;  ///< Audio thread: the dream's fade on the band's parts, glided.
-    std::atomic<int32_t> dreamCommand_{kDreamNone}, dreamMood_{0}, dreamKey_{0};
+    std::atomic<int32_t> dreamCommand_{kDreamNone}, dreamMood_{0}, dreamKey_{0}, dreamScale_{0};
+    /** The mood whose sounds the dream's parts hold, whose tuning they are given. Control thread. */
+    int32_t dreamPartsMood_ = 0;
     std::atomic<uint32_t> dreamSeed_{1};
     std::atomic<float> dreamDensity_{0.5f}, dreamMinutes_{0.0f}, dreamFade_{8.0f};
     std::atomic<uint32_t> dreamListen_{0};
@@ -486,7 +490,7 @@ private:
     std::atomic<double> statDreamSeconds_{0.0};
     std::atomic<float> statDreamLevel_{0.0f}, statDreamBreath_{-1.0f};
     std::atomic<uint32_t> statDreamChordNotes_{0}, statDreamScale_{0};
-    std::atomic<int32_t> statDreamChordRoot_{-1}, statDreamHome_{-1};
+    std::atomic<int32_t> statDreamChordRoot_{-1}, statDreamHome_{-1}, statDreamMode_{0};
     std::atomic<float> dreamA4_{440.0f}, dreamBeat_{0.0f};
     BinauralBeat binaural_;
     // The dream's forecast, written by the audio thread under a sequence count: odd while writing.

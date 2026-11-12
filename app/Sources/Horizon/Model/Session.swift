@@ -32,14 +32,14 @@ enum Session: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// The Dream moods that suit it, best first.
+    /// The moods that suit it, best first: Dream's own and those of other traditions.
     var moodNames: [String] {
         switch self {
-        case .focus: ["Drift", "Ocean", "Morning", "Fireside", "Deep Space"]
-        case .yoga: ["Breathe", "Morning", "Ocean"]
-        case .relax: ["Ocean", "Fireside", "Night", "Drift", "Snowfall"]
-        case .meditate: ["Meditation", "Cathedral", "Deep Space", "Breathe"]
-        case .sleep: ["Sleep", "Night", "Snowfall", "Lullaby", "Tinnitus Sleep"]
+        case .focus: ["Drift", "Slendro", "Hirajoshi", "Rast", "Ocean", "Morning", "Deep Space"]
+        case .yoga: ["Keherwa Morning", "Teental Kafi", "Breathe", "Hijaz", "Hamsadhwani"]
+        case .relax: ["Yaman", "Bayati", "Highland", "Pelog", "Ocean", "Fireside", "Nahawand"]
+        case .meditate: ["Meditation", "Bhairav", "Miyako-bushi", "Saba", "Sikah", "Deep Space"]
+        case .sleep: ["Sleep", "Malkauns", "Bageshree", "Night", "Snowfall", "Tinnitus Sleep"]
         }
     }
 

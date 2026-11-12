@@ -371,7 +371,9 @@ void Engine::playBand() {
 void Engine::setDreamSettings(int32_t mood, const DreamSettings& settings, uint32_t seed, float a4Hz,
                               float beatHz) noexcept {
     dreamMood_.store(std::clamp(mood, 0, static_cast<int32_t>(dreamMoods().size()) - 1), std::memory_order_relaxed);
-    dreamKey_.store(std::clamp(settings.key, 0, 11), std::memory_order_relaxed);
+    const int32_t key = std::clamp(settings.key, 0, 11);
+    const bool newKey = key != dreamKey_.exchange(key, std::memory_order_relaxed);
+    dreamScale_.store(std::clamp(settings.scale, 0, static_cast<int32_t>(dreamScales().size()) - 1), std::memory_order_relaxed);
     if (std::isfinite(settings.density)) dreamDensity_.store(std::clamp(settings.density, 0.0f, 1.0f), std::memory_order_relaxed);
     if (std::isfinite(settings.minutes)) dreamMinutes_.store(std::max(settings.minutes, 0.0f), std::memory_order_relaxed);
     dreamSeed_.store(seed, std::memory_order_relaxed);
@@ -379,13 +381,26 @@ void Engine::setDreamSettings(int32_t mood, const DreamSettings& settings, uint3
     if (std::isfinite(beatHz)) dreamBeat_.store(std::clamp(beatHz, 0.0f, 40.0f), std::memory_order_relaxed);
     if (std::isfinite(a4Hz)) {
         const float a4 = std::clamp(a4Hz, 415.0f, 466.0f);
-        if (a4 != dreamA4_.exchange(a4, std::memory_order_relaxed) && dreamOwnsParts_) tuneDreamParts(a4);
+        const bool newA4 = a4 != dreamA4_.exchange(a4, std::memory_order_relaxed);
+        // A tuning of another tradition is centred on home, so a new key retunes the parts too.
+        const bool tuned = dreamMoods()[static_cast<size_t>(dreamPartsMood_)].temperament != 0;
+        if ((newA4 || (newKey && tuned)) && dreamOwnsParts_) tuneDreamParts(a4);
     }
 }
 
 void Engine::tuneDreamParts(float a4Hz) {
+    const DreamMood& mood = dreamMoods()[static_cast<size_t>(dreamPartsMood_)];
+    const auto key = static_cast<float>(dreamKey_.load(std::memory_order_relaxed));
     for (int32_t voice = 0; voice < Dream::kVoices; ++voice) {
-        if (ParameterStore* store = partParams(kNumKeyboardParts + voice)) store->set(ParamId::TuningA4, a4Hz);
+        ParameterStore* store = partParams(kNumKeyboardParts + voice);
+        if (store == nullptr) continue;
+        store->set(ParamId::TuningA4, a4Hz);
+        // A maqam's quarter tones, a raga's intonation, a gamelan scale: on home. Other moods leave
+        // the sounds' own temperament, as the presets set it.
+        if (mood.temperament != 0) {
+            store->set(ParamId::Temperament, static_cast<float>(mood.temperament));
+            store->set(ParamId::TemperamentKey, key);
+        }
     }
 }
 
@@ -394,6 +409,7 @@ void Engine::playDream() {
     const int32_t moodIndex = dreamMood_.load(std::memory_order_relaxed);
     const DreamMood& mood = dreamMoods()[static_cast<size_t>(moodIndex)];
     const DreamPlan plan = dreamPlan(moodIndex, dreamSeed_.load(std::memory_order_relaxed));
+    dreamPartsMood_ = moodIndex;
     uint32_t wanted = 0;
     for (int32_t voice = 0; voice < Dream::kVoices; ++voice) {
         const DreamVoice& v = mood.voices[static_cast<size_t>(voice)];
@@ -717,6 +733,7 @@ DreamSettings Engine::readDreamSettings() const noexcept {
     s.density = dreamDensity_.load(std::memory_order_relaxed);
     s.minutes = dreamMinutes_.load(std::memory_order_relaxed);
     s.listen = dreamListen_.load(std::memory_order_relaxed);
+    s.scale = dreamScale_.load(std::memory_order_relaxed);
     return s;
 }
 
@@ -780,6 +797,7 @@ void Engine::updatePlaying() noexcept {
         statDreamScale_.store(dream_.scale(), std::memory_order_relaxed);
         statDreamHome_.store(dream_.playing() ? dream_.home() : -1, std::memory_order_relaxed);
         statDreamBreath_.store(dream_.breath(), std::memory_order_relaxed);
+        statDreamMode_.store(dream_.plan().mode, std::memory_order_relaxed);
     }
     {
         BandChord chord;

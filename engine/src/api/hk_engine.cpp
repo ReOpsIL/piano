@@ -16,6 +16,7 @@
 #include "core/Engine.h"
 #include "core/Parameters.h"
 #include "core/Presets.h"
+#include "model/Temperament.h"
 
 struct hk_engine {
     explicit hk_engine(double sampleRate, int32_t maxBlock) : engine(sampleRate, maxBlock) {}
@@ -559,8 +560,47 @@ int32_t hk_dream_mood_count(void) { return static_cast<int32_t>(hk::dreamMoods()
 bool hk_dream_get_mood(int32_t index, hk_dream_mood_info* out) {
     const auto moods = hk::dreamMoods();
     if (out == nullptr || index < 0 || index >= static_cast<int32_t>(moods.size())) return false;
-    *out = {moods[static_cast<size_t>(index)].name, moods[static_cast<size_t>(index)].description};
+    const hk::DreamMood& mood = moods[static_cast<size_t>(index)];
+    *out = {mood.name, mood.description, mood.tradition, mood.cycle, mood.temperament, mood.still};
     return true;
+}
+
+int32_t hk_dream_scale_count(void) { return static_cast<int32_t>(hk::dreamScales().size()); }
+
+bool hk_dream_get_scale(int32_t index, hk_dream_scale_info* out) {
+    const auto scales = hk::dreamScales();
+    if (out == nullptr || index < 0 || index >= static_cast<int32_t>(scales.size())) return false;
+    const hk::DreamScale& scale = scales[static_cast<size_t>(index)];
+    uint32_t notes = 0;
+    if (index > 0) {
+        for (size_t i = 0; i < scale.steps.size(); ++i) {
+            if ((scale.skip >> i & 1u) == 0) notes |= 1u << (scale.steps[i] % 12);
+        }
+    }
+    *out = {scale.name, scale.family, notes};
+    return true;
+}
+
+int32_t hk_dream_get_degrees(int32_t mood, int32_t mode, int32_t scale, hk_dream_degree* out, int32_t capacity) {
+    const auto moods = hk::dreamMoods();
+    const auto scales = hk::dreamScales();
+    if (out == nullptr || capacity <= 0 || mood < 0 || mood >= static_cast<int32_t>(moods.size())) return 0;
+    const hk::DreamMood& m = moods[static_cast<size_t>(mood)];
+    const auto modeIndex = static_cast<size_t>(std::clamp(mode, 0, 1));
+    const bool own = scale <= 0 || scale >= static_cast<int32_t>(scales.size());
+    const auto& steps = own ? m.modes[modeIndex] : scales[static_cast<size_t>(scale)].steps;
+    const uint8_t skip = own ? m.skip[modeIndex] : scales[static_cast<size_t>(scale)].skip;
+    const int32_t count = std::min<int32_t>(capacity, static_cast<int32_t>(steps.size()));
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t semitones = steps[static_cast<size_t>(i)];
+        const auto cents = [&](int32_t s) {
+            return static_cast<float>(s >= 12 ? 1200.0 : hk::temperamentStepCents(m.temperament, s));
+        };
+        const int32_t down = own ? m.down[modeIndex][static_cast<size_t>(i)] : 0;
+        out[i] = {semitones, cents(semitones), down != 0 ? cents(semitones + down) : cents(semitones),
+                  (skip >> i & 1u) != 0, own && (m.dwell >> i & 1u) != 0};
+    }
+    return count;
 }
 
 int32_t hk_dream_describe(int32_t mood, uint32_t seed, char* out, int32_t capacity) {
@@ -590,6 +630,7 @@ void hk_engine_dream_set_settings(hk_engine* engine, const hk_dream_settings* se
     s.density = settings->density;
     s.minutes = settings->minutes;
     s.listen = settings->listen;
+    s.scale = settings->scale;
     engine->engine.setDreamSettings(settings->mood, s, settings->seed, settings->a4_hz > 0.0f ? settings->a4_hz : 440.0f,
                                     settings->beat_hz);
 }
@@ -627,7 +668,7 @@ void hk_engine_dream_get_status(const hk_engine* engine, hk_dream_status* out) {
     if (engine == nullptr || out == nullptr) return;
     const hk::Engine& e = engine->engine;
     *out = {e.dreamPlaying(), e.dreamEnding(), e.dreamSeconds(), e.dreamLevel(),
-            e.dreamChordNotes(), e.dreamChordRoot(), e.dreamScale(), e.dreamHome(), e.dreamBreath()};
+            e.dreamChordNotes(), e.dreamChordRoot(), e.dreamScale(), e.dreamHome(), e.dreamBreath(), e.dreamMode()};
 }
 
 void hk_engine_report_device_overload(hk_engine* engine) {

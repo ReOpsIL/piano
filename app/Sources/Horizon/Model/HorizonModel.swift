@@ -29,6 +29,9 @@ final class HorizonModel {
         dream.exportFolder = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Music").appendingPathComponent("Horizon")
         if !moods(for: session).contains(where: { $0.index == dream.saved.mood }) { applySession(session) }
+        if let name = HorizonLaunchOptions.mood, let mood = dream.moods.first(where: { $0.name == name }) {
+            dream.choose(mood: mood.index)
+        }
     }
 
     // MARK: Session
@@ -94,6 +97,16 @@ final class HorizonModel {
         guard let engine else { return }
         if dream.attach(engine), HorizonLaunchOptions.startsPlaying, !dream.isPlaying { dream.togglePlay() }
         dream.update(from: engine)
+    }
+
+    /// Copies the most recent output (mono, oldest first) into `buffer`, for the Flow view.
+    @discardableResult
+    func readScope(into buffer: inout [Float]) -> Int {
+        guard let engine else { return 0 }
+        return buffer.withUnsafeMutableBufferPointer { pointer in
+            guard let base = pointer.baseAddress else { return 0 }
+            return engine.readScope(into: base, count: pointer.count)
+        }
     }
 
     // MARK: Reading

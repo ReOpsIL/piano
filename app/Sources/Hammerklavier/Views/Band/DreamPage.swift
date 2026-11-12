@@ -15,7 +15,7 @@ struct DreamPage: View {
                 HStack(alignment: .bottom, spacing: 10) {
                     DreamPlayButton(dream: dream)
                     BandMenu(title: "Mood", value: dream.mood?.name ?? "", id: "dream-mood", width: 140,
-                             sections: [("", dream.moods.map { ($0.index, $0.name) })],
+                             sections: Self.moodSections(dream),
                              selected: dream.saved.mood) { dream.choose(mood: $0) }
                         .help(dream.mood.map { "\($0.description) A playing dream starts again in a new mood." } ?? "")
                     BandMenu(title: "Key", value: DreamModel.keyNames[dream.key], id: "dream-key", width: 64,
@@ -23,6 +23,10 @@ struct DreamPage: View {
                              selected: dream.key) { dream.choose(key: $0) }
                         .disabled(dream.saved.tuning.key != nil)
                         .help(dream.saved.tuning.key != nil ? "174 Hz is a home of its own: F." : "Home. A new key arrives with the next chord.")
+                    BandMenu(title: "Scale", value: dream.scale?.name ?? "Mood's own", id: "dream-scale", width: 130,
+                             sections: Self.scaleSections(dream),
+                             selected: dream.saved.scale) { dream.setScale($0) }
+                        .help("Play the mood in another scale: the modes, the minors, pentatonic and blues, or a jazz scale. It arrives with the next chord. Mood's own keeps its scale, and a raga's or maqam's tuning.")
                     ScrubField(label: "Density", text: "\(Int((dream.saved.density * 100).rounded()))%",
                                value: Double(dream.saved.density), range: 0...1, step: 0.01, defaultValue: 0.5, nudge: 0.05,
                                height: BandCapsule.height) { dream.setDensity(Float($0)) }
@@ -100,8 +104,35 @@ struct DreamPage: View {
         }
     }
 
+    /// The first moods, then those of each tradition under its name.
+    private static func moodSections(_ dream: DreamModel) -> [(String, [(Int, String)])] {
+        var sections: [(String, [(Int, String)])] = []
+        for mood in dream.moods {
+            if let last = sections.indices.last, sections[last].0 == mood.tradition {
+                sections[last].1.append((mood.index, mood.name))
+            } else {
+                sections.append((mood.tradition, [(mood.index, mood.name)]))
+            }
+        }
+        return sections
+    }
+
+    /// The mood's own, then the scales by family.
+    private static func scaleSections(_ dream: DreamModel) -> [(String, [(Int, String)])] {
+        var sections: [(String, [(Int, String)])] = []
+        for scale in dream.scales {
+            if let last = sections.indices.last, sections[last].0 == scale.family {
+                sections[last].1.append((scale.index, scale.name))
+            } else {
+                sections.append((scale.family, [(scale.index, scale.name)]))
+            }
+        }
+        return sections
+    }
+
     private func pieceLine(_ dream: DreamModel) -> String {
         var line = "This piece: " + dream.pieceDescription
+        if let mood = dream.mood, !mood.cycle.isEmpty, dream.scale == nil { line += " · drums in \(mood.cycle)" }
         if dream.isPlaying, dream.home >= 0, dream.home != dream.key {
             line += " · wandered to \(DreamModel.keyNames[dream.home]) for a while"
         }

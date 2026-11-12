@@ -161,17 +161,43 @@ Play-along with a MIDI keyboard is a drawer, not a screen: the keyboard plays in
    - [x] Done 2026-11-12: `DreamKit` holds the engine wrapper, audio host, Dream player, theme and
      controls. Horizon has the Listen window (sessions, the scale circle, transport, coming-up
      notes, the session's other moods, key, length, density, tuning, binaural) and the menu bar
-     player, playing the existing Dream moods chosen per session. Not yet: the Choose and Scale
-     screens, an app bundle and icon, and the listening-only engine set-up.
+     player, playing the existing Dream moods chosen per session. Since then: the Choose and Scale
+     screens, the Flow view and a Dock icon. Not yet: an app bundle, and the listening-only
+     engine set-up.
 2. **Scales and tuning in the engine.** Cents degrees, 5 to 8 notes, up and down rules, drone moods,
    per-note tuning, glides. Null test for every existing mood. Hammerklavier's Dream gains a Scale
    choice as the first use.
+   - [x] Done 2026-11-12, differently in two places:
+     - Tunings are six new temperaments (Rast, Bayati, Sikah, Raga, Slendro, Pelog), twelve offsets
+       on home, which every tunable instrument already applies; the dream sets them on its parts.
+       One tuning per pitch class carries a scale, including Rast's B half-flat and the B flat it
+       falls to. Hammerklavier's Tuning page offers them too. The organ stays in equal (gears).
+     - A mood keeps seven steps; five- and six-note scales leave steps out of the phrases, so
+       eight-note scales (bebop, diminished) are not offered. Twenty scales replace a mood's own
+       (`dreamScales`, Hammerklavier's Scale select, Horizon's Scale screen).
+     - Drone moods (`still`): home and its drone note (Pa, or Ma for a raga without a fifth),
+       no chord changes, no wandering. Descending forms (`down`), notes to dwell on (`dwell`).
+     - Glides are grace notes (a quick touch of the note above), not bends: a bend moves a whole
+       part, so a slow slide would warp every ringing note. Real slides wait for per-note bends.
+     - The fourteen first moods, the piano and the band render byte for byte as before (null test
+       with `hk_render` against the build before, 2026-11-12).
 3. **First release of Horizon.** Sessions, the traditions the existing instruments play well
    (Western, jazz, Japanese, gamelan, Celtic, Hindustani and Arabic with modal and plucked sounds and
    pads), the menu bar player, export. Checked with players of each tradition.
+   - [x] Built 2026-11-12: 22 moods (six Hindustani ragas and two with tabla cycles, three
+     Carnatic, six maqamat, slendro, pelog, hirajoshi, miyako-bushi, Highland), each within about
+     2.5 dB of Sleep. Choose by tradition, ragas by time of day; the Scale screen; the Flow view.
+     Not yet checked by players of each tradition.
 4. **Instruments.** Gamelan and santur first, then oud and frame drums, then harmonium and tabla,
    then the tanpura and sitar research.
+   - [x] A first set from existing models, 2026-11-12 (category World): Tanpura Drone and Shruti
+     Box (synth drones in their place), Bamboo Flute, Oud (the guitar model by the bridge), Koto,
+     Gamelan Saron, Gamelan Bonang, Gong Ageng, Singing Bowl, Hand Drums, Tabla Tones, Frame Drums.
+     Not yet: new physics (a fretless oud, the tabla's loaded head, the jawari bridge).
 5. **Rhythm cycles** for Yoga and as an option everywhere.
+   - [x] A Rhythm role, 2026-11-12: a cycle of strokes as a string (keherwa, teental, maqsum), on
+     hand drums, soft strokes dropping out when the music is sparse. Not yet: an option for every
+     mood, or the gamelan's gong cycle as drums.
 6. **Later.** Turkish makam (53 commas), Persian dastgah, the assistant ("forty-five minutes for an
    evening yoga class"), an iPhone and iPad version (the engine is portable; the piano model's load
    is the question there).

@@ -9,7 +9,7 @@ final class DreamExportTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dream-export-test.m4a")
         defer { try? FileManager.default.removeItem(at: url) }
         let settings = hk_dream_settings(mood: 0, key: 0, density: 0.6, minutes: 0.5, seed: 3,
-                                         a4_hz: 440, beat_hz: 0, listen: 0)
+                                         a4_hz: 440, beat_hz: 0, listen: 0, scale: 0)
         var last = 0.0
         let saved = DreamExport().render(settings: settings, seconds: 30, to: url) { last = $0 }
         XCTAssertTrue(saved)
@@ -31,7 +31,7 @@ final class DreamExportTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dream-export-cancel.m4a")
         let job = DreamExport()
         let settings = hk_dream_settings(mood: 1, key: 2, density: 0.5, minutes: 10, seed: 4,
-                                         a4_hz: 432, beat_hz: 6, listen: 0)
+                                         a4_hz: 432, beat_hz: 6, listen: 0, scale: 0)
         let saved = job.render(settings: settings, seconds: 600, to: url) { progress in
             if progress > 0 { job.cancel() }
         }

@@ -14,6 +14,7 @@
 #include "fx/Binaural.h"
 #include "core/Engine.h"
 #include "core/Presets.h"
+#include "model/Temperament.h"
 
 namespace {
 
@@ -126,7 +127,9 @@ TEST_CASE("dream: every note is in the key of its moment, notes keep coming, and
         const hk::Dream* dream = nullptr;
         int32_t outside = 0;
         void noteOn(int32_t voice, int32_t midi, float velocity) noexcept override {
-            outside += (dream->scale() >> (midi % 12) & 1u) == 0 ? 1 : 0;
+            // Drums have no key.
+            const bool drums = dream->moodInfo().voices[static_cast<size_t>(voice)].role == hk::DreamRole::Rhythm;
+            outside += !drums && (dream->scale() >> (midi % 12) & 1u) == 0 ? 1 : 0;
             inner.noteOn(voice, midi, velocity);
         }
         void noteOff(int32_t voice, int32_t midi) noexcept override { inner.noteOff(voice, midi); }
@@ -610,4 +613,186 @@ TEST_CASE("dream: a sustain pedal let go stops the keyboard's notes while a drea
     // mood's long hall (which left it ringing for seconds, as if the pedal had stuck).
     CHECK(dreamLate / dreamHeld < 1e-6);
     CHECK_NEAR(dreamLate / dreamHeld, aloneLate / aloneHeld, 1e-7);
+}
+
+namespace {
+
+int32_t moodNamed(const char* name) {
+    const auto moods = hk::dreamMoods();
+    for (size_t i = 0; i < moods.size(); ++i) {
+        if (std::string(moods[i].name) == name) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+}  // namespace
+
+TEST_CASE("dream: world tunings sit where their traditions put them") {
+    CHECK_NEAR(hk::temperamentStepCents(hk::kTemperamentRast, 4), 350.0, 1e-9);   // Rast's half-flat third
+    CHECK_NEAR(hk::temperamentStepCents(hk::kTemperamentRast, 11), 1050.0, 1e-9);
+    CHECK_NEAR(hk::temperamentStepCents(hk::kTemperamentBayati, 2), 150.0, 1e-9);
+    CHECK_NEAR(hk::temperamentStepCents(hk::kTemperamentRaga, 1), 90.2, 0.1);    // komal re, low
+    CHECK_NEAR(hk::temperamentStepCents(hk::kTemperamentRaga, 4), 386.3, 0.1);   // a just Ga
+    // Slendro's five steps are nearly equal: about 240 cents each.
+    const std::array<int32_t, 5> slendro = {0, 2, 5, 7, 9};
+    for (size_t i = 1; i < slendro.size(); ++i) {
+        const double step = hk::temperamentStepCents(hk::kTemperamentSlendro, slendro[i]) -
+                            hk::temperamentStepCents(hk::kTemperamentSlendro, slendro[i - 1]);
+        CHECK_NEAR(step, 240.0, 1e-9);
+    }
+}
+
+TEST_CASE("dream: drone music stays on home, never wanders, and keeps to its raga's notes") {
+    for (const char* name : {"Yaman", "Malkauns", "Rast", "Slendro"}) {
+        const int32_t mood = moodNamed(name);
+        CHECK(mood >= 0);
+        const hk::DreamMood& m = hk::dreamMoods()[static_cast<size_t>(mood)];
+        CHECK(m.still);
+        hk::Dream dream;
+        Recorder out;
+        hk::DreamSettings settings;
+        settings.key = 1;
+        settings.density = 0.9f;
+        dream.start(0.0, mood, 11, settings);
+        std::set<int32_t> roots, homes, phrasePitchClasses;
+        for (double t = 0.0; t < 50.0 * 60.0; t += 10.0) {
+            const size_t before = out.notes.size();
+            run(dream, settings, 10.0, out);
+            uint32_t notes = 0;
+            int32_t root = -1;
+            if (dream.chord(notes, root)) roots.insert(root);
+            homes.insert(dream.home());
+            for (size_t i = before; i < out.notes.size(); ++i) {
+                if (m.voices[static_cast<size_t>(out.notes[i].voice)].role == hk::DreamRole::Phrases) {
+                    phrasePitchClasses.insert(((out.notes[i].midi - 1) % 12 + 12) % 12);
+                }
+            }
+        }
+        CHECK(roots.size() == 1);
+        CHECK(homes.size() == 1);
+        // The phrases use only the steps the scale keeps (a five-note raga's two others never sound).
+        uint32_t allowed = 0;
+        const auto& mode = m.modes[0];
+        for (size_t i = 0; i < mode.size(); ++i) {
+            if ((m.skip[0] >> i & 1u) == 0) allowed |= 1u << mode[i];
+            if (m.down[0][i] != 0) allowed |= 1u << ((mode[i] + m.down[0][i] + 12) % 12);
+        }
+        for (const int32_t pc : phrasePitchClasses) CHECK((allowed >> pc & 1u) != 0);
+        CHECK(phrasePitchClasses.size() >= 4);
+    }
+}
+
+TEST_CASE("dream: Rast's seventh is half-flat going up and a full flat coming down") {
+    const int32_t mood = moodNamed("Rast");
+    hk::Dream dream;
+    Recorder out;
+    hk::DreamSettings settings;
+    settings.density = 1.0f;
+    int32_t sevenths = 0, flats = 0;
+    for (uint32_t seed = 1; seed <= 6; ++seed) {
+        dream.start(0.0, mood, seed, settings);
+        out.notes.clear();
+        out.now = 0.0;
+        run(dream, settings, 20.0 * 60.0, out);
+        for (const auto& n : out.notes) {
+            if (hk::dreamMoods()[static_cast<size_t>(mood)].voices[static_cast<size_t>(n.voice)].role != hk::DreamRole::Phrases) continue;
+            sevenths += n.midi % 12 == 11 ? 1 : 0;
+            flats += n.midi % 12 == 10 ? 1 : 0;
+        }
+        dream.stop(out);
+    }
+    CHECK(sevenths > 0);
+    CHECK(flats > 0);
+}
+
+TEST_CASE("dream: a world mood tunes its parts on home, and follows a new key") {
+    hk::Engine engine(48000.0, 256);
+    hk::DreamSettings settings;
+    settings.key = 2;
+    const int32_t mood = moodNamed("Rast");
+    engine.setDreamSettings(mood, settings, 3, 440.0f, 0.0f);
+    engine.playDream();
+    engine.rebuildNow();
+    energy(engine, 4);
+    CHECK(engine.partParam(HK_PART_BAND_GUITAR, hk::ParamId::Temperament) == static_cast<float>(hk::kTemperamentRast));
+    CHECK(engine.partParam(HK_PART_BAND_GUITAR, hk::ParamId::TemperamentKey) == 2.0f);
+    CHECK(engine.params().get(hk::ParamId::Temperament) == 0.0f);  // the keyboard's own sound
+    settings.key = 7;
+    engine.setDreamSettings(mood, settings, 3, 440.0f, 0.0f);
+    CHECK(engine.partParam(HK_PART_BAND_GUITAR, hk::ParamId::TemperamentKey) == 7.0f);
+    // A mood of the first fourteen leaves the parts' temperament as their sounds set it.
+    engine.setDreamSettings(0, settings, 3, 440.0f, 0.0f);
+    engine.playDream();
+    engine.rebuildNow();
+    energy(engine, 4);
+    CHECK(engine.partParam(HK_PART_BAND_GUITAR, hk::ParamId::Temperament) == 0.0f);
+    engine.stopDream();
+}
+
+TEST_CASE("dream: a chosen scale arrives with a chord, and its notes are the ones played") {
+    struct Checked final : hk::Dream::Sink {
+        const hk::Dream* dream = nullptr;
+        int32_t notes = 0, outside = 0;
+        void noteOn(int32_t, int32_t midi, float) noexcept override {
+            ++notes;
+            outside += (dream->scale() >> (midi % 12) & 1u) == 0 ? 1 : 0;
+        }
+        void noteOff(int32_t, int32_t) noexcept override {}
+    };
+    int32_t blues = -1;
+    for (size_t i = 0; i < hk::dreamScales().size(); ++i) {
+        if (std::string(hk::dreamScales()[i].name) == "Blues") blues = static_cast<int32_t>(i);
+    }
+    CHECK(blues > 0);
+    hk::Dream dream;
+    Checked out;
+    out.dream = &dream;
+    hk::DreamSettings settings;
+    settings.density = 1.0f;
+    dream.start(0.0, 0, 5, settings);
+    double t = 0.0;
+    for (; t < 60.0; t += kBlock) dream.tick(t, settings, out);
+    settings.scale = blues;
+    for (; t < 180.0; t += kBlock) dream.tick(t, settings, out);  // a chord or more later
+    out.notes = out.outside = 0;
+    for (; t < 480.0; t += kBlock) dream.tick(t, settings, out);
+    // Blues on home: home, E flat, F, G flat, G, B flat, and the D the chords keep (from C).
+    const uint32_t onC = (1u << 0) | (1u << 2) | (1u << 3) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10);
+    const int32_t home = dream.home();
+    CHECK(dream.scale() == (((onC << home) | (onC >> (12 - home))) & 0xFFFu));
+    CHECK(out.notes > 20);
+    CHECK(out.outside == 0);
+}
+
+TEST_CASE("dream: a mood's drums keep its cycle, softly filled out when it is fuller") {
+    const int32_t mood = moodNamed("Keherwa Morning");
+    const hk::DreamMood& m = hk::dreamMoods()[static_cast<size_t>(mood)];
+    int32_t drums = -1;
+    for (int32_t v = 0; v < hk::Dream::kVoices; ++v) {
+        if (m.voices[static_cast<size_t>(v)].role == hk::DreamRole::Rhythm) drums = v;
+    }
+    CHECK(drums >= 0);
+    const auto strokes = [&](float density) {
+        hk::Dream dream;
+        Recorder out;
+        hk::DreamSettings settings;
+        settings.density = density;
+        dream.start(0.0, mood, 9, settings);
+        run(dream, settings, 120.0, out);
+        std::vector<double> at;
+        for (const auto& n : out.notes) {
+            if (n.voice == drums && n.midi != 36) at.push_back(n.at);
+        }
+        return at;
+    };
+    const std::vector<double> full = strokes(1.0f);
+    // Keherwa at 76 beats a minute, one stroke a beat, after the drone has come in.
+    CHECK(!full.empty());
+    CHECK(full.front() >= 7.9);
+    const double beat = 60.0 / 76.0;
+    for (size_t i = 1; i < full.size(); ++i) {
+        const double steps = (full[i] - full[i - 1]) / beat;
+        CHECK(std::abs(steps - std::round(steps)) < 0.05);
+    }
+    CHECK(strokes(0.0f).size() < full.size());
 }

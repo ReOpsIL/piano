@@ -46,6 +46,7 @@ enum LibrarySection: Hashable, Sendable {
         "Basses": "guitars.fill",
         "Drums": "metronome",
         "Reed Synths": "wind",
+        "World": "globe.asia.australia",
         "Particles": "sparkle",
         "Layers & Splits": "square.3.layers.3d",
         "Style Sets": "music.note.list",

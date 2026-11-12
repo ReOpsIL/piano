@@ -287,9 +287,11 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
 
     // ---- Temperament (a tonewheel organ's pitches are fixed by its gears) -----------------------
     {"temperament", "Temperament", "Tuning", "",
-     "Historical tuning. Older temperaments make some keys sweeter and others rougher. A stays put.",
-     0.0f, 6.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M | G,
-     "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just"},
+     "Historical tuning, or a scale's tuning from another tradition: maqam quarter tones, a raga's "
+     "intonation, gamelan slendro and pelog. Older temperaments make some keys sweeter and others "
+     "rougher; the others are tuned on the key below. A stays put.",
+     0.0f, 12.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M | G,
+     "Equal|Pyth.|Meantone|Werck.|Kirnb.|Vallotti|Just|Rast|Bayati|Sikah|Raga|Slendro|Pelog"},
     {"temperament_key", "Key", "Tuning", "",
      "The key the temperament is centred on: its sweetest key.",
      0.0f, 11.0f, 0.0f, kChoice | kRebuild, S::KeyModel, A | E | Y | P | M | G,

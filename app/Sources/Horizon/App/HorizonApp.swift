@@ -49,12 +49,19 @@ struct HorizonApp: App {
 final class HorizonAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor weak var model: HorizonModel?
 
+    @MainActor
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // `--write-icon PATH`: the icon as a PNG, for an app bundle. Quits before any window or audio.
+        let arguments = CommandLine.arguments
+        if let flag = arguments.firstIndex(of: "--write-icon"), flag + 1 < arguments.count {
+            exit(HorizonIcon.writePNG(to: URL(fileURLWithPath: arguments[flag + 1])) ? 0 : 1)
+        }
         NSApp.setActivationPolicy(.regular)
     }
 
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.applicationIconImage = HorizonIcon.render()
         if !HorizonLaunchOptions.staysInBackground { NSApp.activate() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             for window in NSApp.windows where window.title == "Horizon" {
@@ -81,7 +88,8 @@ final class HorizonAppDelegate: NSObject, NSApplicationDelegate {
 
     /// Draws the main window into a PNG at Retina size, from inside the app.
     @MainActor private static func snapshot(to path: String) {
-        guard let view = NSApp.windows.first(where: { $0.title == "Horizon" && $0.isVisible })?.contentView else { return }
+        guard let window = NSApp.windows.first(where: { $0.title == "Horizon" && $0.isVisible }),
+              let view = (window.attachedSheet ?? window).contentView else { return }
         let size = view.bounds.size
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

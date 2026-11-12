@@ -40,6 +40,7 @@ enum class DreamRole : uint8_t {
     Pad,      ///< Holds the chord, and moves with it.
     Drone,    ///< Holds home and its fifth, low, moving only with the key.
     Glints,   ///< Now and then holds one high note of the chord for a few seconds.
+    Rhythm,   ///< Plays the mood's cycle of strokes on hand drums (a tala, an iqa'), softly.
 };
 
 struct DreamVoice {
@@ -74,7 +75,60 @@ struct DreamMood {
      */
     float breathSeconds = 0.0f;
     float breathIn = 0.4f;  ///< The share of a breath spent breathing in.
+
+    // ---- Music of other traditions. The defaults leave every mood above exactly as it was. ----
+
+    /**
+     * A tuning from Temperament.h (a maqam's quarter tones, a raga's intonation, slendro or pelog),
+     * set on the dream's parts and centred on home while it plays; 0 leaves the parts' own.
+     */
+    int8_t temperament = 0;
+    /**
+     * Drone music, as a raga or a maqam is played: the pad holds home and its drone note throughout
+     * (no third, no chord changes), home never wanders, and a phrase may lean on a note a semitone
+     * from the drone, which is how these scales are heard.
+     */
+    bool still = false;
+    /** The drone's second note above home: 7 (Pa, the fifth), or 5 (Ma) for a raga without a fifth. */
+    int8_t droneStep = 7;
+    /**
+     * Semitones a degree of each mode moves by when a phrase comes down through it: a raga's
+     * descending form, or Rast's B half-flat that becomes B flat on the way down. 0 for none.
+     */
+    std::array<std::array<int8_t, 7>, 2> down{};
+    /** Degrees a long note of a phrase rests on (a raga's vadi and samvadi), a bit per degree; 0 for any. */
+    uint8_t dwell = 0;
+    /** The chance a phrase note is reached from a quick grace note a step above, as these traditions ornament. */
+    float grace = 0.0f;
+    /**
+     * A cycle of strokes for a Rhythm voice, one character a step: D a deep open stroke (dha, doum),
+     * d the same soft, T a high open stroke (na, tek), t the same soft, k a muted tap (ka), g the low
+     * drum alone (ge), and . a rest. Null for none.
+     */
+    const char* rhythm = nullptr;
+    float rhythmBpm = 0.0f;   ///< Beats a minute of the cycle.
+    int8_t stepsPerBeat = 1;  ///< Characters of `rhythm` to a beat.
+    /** Where its music comes from, for the page ("Hindustani raga"); empty for the moods above. */
+    const char* tradition = "";
+    /** Its cycle's name and length ("Keherwa, 8 beats"), empty with none. */
+    const char* cycle = "";
 };
+
+/**
+ * A scale that can take the place of a mood's own modes: the Western and jazz scales. Each has
+ * seven steps, as the dream's chords are built from every other step; a scale of five or six notes
+ * leaves the rest out of its phrases (`skip`). Eight-note scales (bebop, diminished) do not fit
+ * seven steps and are not offered.
+ */
+struct DreamScale {
+    const char* name;
+    const char* family;           ///< "Major and its modes", "Minor", "Pentatonic and blues", "Jazz".
+    std::array<int8_t, 7> steps;  ///< Semitones above home.
+    uint8_t skip = 0;             ///< Steps the phrases leave out, a bit per step.
+};
+
+/** The scales a player may choose; index 0 is the mood's own and has no steps. */
+std::span<const DreamScale> dreamScales() noexcept;
 
 std::span<const DreamMood> dreamMoods() noexcept;
 
@@ -126,6 +180,7 @@ struct DreamSettings {
     float density = 0.5f;   ///< 0 sparse .. 1 fuller: more loops, fewer silences.
     float minutes = 0.0f;   ///< Fades out and stops after this long; 0 goes on.
     uint32_t listen = 0;    ///< DreamListen flags.
+    int32_t scale = 0;      ///< A scale of dreamScales() in place of the mood's modes; 0 keeps them. Waits for a chord.
 };
 
 class Dream {
@@ -242,6 +297,18 @@ private:
     void dropPending(double from) noexcept;
 
     int32_t pitch(int32_t octave, int32_t degree) const noexcept;
+    /** The seven steps in use: the scale chosen, or the mood's mode for this piece. */
+    const std::array<int8_t, 7>& steps() const noexcept;
+    /** Steps the phrases leave out, of the scale in use. */
+    uint8_t skipSteps() const noexcept;
+    /** A chord of the steps in use on `degree` in `key`: its pitch classes and root. */
+    void chordOf(int32_t key, int32_t degree, uint32_t& notes, int32_t& root) const noexcept;
+    /** Where a phrase note sounds: its degree, its descending form, and the pad it must not rub against. */
+    int32_t phrasePitch(int32_t octave, const PhraseNote* notes, int32_t count, int32_t index) const noexcept;
+    /** The note of the next glint, as `glint` will play it. */
+    int32_t glintPitch(int32_t octave) const noexcept;
+    /** One stroke of the mood's cycle on a Rhythm voice. */
+    void stroke(int32_t voice, double at) noexcept;
     /** A phrase note's degree, moved up past a step the mood leaves out. The player's stay as played. */
     int32_t phraseDegree(int32_t degree, bool yours) const noexcept;
     int32_t avoidClash(int32_t midi) const noexcept;
@@ -251,7 +318,7 @@ private:
     void hold(int32_t voice, const int32_t* midi, int32_t count, float velocity, double at, double overlap) noexcept;
     void holdDrone(int32_t voice, double at) noexcept;
     void writePhrase(Loop& loop) noexcept;
-    void playNote(int32_t voice, const PhraseNote& n, double at) noexcept;
+    void playNote(int32_t voice, const Loop& loop, int32_t index, double at) noexcept;
     void evolve(Loop& loop) noexcept;
     /** Decides which notes of a loop's coming round are played. */
     void roll(Loop& loop) noexcept;
@@ -283,6 +350,9 @@ private:
     int32_t wander_ = 0;   ///< Semitones home has moved from the key asked for.
 
     int32_t key_ = 0;
+    int32_t scale_ = 0;    ///< The scale chosen, taken up at a chord as a key is.
+    double nextStroke_ = 0.0;  ///< When the cycle's next stroke is due.
+    int32_t strokeIndex_ = 0;
     int32_t degree_ = -1;  ///< The chord's degree, or -1 before the first.
     int32_t nextDegree_ = 0;  ///< Chosen a chord ahead, so it can be shown coming.
     int32_t awayFromHome_ = 0;

@@ -9,6 +9,8 @@ import Foundation
 ///     HK_DREAM=1             start playing as soon as audio runs
 ///     HK_SESSION=sleep       start in this session (focus, yoga, relax, meditate, sleep)
 ///     HK_SNAPSHOT=/path.png  after HK_SNAPSHOT_AFTER seconds (default 6), draw the window into this file
+///     HK_FLOW=1              show the Flow view; HK_SHEET=choose|scale opens that screen
+///     HK_MOOD=Yaman          play this mood
 enum HorizonLaunchOptions {
     static var isMuted: Bool { value("HK_MUTE") == "1" }
     static var staysInBackground: Bool { value("HK_BACKGROUND") == "1" }
@@ -16,6 +18,10 @@ enum HorizonLaunchOptions {
     static var startsPlaying: Bool { value("HK_DREAM") == "1" }
     static var session: Session? { value("HK_SESSION").flatMap(Session.init(rawValue:)) }
     static var snapshotPath: String? { value("HK_SNAPSHOT") }
+    /// HK_FLOW=1 shows the Flow view; HK_SHEET=choose or scale opens that screen; HK_MOOD=Yaman plays it.
+    static var showsFlow: Bool { value("HK_FLOW") == "1" }
+    static var sheet: String? { value("HK_SHEET") }
+    static var mood: String? { value("HK_MOOD") }
     static var snapshotDelay: Double { value("HK_SNAPSHOT_AFTER").flatMap(Double.init) ?? 6 }
 
     private static func value(_ key: String) -> String? {

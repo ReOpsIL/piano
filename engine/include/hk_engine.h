@@ -668,6 +668,10 @@ int32_t hk_engine_band_get_chart_chords(const hk_engine* engine, int32_t voicing
 typedef struct hk_dream_mood_info {
     const char* name;
     const char* description;
+    const char* tradition;  /**< Where its music comes from ("Hindustani raga"); "" for the first moods. */
+    const char* cycle;      /**< Its drum cycle ("Keherwa, 8 beats"), or "". */
+    int32_t temperament;    /**< The tuning its parts are given, an index of the temperament parameter; 0 for theirs. */
+    bool still;             /**< Drone music: no chord changes, and home never wanders. */
 } hk_dream_mood_info;
 
 typedef struct hk_dream_settings {
@@ -679,6 +683,7 @@ typedef struct hk_dream_settings {
     float a4_hz;         /**< Tuning of the dream's parts, 415..466; 440 is concert pitch. */
     float beat_hz;       /**< A binaural beat between the ears (headphones), or 0 for none. */
     uint32_t listen;     /**< hk_dream_listen flags: how it answers the player at the keyboard. */
+    int32_t scale;       /**< A scale (hk_dream_get_scale) in place of the mood's own; 0 keeps them. Waits for a chord. */
 } hk_dream_settings;
 
 /** How a dream answers the player at the keyboard; each is a flag of its own. */
@@ -700,7 +705,33 @@ typedef struct hk_dream_status {
     uint32_t scale_notes; /**< The mode in its key, as pitch classes; 0 if not playing. */
     int32_t home;        /**< Home now, 0 (C) to 11: it wanders to a neighbouring key and back. -1 if stopped. */
     float breath;        /**< In a mood that breathes, how full the lungs are, 0..1; -1 otherwise. */
+    int32_t mode;        /**< Which of its mood's two modes this piece plays in, 0 or 1. */
 } hk_dream_status;
+
+/** A scale a dream can play in place of its mood's own: the Western and jazz scales. */
+typedef struct hk_dream_scale_info {
+    const char* name;
+    const char* family;   /**< "Major and its modes", "Minor", "Pentatonic and blues", "Jazz"; "" for the mood's own. */
+    uint32_t notes;       /**< Its notes as semitones above home, a bit each (bit 0 is home); 0 for the mood's own. */
+} hk_dream_scale_info;
+
+int32_t hk_dream_scale_count(void);
+bool hk_dream_get_scale(int32_t index, hk_dream_scale_info* out);
+
+/** One step of the scale a dream plays, at its true pitch. */
+typedef struct hk_dream_degree {
+    int32_t semitones;   /**< Above home, as a keyboard has it (0..12). */
+    float cents;         /**< Above home as tuned: Rast's third is 350. */
+    float down_cents;    /**< Coming down through it; equal to `cents` unless the step changes. */
+    bool skipped;        /**< Left out of the phrases (a five-note scale). */
+    bool dwell;          /**< A note the phrases rest on. */
+} hk_dream_degree;
+
+/**
+ * The seven steps of `mood`'s mode `mode` (0 or 1), or of `scale` when it is not 0, with the mood's
+ * tuning. Returns how many were written. Any thread.
+ */
+int32_t hk_dream_get_degrees(int32_t mood, int32_t mode, int32_t scale, hk_dream_degree* out, int32_t capacity);
 
 int32_t hk_dream_mood_count(void);
 bool hk_dream_get_mood(int32_t index, hk_dream_mood_info* out);

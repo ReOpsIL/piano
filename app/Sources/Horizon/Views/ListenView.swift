@@ -5,14 +5,29 @@ import SwiftUI
 /// controls. Mock: docs/world-dream-app.md, "The screens", screen 1.
 struct ListenView: View {
     @Environment(HorizonModel.self) private var model
+    @AppStorage("showsFlow") private var showsFlow = false
+    @State private var sheet: Sheet?
+
+    /// The screens that open over the window.
+    enum Sheet: String, Identifiable {
+        case choose, scale
+        var id: String { rawValue }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HeaderBar()
+            HeaderBar(showsFlow: Binding(get: { showsFlow || HorizonLaunchOptions.showsFlow }, set: { showsFlow = $0 }),
+                      sheet: $sheet)
             Divider().overlay(Palette.hairline)
             HStack(alignment: .center, spacing: 44) {
-                ScaleCircle(dream: model.dream)
-                    .frame(minWidth: 300, maxWidth: 440)
+                Group {
+                    if showsFlow || HorizonLaunchOptions.showsFlow {
+                        FlowView()
+                    } else {
+                        ScaleCircle(dream: model.dream)
+                    }
+                }
+                .frame(minWidth: 300, maxWidth: 440)
                 NowPlaying()
                     .frame(maxWidth: 560, alignment: .leading)
             }
@@ -23,6 +38,13 @@ struct ListenView: View {
             SettingsBar()
         }
         .background(LinearGradient(colors: [Palette.backgroundTop, Palette.backgroundBottom], startPoint: .top, endPoint: .bottom))
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .choose: ChooseView().environment(model)
+            case .scale: ScaleView().environment(model)
+            }
+        }
+        .onAppear { if let opening = HorizonLaunchOptions.sheet { sheet = Sheet(rawValue: opening) } }
         .overlay(alignment: .top) {
             if let problem = model.problem {
                 Text(problem)
@@ -40,6 +62,8 @@ struct ListenView: View {
 
 private struct HeaderBar: View {
     @Environment(HorizonModel.self) private var model
+    @Binding var showsFlow: Bool
+    @Binding var sheet: ListenView.Sheet?
 
     var body: some View {
         HStack(spacing: 18) {
@@ -51,7 +75,16 @@ private struct HeaderBar: View {
             Spacer()
             SessionPicker()
             Spacer()
-            Color.clear.frame(width: 130, height: 1)
+            HStack(spacing: 8) {
+                Button("Choose") { sheet = .choose }
+                    .buttonStyle(.capsule)
+                    .help("Every mood, by tradition, with ragas by time of day")
+                Button("Scale") { sheet = .scale }
+                    .buttonStyle(.capsule)
+                    .help("The scale playing, each note at its true pitch, and another scale to choose")
+                LedToggle(title: "Flow", symbol: "sparkles", isOn: showsFlow) { showsFlow.toggle() }
+                    .help(showsFlow ? "Back to the scale circle" : "The sound and the notes as moving light")
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 52)
@@ -89,10 +122,11 @@ private struct NowPlaying: View {
         let dream = model.dream
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(model.session.title.uppercased()) · DREAM MOOD")
+                Text(([model.session.title, dream.mood?.tradition.isEmpty == false ? dream.mood!.tradition : "Dream mood"]
+                      + (dream.mood?.cycle.isEmpty == false ? [dream.mood!.cycle] : [])).joined(separator: " · ").uppercased())
                     .font(Typography.groupLabel)
                     .tracking(Typography.groupTracking)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Tradition.of(dream.mood).colour)
                 Text(dream.mood?.name ?? "Dream")
                     .font(.system(size: 56, weight: .regular, design: .serif))
                     .foregroundStyle(Palette.textPrimary)
@@ -210,8 +244,9 @@ private struct ComingUp: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.textTertiary)
                 }
+                let scale = TrueScale(dream: model.dream)
                 ForEach(Array(next.enumerated()), id: \.offset) { index, note in
-                    Text(ScaleCircle.noteNames[((note % 12) + 12) % 12])
+                    Text(NoteName.tuned(home: scale.home, cents: scale.cents(ofMIDI: note)))
                         .font(.system(size: 13, weight: index == 0 ? .semibold : .regular))
                         .foregroundStyle(index == 0 ? Palette.accentHot : Palette.textPrimary.opacity(1 - Double(index) * 0.15))
                         .padding(.horizontal, 12)

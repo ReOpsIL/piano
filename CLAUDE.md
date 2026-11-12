@@ -91,6 +91,12 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
     in `Engine::dispatch`, which remembers the note each key sounds so its release matches.
     With no one playing, a piece must render exactly as before (keep `roll`'s random draws).
+  - World moods (for Horizon, also in Hammerklavier's Dream): a mood's fields after `breathIn` default
+    to the first fourteen moods' behaviour, and those must render byte for byte as before (null-test
+    `hk_render --dream` against a build from before; draw no random numbers in a path the old moods
+    take). `temperament` (a world tuning from `model/Temperament`, set on the dream's parts on home),
+    `still` (drone music), `droneStep`, `down`, `dwell`, `grace`, and `rhythm` for a `Rhythm` voice.
+    `dreamScales()` are the Western and jazz scales a player may choose in place of a mood's own.
   - An intro and a tag (`BandSettings::intro`, `ending`) move `bar_` in `endBar` past
     `followingBar`, so they stay out of a lesson and of marked bars (`Band::arranges`), whose plans
     count on `followingBar` alone. With both off the band plays exactly as before.
@@ -149,9 +155,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   initialisers stay internal). Nothing here may read Hammerklavier's settings or debug options:
   the app passes them in (`AudioHost.isMuted`, `DreamModel.exportFolder`).
 - `app/Sources/Horizon/`: the world-music listening app (plan: `docs/world-dream-app.md`). A window
-  (`ListenView`: sessions, `ScaleCircle`, transport) and a menu bar player, over `HorizonModel`,
-  which owns the audio host, an engine and a `DreamModel`. `Session` lists the moods each session
-  offers by name. `swift run Horizon`; debug switches in `HorizonLaunchOptions`.
+  (`ListenView`: sessions, `ScaleCircle` at true pitch, transport, the `FlowView` switch) with the
+  `ChooseView` (traditions, ragas by time of day) and `ScaleView` sheets, and a menu bar player,
+  over `HorizonModel`, which owns the audio host, an engine and a `DreamModel`. `Session` lists the
+  moods each session offers by name; `Catalog` holds the traditions, raga times and note names.
+  `HorizonIcon` draws the Dock icon. `scripts/run_horizon.sh`; debug switches in `HorizonLaunchOptions`.
 - `app/Sources/Hammerklavier/`
   - `Engine/`: `EngineHandle` wraps every C call; `EngineController` is the main-actor hub.
     Every UI change to a sound goes through `setValue`, which records it in `EditHistory` (undo,

@@ -553,6 +553,22 @@ constexpr auto kGClavinetWah = std::to_array<V>({{"modal_type", 8}, {"modal_hard
 constexpr auto kGMutedClavinet = std::to_array<V>({{"modal_type", 8}, {"modal_hardness", 0.45f}, {"modal_decay", 0.4f}, {"modal_position", 0.4f}, {"reverb_mix", 0.06f}});
 constexpr auto kGSpringHarp = std::to_array<V>({{"modal_type", 7}, {"modal_hardness", 0.7f}, {"modal_position", 0.2f}, {"reverb_type", 3}, {"reverb_mix", 0.4f}, {"volume", -5.5f}});
 constexpr auto kGZither = std::to_array<V>({{"modal_type", 9}, {"modal_hardness", 0.8f}, {"modal_position", 0.12f}, {"reverb_mix", 0.2f}, {"volume", -4}});
+// ---- World: sounds for the dream's ragas, maqamat, gamelan and koto, made from the instruments
+// above. The tanpura and the shruti box are synth drones in their place (the tanpura's buzzing bridge
+// is not modelled), the oud is the classical guitar plucked hard by the bridge, not a fretless model,
+// and the hand drums are the drum kit's congas and bass drum, tuned and played softly.
+constexpr auto kWTanpura = std::to_array<V>({{"synth_wave1", 0}, {"synth_wave2", 0}, {"synth_osc2_semitones", 12}, {"synth_osc2_mix", 0.35f}, {"synth_detune", 3}, {"synth_unison", 2}, {"synth_spread", 5}, {"synth_cutoff", 1900}, {"synth_resonance", 0.35f}, {"synth_key_track", 0.6f}, {"synth_filter_env", 0}, {"synth_attack", 0.9f}, {"synth_decay", 1}, {"synth_sustain", 1}, {"synth_release", 3.5f}, {"synth_lfo_rate", 0.25f}, {"synth_lfo_filter", 0.2f}, {"synth_vintage", 0.3f}, {"reverb_mix", 0.3f}, {"reverb_size", 0.6f}, {"volume", -6}});
+constexpr auto kWShrutiBox = std::to_array<V>({{"synth_wave1", 1}, {"synth_wave2", 1}, {"synth_pulse_width", 0.32f}, {"synth_osc2_mix", 0.5f}, {"synth_detune", 6}, {"synth_cutoff", 1400}, {"synth_key_track", 0.6f}, {"synth_filter_env", 0}, {"synth_attack", 0.6f}, {"synth_sustain", 1}, {"synth_release", 2}, {"synth_tremolo", 0.08f}, {"synth_lfo_rate", 0.4f}, {"reverb_mix", 0.3f}, {"reverb_size", 0.55f}, {"volume", -7}});
+constexpr auto kWBambooFlute = std::to_array<V>({{"synth_wave1", 3}, {"synth_wave2", 2}, {"synth_osc2_mix", 0.18f}, {"synth_osc2_semitones", 12}, {"synth_noise", 0.12f}, {"synth_cutoff", 2600}, {"synth_filter_env", 0}, {"synth_attack", 0.12f}, {"synth_decay", 0.6f}, {"synth_sustain", 0.85f}, {"synth_release", 0.6f}, {"synth_vibrato", 0.1f}, {"synth_lfo_rate", 4.6f}, {"synth_lfo_delay", 0.9f}, {"reverb_mix", 0.38f}, {"reverb_size", 0.6f}, {"volume", -3}});
+constexpr auto kWOud = std::to_array<V>({{"guitar_type", 0}, {"guitar_position", 0.12f}, {"guitar_touch", 0.8f}, {"guitar_decay", 0.55f}, {"guitar_body", 0.95f}, {"guitar_knock", 0.7f}, {"guitar_air", 0.35f}, {"guitar_noise", 0.1f}, {"reverb_mix", 0.22f}, {"reverb_size", 0.45f}});
+constexpr auto kWKoto = std::to_array<V>({{"modal_type", 7}, {"modal_hardness", 0.75f}, {"modal_position", 0.12f}, {"modal_decay", 0.9f}, {"modal_noise", 0.25f}, {"reverb_mix", 0.3f}, {"volume", -4}});
+constexpr auto kWSaron = std::to_array<V>({{"modal_type", 3}, {"modal_hardness", 0.55f}, {"modal_position", 0.45f}, {"modal_decay", 1.6f}, {"modal_noise", 0.2f}, {"reverb_mix", 0.3f}, {"volume", -3}});
+constexpr auto kWBonang = std::to_array<V>({{"modal_type", 6}, {"modal_hardness", 0.4f}, {"modal_position", 0.5f}, {"modal_decay", 0.9f}, {"modal_body", 0.6f}, {"reverb_mix", 0.3f}, {"volume", -4}});
+constexpr auto kWGong = std::to_array<V>({{"modal_type", 6}, {"modal_hardness", 0.15f}, {"modal_position", 0.6f}, {"modal_decay", 3.5f}, {"modal_noise", 0.05f}, {"reverb_mix", 0.4f}, {"reverb_size", 0.7f}, {"volume", -8}});
+constexpr auto kWSingingBowl = std::to_array<V>({{"modal_type", 6}, {"modal_hardness", 0.08f}, {"modal_position", 0.35f}, {"modal_decay", 4}, {"modal_noise", 0}, {"modal_tremolo", 0.25f}, {"modal_tremolo_rate", 1.5f}, {"reverb_mix", 0.4f}, {"reverb_size", 0.7f}, {"volume", -7}});
+constexpr auto kWHandDrums = std::to_array<V>({{"drum_kit", 5}, {"drum_tune", -2}, {"drum_ring", 0.9f}, {"drum_hardness", 0.2f}, {"reverb_mix", 0.18f}});
+constexpr auto kWTablaTones = std::to_array<V>({{"drum_kit", 2}, {"drum_tune", 4}, {"drum_ring", 1.8f}, {"drum_hardness", 0.35f}, {"reverb_mix", 0.2f}});
+constexpr auto kWFrameDrums = std::to_array<V>({{"drum_kit", 5}, {"drum_tune", -6}, {"drum_ring", 1.3f}, {"drum_hardness", 0.1f}, {"reverb_mix", 0.22f}});
 constexpr auto kGSantur = std::to_array<V>({{"modal_type", 9}, {"modal_hardness", 0.7f}, {"modal_position", 0.2f}, {"modal_decay", 0.8f}, {"reverb_mix", 0.24f}, {"volume", -4}});
 constexpr auto kGDampedCimbalom = std::to_array<V>({{"modal_type", 10}, {"modal_hardness", 0.5f}, {"modal_decay", 0.4f}, {"modal_damping", 1}, {"reverb_mix", 0.14f}});
 constexpr auto kGRainonGlass = std::to_array<V>({{"particle_source", 2}, {"particle_density", 60}, {"particle_size", 40}, {"particle_spread", 30}, {"particle_scatter", 1}, {"particle_fade", 1.4f}, {"reverb_mix", 0.4f}});
@@ -1117,6 +1133,19 @@ constexpr std::array kPresets = std::to_array<Preset>({
     T("Jazz Accordion Trio", "Reed Synths", "Dark reeds over a walking bass.", "accordion,jazz,trio,walking,split", kSynth, "Jazz Cassotto", kVJazzAccordionTrio, kLJazzAccordionTrio),
     T("Accordion & Vibes", "Reed Synths", "The classic jazz doubling.", "accordion,jazz,vibes,layer", kSynth, "Modern Jazz Accordion", kNoChange, kLAccordionVibes),
     T("Gypsy Accordion & Guitar", "Reed Synths", "Quick reeds and a strummed rhythm.", "accordion,jazz,manouche,guitar,layer", kSynth, "Gypsy Swing", kVGypsyAccordionGuitar, kLGypsyAccordionGuitar),
+    // ---- World: for the dream's ragas, maqamat, gamelan and koto (see kWTanpura for what each is).
+    P("Tanpura Drone", "World", "A drone in the tanpura's place: home and its octave, slowly shimmering. A synth; the buzzing bridge is not modelled.", "world,drone,india,tanpura,raga", kSynth, kWTanpura),
+    P("Shruti Box", "World", "Reeds held under a raga or a song: soft and even.", "world,drone,india,reed,harmonium", kSynth, kWShrutiBox),
+    P("Bamboo Flute", "World", "Breathy and soft with a late vibrato, after the bansuri and the ney.", "world,flute,india,arabic,bansuri,ney,breath", kSynth, kWBambooFlute),
+    P("Oud", "World", "Strings plucked hard by the bridge, short and woody: an oud's colour on the classical guitar model.", "world,plucked,arabic,oud", kGuitar, kWOud),
+    P("Koto", "World", "Strings plucked close to the bridge, with a bright edge.", "world,plucked,japan,koto", kModal, kWKoto),
+    P("Gamelan Saron", "World", "Bronze keys struck with a mallet, ringing long.", "world,gamelan,bronze,metallophone,java,bali", kModal, kWSaron),
+    P("Gamelan Bonang", "World", "Small kettle gongs in a row: round and humming.", "world,gamelan,bronze,gong,java,bali", kModal, kWBonang),
+    P("Gong Ageng", "World", "The great gong that closes a gamelan's cycle: low, soft and very long.", "world,gamelan,gong,bronze,low", kModal, kWGong),
+    P("Singing Bowl", "World", "A metal bowl struck softly, beating slowly as it rings.", "world,bowl,bell,meditation,tibet", kModal, kWSingingBowl),
+    P("Hand Drums", "World", "Open and muted strokes on hand drums, soft and dry.", "world,drums,hand,percussion", kDrums, kWHandDrums),
+    P("Tabla Tones", "World", "Small drums tuned high and left to ring, in the tabla's place.", "world,drums,india,tabla,percussion", kDrums, kWTablaTones),
+    P("Frame Drums", "World", "Deep, loose skins played with the fingers, after the riq and the def.", "world,drums,arabic,frame,percussion", kDrums, kWFrameDrums),
     P("Stardust", "Particles", "Sparse bell glints rising into a long room.", "particles,granular,bell,ambient,sparkle", kParticles, kPartStardust),
     P("Frozen Bells", "Particles", "Long slow bell grains that hang in the air.", "particles,granular,bell,ambient", kParticles, kPartBells),
     P("Glass Rain", "Particles", "Dense, fast glass particles across the stereo field.", "particles,granular,glass,bright", kParticles, kPartGlassRain),
