@@ -185,6 +185,9 @@ final class DreamModel {
     private(set) var chordRoot = -1
     /// The mode in its key, as pitch classes.
     private(set) var scaleNotes: UInt32 = 0
+    /// Its chord, phrase and what comes next as notes, for the chord name and the fretboard. Set
+    /// only when it changes, so they redraw as a note or chord begins, not every poll.
+    private(set) var nowPlaying = DreamNotes()
 
     /// What it plays now and next, read every poll for the timeline. Not observed: the timeline
     /// redraws itself every frame, and nothing else should.
@@ -408,8 +411,12 @@ final class DreamModel {
             events = Array(eventBuffer.prefix(count))
             eventsClock = now
             eventsReadAt = Date()
-        } else if !events.isEmpty {
-            events = []
+            let reading = DreamNotes.read(events: events, now: now, chordRoot: chordRoot, chordNotes: chordNotes,
+                                          upcomingCount: FretboardModel.upcomingCount)
+            if nowPlaying != reading { nowPlaying = reading }
+        } else {
+            if !events.isEmpty { events = [] }
+            if nowPlaying != DreamNotes() { nowPlaying = DreamNotes() }
         }
     }
 

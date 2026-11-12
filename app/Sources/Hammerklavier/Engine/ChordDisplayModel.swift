@@ -8,6 +8,9 @@ import Observation
 /// time, and naming what remains would flicker through intervals. So the name
 /// only changes when a note is added. It then stays until the next chord,
 /// dimming a few seconds after the keys and the sustain pedal are released.
+///
+/// While a dream plays and no key is held, it names the dream's chord instead. Every change of
+/// that is a new chord, since the dream changes chords outright rather than lifting fingers.
 @MainActor
 @Observable
 final class ChordDisplayModel {
@@ -22,12 +25,15 @@ final class ChordDisplayModel {
     private static let holdTime: TimeInterval = 4
 
     /// Called by the monitoring poll with the keys held right now.
-    func update(held: [Bool], sustain: Bool, now: Date) {
+    /// - Parameter dream: the chord a dream plays, named when no key is held; empty when none plays.
+    func update(held: [Bool], sustain: Bool, dream: [Int] = [], now: Date) {
         var notes: Set<Int> = []
         for (index, isHeld) in held.enumerated() where isHeld { notes.insert(index + HammerklavierKeys.first) }
+        let isDream = notes.isEmpty && !dream.isEmpty
+        if isDream { notes = Set(dream) }
 
         if notes != previous {
-            let addedNote = !notes.isSubset(of: named) || (previous.isEmpty && !notes.isEmpty)
+            let addedNote = isDream || !notes.isSubset(of: named) || (previous.isEmpty && !notes.isEmpty)
             if addedNote, let name = ChordNamer.name(of: Array(notes)) {
                 chord = name
                 named = notes

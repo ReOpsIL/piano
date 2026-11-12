@@ -40,6 +40,9 @@ enum FretboardSettings {
 /// Chords: the grip of the chord held. As with the chord name, letting go of notes one at a time is
 /// not a new chord, so the grip changes only when a note is added. A take with chord names shows
 /// the next one.
+///
+/// While a dream plays and no key is held, it shows the dream instead: its phrase as the line and
+/// its next certain notes, or the pad's chord as a grip with the next chord named.
 @MainActor
 @Observable
 final class FretboardModel {
@@ -73,8 +76,10 @@ final class FretboardModel {
     ///   - notes: MIDI notes held now.
     ///   - upcoming: the take's next notes, or empty when none is playing.
     ///   - nextChord: the take's next chord name, if any.
+    ///   - everyChangeIsNew: the notes are a dream's, which changes chord outright: in Chords mode
+    ///     a chord with fewer notes is a new chord too, not fingers lifting.
     func update(notes: [Int], upcoming upcomingNotes: [Int], nextChord: String?, mode: FretboardMode,
-                tuning: Tuning, frets: Int) {
+                tuning: Tuning, frets: Int, everyChangeIsNew: Bool = false) {
         let settings = "\(mode.rawValue)|\(tuning.id)|\(frets)"
         if settings != signature {
             signature = settings
@@ -110,7 +115,7 @@ final class FretboardModel {
         case .chords:
             guard changed else { return }
             let held = Set(notes)
-            let added = !held.isSubset(of: gripNotes) || (previousNotes.isEmpty && !notes.isEmpty)
+            let added = everyChangeIsNew || !held.isSubset(of: gripNotes) || (previousNotes.isEmpty && !notes.isEmpty)
             guard added, notes.count >= 2 else { return }
             let gripFrets = min(frets, 15)
             let key = "\(Set(notes.map { $0 % 12 }).sorted())|\(notes[0] % 12)|\(hand ?? 0)|\(tuning.id)|\(gripFrets)"

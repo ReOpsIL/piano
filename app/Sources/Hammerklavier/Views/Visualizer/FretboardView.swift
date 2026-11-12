@@ -57,9 +57,11 @@ struct FretboardView: View {
         .onChange(of: controller.keyboard.held, initial: true) { refresh() }
         .onChange(of: controller.take.isPlaying) { refresh() }
         .onChange(of: "\(savedMode)|\(savedTuning)|\(savedFrets)") { refresh() }
+        .onChange(of: controller.dream.nowPlaying) { refresh() }
     }
 
-    /// Reads what is held and what the take plays next, and brings the model up to date.
+    /// Reads what is held and what the take plays next, and brings the model up to date. With no
+    /// key held while a dream plays, what the dream plays.
     private func refresh() {
         let mode = FretboardSettings.mode(savedMode)
         guard mode != .off else { return }
@@ -78,8 +80,20 @@ struct FretboardView: View {
                 nextChord = FretboardModel.nextChord(in: score, after: units)
             }
         }
+        let dream = controller.dream.nowPlaying
+        let followsDream = notes.isEmpty && controller.dream.isPlaying && !controller.take.isPlaying
+        if followsDream {
+            if mode == .solo {
+                notes = dream.phrase
+                upcoming = dream.phraseNext
+            } else {
+                notes = dream.chord
+                nextChord = dream.nextChord
+            }
+        }
         model.update(notes: notes, upcoming: upcoming, nextChord: nextChord, mode: mode,
-                     tuning: FretboardSettings.tuning(savedTuning), frets: FretboardSettings.frets(savedFrets))
+                     tuning: FretboardSettings.tuning(savedTuning), frets: FretboardSettings.frets(savedFrets),
+                     everyChangeIsNew: followsDream)
     }
 }
 
