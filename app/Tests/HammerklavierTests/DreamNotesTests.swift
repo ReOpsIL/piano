@@ -60,14 +60,14 @@ final class DreamNotesTests: XCTestCase {
     func testTheChordDisplayNamesTheDreamUntilAKeyIsHeld() {
         let display = ChordDisplayModel()
         let none = [Bool](repeating: false, count: 88)
-        display.update(held: none, sustain: false, dream: [51, 55, 58, 62], now: Date())
+        display.update(held: none, sustain: false, playing: [51, 55, 58, 62], now: Date())
         XCTAssertEqual(display.chord?.name, "E♭maj7")
         // Fewer notes from the dream is a new chord, not fingers lifting.
-        display.update(held: none, sustain: false, dream: [51, 55, 58], now: Date())
+        display.update(held: none, sustain: false, playing: [51, 55, 58], now: Date())
         XCTAssertEqual(display.chord?.name, "E♭")
         var held = none
         for note in [57, 60, 64] { held[note - HammerklavierKeys.first] = true }
-        display.update(held: held, sustain: false, dream: [51, 55, 58], now: Date())
+        display.update(held: held, sustain: false, playing: [51, 55, 58], now: Date())
         XCTAssertEqual(display.chord?.name, "Am")
     }
 }

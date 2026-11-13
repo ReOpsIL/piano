@@ -460,6 +460,44 @@ final class BandModel {
         chartChords.indices.last { chartChords[$0].bar <= bar }
     }
 
+    /// The chord the band plays now as notes, root lowest, for the chord name and the fretboard;
+    /// empty when stopped or counting in. The band plays on its own parts, so its chords never
+    /// show as keys held.
+    var playingChord: [Int] {
+        guard isPlaying, !isCountingIn else { return [] }
+        return DreamNotes.pitches(root: chordRoot, notes: chordNotes)
+    }
+
+    /// The name of the chord the band plays next, as the chart spells it, going round the marked
+    /// bars or back to the top; nil when stopped, ending, or when the next chord is the same one.
+    var nextChordName: String? {
+        guard isPlaying, !isEnding, let current = currentChartChord else { return nil }
+        var next = current + 1
+        if let loop, next >= chartChords.count || chartChords[next].bar > loop.upperBound {
+            next = chord(soundingAt: loop.lowerBound) ?? 0
+        } else if next >= chartChords.count {
+            next = 0
+        }
+        let name = chartChords[next].name
+        return name == chartChords[current].name ? nil : name
+    }
+
+    /// The chord of the chart being played, an index into `chartChords`: the one in this bar with
+    /// the notes sounding, or else the one the bar holds.
+    private var currentChartChord: Int? {
+        guard !chartChords.isEmpty else { return nil }
+        let sounds = { (index: Int) in
+            self.chartChords[index].root == self.chordRoot && self.chartChords[index].chordNotes == self.chordNotes
+        }
+        if let matching = chords(inBar: bar).last(where: sounds) { return matching }
+        // The band works each step out a moment early, so just before a bar line it already plays
+        // the next bar's first chord while the bar shown is still this one.
+        let following = loop.map { bar >= $0.upperBound ? $0.lowerBound : bar + 1 }
+            ?? (bar + 1 < bars.count ? bar + 1 : 0)
+        if let ahead = chords(inBar: following).first ?? chord(soundingAt: following), sounds(ahead) { return ahead }
+        return chord(soundingAt: bar)
+    }
+
     /// A click on a bar: sets the start of a loop, then its end. Another click clears it.
     func tapBar(_ index: Int) {
         if let current = loop {

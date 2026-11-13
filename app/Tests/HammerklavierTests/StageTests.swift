@@ -1,3 +1,4 @@
+import PianoEngine
 import XCTest
 @testable import Hammerklavier
 
@@ -400,6 +401,37 @@ final class BandModelTests: XCTestCase {
         for chart in band.builtInCharts {
             XCTAssertTrue(band.styles.contains { $0.name == chart.style }, chart.name)
         }
+    }
+
+    /// While the band plays, the chord name and the fretboard read its chord as notes, root lowest,
+    /// with the chart's next chord named, going round to the top at the end.
+    func testThePlayingChordAndTheNextOneReachTheFretboard() async throws {
+        let engine = try XCTUnwrap(EngineHandle(sampleRate: 48_000, maxBlockFrames: 256))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let band = BandModel()
+        band.attach(engine, directory: folder, presetIndex: { _ in nil })
+        band.setCustomChart("C | F G7")
+        band.setCountIn(0)
+        band.setTempo(160)
+        XCTAssertEqual(band.playingChord, [], "stopped, the band plays no chord")
+        XCTAssertNil(band.nextChordName)
+
+        band.togglePlay()
+        for _ in 0..<3000 where band.isStarting { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(band.isStarting)
+
+        var left = [Float](repeating: 0, count: 256), right = left
+        var seen: [String] = []
+        for _ in 0..<(48_000 * 4 / 256) {
+            hk_engine_render(engine.pointer, &left, &right, 256)
+            band.update(from: engine)
+            let reading = "\(band.playingChord)>\(band.nextChordName ?? "-")"
+            if !band.playingChord.isEmpty, seen.last != reading { seen.append(reading) }
+        }
+        band.stop()
+        XCTAssertEqual(Array(seen.prefix(4)), ["[48, 52, 55]>F", "[53, 57, 60]>G7", "[55, 59, 62, 65]>C", "[48, 52, 55]>F"])
     }
 
     func testAKeyCycleAndAChartsOwnStyle() {

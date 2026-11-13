@@ -630,7 +630,7 @@ final class EngineController {
         engine.readKeyStates(levels: &keyLevelBuffer, held: &keyHeldBuffer)
         keyboard.update(levels: keyLevelBuffer, held: keyHeldBuffer)
         chordDisplay.update(held: keyboard.held, sustain: snapshot.sustain_pedal > 0.5,
-                            dream: dream.nowPlaying.chord, now: now)
+                            playing: dream.isPlaying ? dream.nowPlaying.chord : band.playingChord, now: now)
 
         midi.update(eventCount: router.eventCount, now: now)
         pollTakes(engine: engine)
