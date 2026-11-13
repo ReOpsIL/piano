@@ -728,7 +728,8 @@ final class BandModel {
                                         count_in: Int32(saved.countIn), choruses: Int32(saved.choruses),
                                         comp_voicing: lesson.isOn ? Int32(lesson.voicing.rawValue) : 0,
                                         comp_rhythm: Int32(lesson.rhythm.rawValue),
-                                        intro: Int32(saved.intro ?? 0), ending: Int32(saved.ending ?? 0))
+                                        intro: Int32(saved.intro ?? 0), ending: Int32(saved.ending ?? 0),
+                                        lead: Int32(HK_BAND_LEAD_OFF.rawValue), seed: 1)
         hk_engine_band_set_settings(engine.pointer, &settings)
         hk_engine_band_set_balance(engine.pointer, balance / 30)
     }

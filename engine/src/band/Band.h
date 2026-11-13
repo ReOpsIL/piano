@@ -18,6 +18,7 @@
 #include <cstdint>
 
 #include "band/BandChart.h"
+#include "band/BandLead.h"
 #include "band/BandStyles.h"
 #include "band/CompLesson.h"
 #include "instruments/Instrument.h"
@@ -39,6 +40,12 @@ struct BandSettings {
     CompRhythm compRhythm = CompRhythm::OnTheChange;
     int32_t intro = 0;        ///< 0 straight in, 1 the chart's last four bars first.
     int32_t ending = 0;       ///< 0 the home chord, 1 a tag: the last four bars twice more, then it.
+    /**
+     * A soloist on the keys part: the head on the first time round (and the last, with Choruses
+     * set), solos between, the head's last bars in a tag. Off, the band plays exactly as before.
+     */
+    LeadMode lead = LeadMode::Off;
+    uint32_t seed = 1;        ///< Picks the tune and the solos; the same seed plays the same ones.
 };
 
 /** Where a comping lesson has got to, for drawing it. */
@@ -118,7 +125,9 @@ public:
     }
 
 private:
-    static constexpr int32_t kMaxEvents = 192;
+    static constexpr int32_t kMaxEvents = 384;
+    /** Times round the chart between heads, with no Choruses set: a head, then three of solos. */
+    static constexpr int32_t kHeadEvery = 4;
     static constexpr double kLookahead = 0.12;  ///< Beats ahead a step is worked out, so it can land early.
     static constexpr int32_t kNotes = 128;
 
@@ -159,6 +168,13 @@ private:
     void piano(char token, double at, double nextHit) noexcept;
     void voicePiano(const BandChord& chord) noexcept;
     bool hears(int32_t player) const noexcept { return (settings_.muted >> player & 1u) == 0; }
+    bool leadOn() const noexcept {
+        return settings_.lead > LeadMode::Off && settings_.lead < LeadMode::Count && !lessonOn();
+    }
+    /** What the lead does in the bar now being worked out, and its notes for it. */
+    void planLead() noexcept;
+    /** The left hand under the lead: a shell on the pianist's hit, or on a chord's first beat. */
+    void leadShell(const BandChord& chord, double at, double length, float velocity) noexcept;
     int32_t nearestBass(int32_t pitchClass, int32_t target) const noexcept;
     void fire(double position, Sink& sink) noexcept;
     /**
@@ -230,6 +246,7 @@ private:
     }
     int32_t introLeft_ = 0, tagsLeft_ = 0;
     bool tagging_ = false;
+    bool tagBars_ = false;  ///< In the tag's bars themselves, not the time round finished before them.
     bool crashNext_ = false;
     bool startPending_ = false;
 
@@ -242,6 +259,11 @@ private:
     uint32_t nextId_ = 1;
     std::array<std::array<uint32_t, kNotes>, kPlayers> owner_{};  ///< Which note holds a key down, or 0.
     uint32_t random_ = 0x2F6E2B1u;
+
+    BandLead lead_;
+    LeadSection leadSection_ = LeadSection::Rest;
+    float guitarLevel_ = 1.0f;  ///< Under a soloist the guitar comps a little softer.
+    std::array<LeadNote, BandLead::kMaxBarNotes> leadNotes_{};
 
     CompLesson lesson_;
     bool planning_ = false;   ///< The lesson has a plan.

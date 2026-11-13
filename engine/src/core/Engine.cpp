@@ -345,6 +345,11 @@ void Engine::setBandSettings(const BandSettings& settings, float tempo) noexcept
                            std::memory_order_relaxed);
     bandCompRhythm_.store(std::clamp(static_cast<int32_t>(settings.compRhythm), 0, static_cast<int32_t>(CompRhythm::Count) - 1),
                           std::memory_order_relaxed);
+    bandIntro_.store(std::clamp(settings.intro, 0, 1), std::memory_order_relaxed);
+    bandEnding_.store(std::clamp(settings.ending, 0, 1), std::memory_order_relaxed);
+    bandLead_.store(std::clamp(static_cast<int32_t>(settings.lead), 0, static_cast<int32_t>(LeadMode::Count) - 1),
+                    std::memory_order_relaxed);
+    bandSeed_.store(settings.seed, std::memory_order_relaxed);
 }
 
 void Engine::playBand() {
@@ -659,6 +664,10 @@ BandSettings Engine::readBandSettings() const noexcept {
     s.choruses = bandChoruses_.load(std::memory_order_relaxed);
     s.compVoicing = static_cast<CompVoicing>(bandCompVoicing_.load(std::memory_order_relaxed));
     s.compRhythm = static_cast<CompRhythm>(bandCompRhythm_.load(std::memory_order_relaxed));
+    s.intro = bandIntro_.load(std::memory_order_relaxed);
+    s.ending = bandEnding_.load(std::memory_order_relaxed);
+    s.lead = static_cast<LeadMode>(bandLead_.load(std::memory_order_relaxed));
+    s.seed = bandSeed_.load(std::memory_order_relaxed);
     return s;
 }
 

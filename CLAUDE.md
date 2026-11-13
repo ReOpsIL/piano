@@ -23,6 +23,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # eng
 scripts/stress_realtime.sh                # worst playing on a true audio thread, and at twice the load
 ./build/engine/hk_render --out x.wav --notes 60:0.7 --info   # offline render + physics diagnostics
 ./build/engine/hk_render --out d.wav --dream Sleep --length 600 --seed 3   # ten minutes of a dream
+./build/engine/hk_render --out l.wav --band "Swing Comp" --chart "AABA Major Form" --lead two --choruses 3 --tag --seed 3   # the band with a soloist
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
 scripts/screenshots.sh [DIR]              # every page, one patch per instrument, from a separate muted copy
 swift build                               # app + engine via SwiftPM
@@ -103,6 +104,12 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - An intro and a tag (`BandSettings::intro`, `ending`) move `bar_` in `endBar` past
     `followingBar`, so they stay out of a lesson and of marked bars (`Band::arranges`), whose plans
     count on `followingBar` alone. With both off the band plays exactly as before.
+  - `BandLead`: a soloist on the keys part (`BandSettings::lead`, two hands or one line, and `seed`),
+    for the world jazz app (plan: `docs/world-jazz-app.md`). The head is written once per chart and
+    seed and must come back note for note on the last chorus and in the tag, in any key; solos are
+    made a bar at a time. It draws only from its own random streams, and with the lead off the band
+    must render byte for byte as before (null-test `hk_render --band` against a build from before).
+    `TestLead` checks the head, the seeds, the chord tones on downbeats, the register and the rests.
   - `CompLesson`: learning to comp over the band. `Band` plans the lesson's hits two bars ahead
     (`followingBar` must go round as `endBar` does); with the piano unmuted its pianist plays exactly
     the planned hits, so what is shown is what plays (`TestComp` checks), and `Band::hearComp`

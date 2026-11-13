@@ -49,7 +49,10 @@ struct Options {
     std::string band, chart, guitar, bass, drums, keys;  ///< A style, a chart or a progression's name, and the patches.
     int bars = 0, key = 0, countIn = 0;
     uint32_t mute = 0;
-    float tempo = 0.0f, busy = 0.5f, guitarDb = -6.0f, bassDb = 0.0f;
+    float tempo = 0.0f, busy = 0.5f, guitarDb = -6.0f, bassDb = 0.0f, keysDb = -3.0f;
+    std::string lead;                   ///< "two" or "line": a soloist on the keys part.
+    int choruses = 0;                   ///< Times round before the band ends itself, 0 to stop after --bars.
+    bool intro = false, tag = false;
     std::string dream;                  ///< A dream's mood.
     double length = 180.0;              ///< Seconds of a dream to render.
     float density = 0.5f, timer = 0.0f, a4 = 440.0f, beat = 0.0f;
@@ -63,6 +66,7 @@ void usage() {
                  "                 [--param ID=VALUE]... [--pcm24] [--info]\n"
                  "       hk_render --out FILE.wav --band STYLE [--chart TEXT|NAME] [--bars N] [--tempo BPM] [--key N]\n"
                  "                 [--busy 0..1] [--guitar PATCH] [--bass PATCH] [--guitar-db DB] [--bass-db DB]\n"
+                 "                 [--keys PATCH] [--keys-db DB] [--lead two|line] [--seed N] [--choruses N] [--intro] [--tag]\n"
                  "       hk_render --out FILE.wav --dream MOOD [--length SEC] [--key N] [--density 0..1]\n"
                  "                 [--seed N] [--timer MIN] [--a4 HZ] [--beat HZ]\n");
 }
@@ -115,10 +119,15 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--bass") o.bass = next();
         else if (a == "--drums") o.drums = next();
         else if (a == "--keys") o.keys = next();
+        else if (a == "--lead") o.lead = next();
+        else if (a == "--choruses") o.choruses = std::atoi(next().c_str());
+        else if (a == "--intro") o.intro = true;
+        else if (a == "--tag") o.tag = true;
         else if (a == "--mute") o.mute = static_cast<uint32_t>(std::atoi(next().c_str()));
         else if (a == "--count-in") o.countIn = std::atoi(next().c_str());
         else if (a == "--guitar-db") o.guitarDb = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--bass-db") o.bassDb = static_cast<float>(std::atof(next().c_str()));
+        else if (a == "--keys-db") o.keysDb = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--param") {
             const std::string kv = next();
             const auto eq = kv.find('=');
@@ -237,6 +246,15 @@ int main(int argc, char** argv) {
         settings.busy = o.busy;
         settings.muted = o.mute;
         settings.countIn = o.countIn;
+        settings.lead = o.lead == "two" ? hk::LeadMode::TwoHands : o.lead == "line" ? hk::LeadMode::Line : hk::LeadMode::Off;
+        if (!o.lead.empty() && settings.lead == hk::LeadMode::Off) {
+            std::fprintf(stderr, "unknown lead '%s' (two or line)\n", o.lead.c_str());
+            return 2;
+        }
+        settings.seed = o.seed;
+        settings.choruses = std::max(o.choruses, 0);
+        settings.intro = o.intro ? 1 : 0;
+        settings.ending = o.tag ? 1 : 0;
         engine.setBandSettings(settings, tempo);
         const auto sound = [&](int32_t part, const std::string& wanted, const char* standard, float db) {
             if (!engine.applyPartPreset(part, presetIndex(wanted.empty() ? standard : wanted))) {
@@ -251,13 +269,19 @@ int main(int argc, char** argv) {
         sound(HK_PART_BAND_GUITAR, o.guitar, info.guitarPreset, o.guitarDb);
         sound(HK_PART_BAND_BASS, o.bass, info.bassPreset, o.bassDb);
         sound(HK_PART_BAND_DRUMS, o.drums, info.drumPreset, -5.0f);
-        sound(HK_PART_BAND_KEYS, o.keys, info.keysPreset, -3.0f);
+        sound(HK_PART_BAND_KEYS, o.keys, info.keysPreset, o.keysDb);
         engine.rebuildNow();
         engine.playBand();
-        const int32_t bars = o.bars > 0 ? o.bars : engine.bandBars();
-        // Half a beat early: the next bar is worked out just before it is due.
-        bandSeconds = (bars * info.beatsPerBar - 0.5) * 60.0 / tempo;
-        end = std::max(end, bandSeconds + info.beatsPerBar * 2.0 * 60.0 / tempo);
+        if (o.choruses > 0) {
+            // The band ends itself after its choruses, through an intro and a tag if asked.
+            const int32_t bars = o.choruses * engine.bandBars() + (o.intro ? 4 : 0) + (o.tag ? 8 : 0) + 2;
+            end = std::max(end, bars * info.beatsPerBar * 60.0 / tempo);
+        } else {
+            const int32_t bars = o.bars > 0 ? o.bars : engine.bandBars();
+            // Half a beat early: the next bar is worked out just before it is due.
+            bandSeconds = (bars * info.beatsPerBar - 0.5) * 60.0 / tempo;
+            end = std::max(end, bandSeconds + info.beatsPerBar * 2.0 * 60.0 / tempo);
+        }
     }
     if (!o.dream.empty()) {
         const auto moods = hk::dreamMoods();

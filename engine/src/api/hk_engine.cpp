@@ -450,6 +450,8 @@ void hk_engine_band_set_settings(hk_engine* engine, const hk_band_settings* sett
     s.compRhythm = static_cast<hk::CompRhythm>(std::clamp(settings->comp_rhythm, 0, static_cast<int32_t>(hk::CompRhythm::Count) - 1));
     s.intro = std::clamp(settings->intro, 0, 1);
     s.ending = std::clamp(settings->ending, 0, 1);
+    s.lead = static_cast<hk::LeadMode>(std::clamp(settings->lead, 0, static_cast<int32_t>(hk::LeadMode::Count) - 1));
+    s.seed = settings->seed;
     engine->engine.setBandSettings(s, settings->tempo);
 }
 

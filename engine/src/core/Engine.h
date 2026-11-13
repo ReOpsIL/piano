@@ -540,6 +540,8 @@ private:
     std::atomic<uint32_t> bandMuted_{0};
     std::atomic<int32_t> bandLoopFirst_{-1}, bandLoopLast_{-1}, bandCountIn_{0}, bandChoruses_{0};
     std::atomic<int32_t> bandCompVoicing_{0}, bandCompRhythm_{0};
+    std::atomic<int32_t> bandIntro_{0}, bandEnding_{0}, bandLead_{0};
+    std::atomic<uint32_t> bandSeed_{1};
     std::atomic<float> bandBalance_{0.0f};
     std::atomic<uint32_t> bandPartsWanted_{0};  ///< A bit per band part the last Play asked for.
     std::atomic<uint32_t> statBandChordNotes_{0}, statBandChordScale_{0};

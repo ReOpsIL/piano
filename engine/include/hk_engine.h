@@ -514,6 +514,13 @@ typedef struct hk_band_progression_info {
     const char* style;         /**< The style it sits best in. */
 } hk_band_progression_info;
 
+/** Who plays the tune, on the band's keys part. */
+typedef enum hk_band_lead {
+    HK_BAND_LEAD_OFF = 0,        /**< The keys comp, as always. */
+    HK_BAND_LEAD_TWO_HANDS = 1,  /**< A pianist: the tune and solos in the right hand, shells in the left. */
+    HK_BAND_LEAD_LINE = 2,       /**< One line and nothing under it, as vibes or a guitar would play. */
+} hk_band_lead;
+
 typedef struct hk_band_settings {
     int32_t style;
     float tempo;
@@ -531,6 +538,12 @@ typedef struct hk_band_settings {
     int32_t comp_rhythm;       /**< Its rhythm (hk_comp_rhythm). */
     int32_t intro;             /**< 0 straight in, 1 the chart's last four bars first. */
     int32_t ending;            /**< 0 the home chord, 1 a tag: the last four bars twice more, then it. */
+    /**
+     * A soloist on the keys part (hk_band_lead): the head on the first time round and, with
+     * choruses set, the last; solos between; the head's last bars in a tag.
+     */
+    int32_t lead;
+    uint32_t seed;             /**< Picks the tune and the solos: the same seed plays the same ones. */
 } hk_band_settings;
 
 typedef struct hk_band_status {

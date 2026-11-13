@@ -73,8 +73,10 @@ void Band::start(double beat) noexcept {
     introLeft_ = 0;
     tagsLeft_ = 0;
     tagging_ = false;
+    tagBars_ = false;
     crashNext_ = false;
     startPending_ = true;
+    leadSection_ = LeadSection::Rest;
     pianoCentre_ = 60;
     handFret_ = 5;
     lastBass_ = 36;
@@ -98,6 +100,7 @@ void Band::stop(Sink& sink) noexcept {
     endWanted_ = false;
     ending_ = false;
     tagging_ = false;
+    tagBars_ = false;
     lesson_.reset();
     planning_ = false;
 }
@@ -180,6 +183,7 @@ void Band::push(const Event& event) noexcept {
 
 void Band::note(int32_t player, int32_t midi, float velocity, double at, double length) noexcept {
     if (midi < 0 || midi >= kNotes) return;
+    if (player == kGuitar) velocity *= guitarLevel_;
     const uint32_t id = nextId_++;
     push({at, id, std::clamp(velocity, 0.05f, 1.0f), static_cast<int16_t>(midi), static_cast<uint8_t>(player), EventKind::On});
     if (length > 0.0) push({at + length, id, 0.0f, static_cast<int16_t>(midi), static_cast<uint8_t>(player), EventKind::Off});
@@ -330,6 +334,7 @@ void Band::walk(double at, const BandChord& chord, const BandChord& next, double
 void Band::beginBar() noexcept {
     const auto styles = bandStyles();
     const size_t index = static_cast<size_t>(std::clamp(settings_.style, 0, static_cast<int32_t>(styles.size()) - 1));
+    guitarLevel_ = leadOn() ? 0.85f : 1.0f;
     if (style_ != &styles[index]) {
         style_ = &styles[index];
         compCursor_ = nullptr;
@@ -357,6 +362,7 @@ void Band::beginBar() noexcept {
 
     if (startPending_) {
         startPending_ = false;
+        lead_.reset(settings_.seed, settings_.lead);
         countLeft_ = std::max(0, settings_.countIn);
         // From the loop's first bar, as endBar comes back to it: a bar the chart has.
         int32_t first = 0, last = 0;
@@ -385,6 +391,7 @@ void Band::beginBar() noexcept {
         if (bar_ == 0 && pass_ > 0) {
             --tagsLeft_;
             bar_ = chart_->bars - kArrangedBars;
+            tagBars_ = true;
         }
         return;
     }
@@ -407,6 +414,15 @@ void Band::beginBar() noexcept {
         lesson_.planEnding(barStart_, style_->beatsPerBar * 1.4, home, chart_->slots[0].name.data(),
                            settings_.compVoicing, pass_);
         planning_ = false;
+    } else if (leadOn() && hears(kKeys)) {
+        // The soloist's last note, over the band's last chord.
+        const double length = style_->beatsPerBar * 1.4;
+        const int32_t count = lead_.finish(home, at, length, leadNotes_);
+        for (int32_t i = 0; i < count; ++i) {
+            const LeadNote& n = leadNotes_[static_cast<size_t>(i)];
+            note(kKeys, n.midi, n.velocity, n.at, n.length);
+        }
+        if (settings_.lead == LeadMode::TwoHands) leadShell(home, at, length, 0.4f);
     } else if (hears(kKeys) && !style_->keys.empty()) {
         voicePiano(home);
         for (const int32_t midi : pianoNotes_) note(kKeys, midi, 0.62f, at, style_->beatsPerBar * 1.4);
@@ -449,7 +465,10 @@ void Band::playStep() noexcept {
     }
 
     if (changed || newBar) voicePiano(chord);
-    // In a lesson the pianist plays the lesson's hits instead (playLesson).
+    if (newBar && leadOn()) planLead();
+    const bool twoHands = leadOn() && settings_.lead == LeadMode::TwoHands && leadSection_ != LeadSection::Rest;
+    // In a lesson the pianist plays the lesson's hits instead (playLesson). Under a lead the keys
+    // play the tune, and a pianist's left hand keeps the comping in shells.
     if (!lessonOn() && keysLength_ > 0 && step_ < keysLength_ && hears(kKeys) && !isRest(keysBar_[step_])) {
         double nextHit = barStart_ + style_->beatsPerBar;
         for (int32_t s = step_ + 1; s < keysLength_; ++s) {
@@ -458,7 +477,15 @@ void Band::playStep() noexcept {
                 break;
             }
         }
-        piano(keysBar_[step_], at + std::max(0.0, late()), nextHit);
+        if (!leadOn() || (settings_.lead == LeadMode::TwoHands && leadSection_ == LeadSection::Rest)) {
+            piano(keysBar_[step_], at + std::max(0.0, late()), nextHit);
+        } else if (twoHands) {
+            const double hit = at + std::max(0.0, late());
+            leadShell(chord, hit, std::min(nextHit - hit, 1.6) * 0.8, keysBar_[step_] == 'C' ? 0.42f : 0.32f);
+        }
+    }
+    if (twoHands && style_->keys.empty() && changed && hears(kKeys)) {
+        leadShell(chord, at + std::max(0.0, late()), std::min(beatsLeft, 4.0) * 0.9, 0.36f);
     }
     if (drumBar_ != nullptr && hears(kDrums)) {
         // A fill leads into the top of the chart, from the end of the last bar.
@@ -609,6 +636,7 @@ void Band::endBar() noexcept {
         if (tagsLeft_ > 0) {
             --tagsLeft_;
             bar_ = chart_->bars - kArrangedBars;
+            tagBars_ = true;
         } else {
             bar_ = following;
             endWanted_ = true;  // the home chord, on the top
@@ -624,6 +652,7 @@ void Band::endBar() noexcept {
                 tagging_ = true;
                 tagsLeft_ = kTagRepeats - 1;
                 bar_ = chart_->bars - kArrangedBars;
+                tagBars_ = true;
             } else {
                 endWanted_ = true;
             }
@@ -719,6 +748,54 @@ void Band::tick(double beat, float tempo, const BandChart* chart, const BandSett
     }
     playLesson(position);
     fire(position, sink);
+}
+
+// ---- The lead ---------------------------------------------------------------------------------
+
+void Band::planLead() noexcept {
+    if (lead_.mode() != settings_.lead) lead_.reset(settings_.seed, settings_.lead);
+    LeadSection section = LeadSection::Head;
+    int32_t soloChorus = 0;
+    if (introLeft_ > 0) {
+        section = LeadSection::Rest;  // a pianist's intro, or a soloist waiting for the top
+    } else if (tagBars_) {
+        section = LeadSection::Head;  // the tag repeats the tune's last bars
+    } else if (settings_.choruses > 0) {
+        // The head, solos, and the head again on the last time round.
+        const bool head = pass_ == 0 || (settings_.choruses >= 2 && pass_ >= settings_.choruses - 1);
+        section = head ? LeadSection::Head : LeadSection::Solo;
+        soloChorus = std::max(0, pass_ - 1);
+    } else {
+        section = pass_ % kHeadEvery == 0 ? LeadSection::Head : LeadSection::Solo;
+        soloChorus = std::max(0, pass_ % kHeadEvery - 1);
+    }
+    leadSection_ = section;
+
+    LeadBar bar;
+    bar.start = barStart_;
+    bar.chartBar = chartBar_;
+    bar.section = section;
+    bar.soloChorus = soloChorus;
+    bar.swing = style_->stepsPerBeat == 2 ? (settings_.swing >= 0.0f ? settings_.swing : style_->swing) : 0.5;
+    bar.busy = settings_.busy;
+    bar.feel = settings_.feel;
+    bar.tempo = tempo_;
+    bar.held = leftSet_ ? &leftChord_ : nullptr;
+    // Planned whether heard or not, so a soloist unmuted comes back in its place in the tune.
+    const int32_t count = lead_.planBar(bar, *style_, *chart_, leadNotes_);
+    if (!hears(kKeys)) return;
+    for (int32_t i = 0; i < count; ++i) {
+        const LeadNote& n = leadNotes_[static_cast<size_t>(i)];
+        note(kKeys, n.midi, n.velocity, n.at, n.length);
+    }
+}
+
+void Band::leadShell(const BandChord& chord, double at, double length, float velocity) noexcept {
+    std::array<int32_t, 3> notes{};
+    const int32_t count = lead_.shell(chord, *style_, notes);
+    for (int32_t i = 0; i < count; ++i) {
+        note(kKeys, notes[static_cast<size_t>(i)], velocity * (0.92f + 0.16f * uniform()), at + 0.002 * static_cast<double>(i), length);
+    }
 }
 
 // ---- Comping lessons --------------------------------------------------------------------------
