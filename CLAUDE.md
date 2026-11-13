@@ -30,6 +30,7 @@ swift test                                # Swift unit tests (chord naming, set 
 swift run -c release Hammerklavier        # launch the app
 scripts/run_horizon.sh [--debug] [--console] [--no-launch]   # build build/Horizon.app and open it
 scripts/horizon_screenshots.sh [DIR]      # every section of Horizon, from muted copies (build/screenshots/horizon)
+scripts/package_horizon.sh 0.1.0          # build/release/Horizon-*.dmg (package_release.sh --product Horizon)
 swift test --filter HorizonControlsTests  # every Horizon control, heard in rendered audio
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 scripts/package_release.sh 1.0.0          # build/release/*.dmg for itch.io (--pkg, --universal, --push; --help)

@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 #
-# Packages Hammerklavier for download (itch.io or anywhere else): builds the app, then wraps it in
-# a disk image with an Applications shortcut, and optionally an installer package. With a
-# Developer ID it also notarizes, so players can open it with a double-click; without one, the
-# disk image carries instructions for opening an app from an unidentified developer.
+# Packages Hammerklavier (or Horizon, the world-music listening app) for download (itch.io or
+# anywhere else): builds the app, then wraps it in a disk image with an Applications shortcut,
+# and optionally an installer package. With a Developer ID it also notarizes, so players can open
+# it with a double-click; without one, the disk image carries instructions for opening an app
+# from an unidentified developer.
 #
 # Usage: scripts/package_release.sh [options] [VERSION]
 #   VERSION                 e.g. 1.0.0 (default: 1.0.0)
+#   --product NAME          Hammerklavier or Horizon (default: $PRODUCT, else Hammerklavier);
+#                           scripts/package_horizon.sh is the same with Horizon
 #   --universal             build for Apple silicon and Intel (default: this Mac's architecture)
 #   --pkg                   also make an installer package that puts the app in /Applications
 #   --push USER/GAME        upload the disk image to itch.io with butler, on the "mac" channel
-#   --skip-build            package the existing build/Hammerklavier.app as it is
+#   --skip-build            package the existing build/PRODUCT.app as it is
 #
 # Signing and notarization (optional, needs a paid Apple Developer account):
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)"
@@ -18,11 +21,11 @@
 #   NOTARY_PROFILE=hammerklavier    a keychain profile made once with
 #       xcrun notarytool store-credentials hammerklavier --apple-id you@example.com --team-id TEAMID
 #
-# Output: build/release/Hammerklavier-VERSION-macOS.dmg (and .pkg)
+# Output: build/release/PRODUCT-VERSION-macOS.dmg (and .pkg)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PRODUCT="Hammerklavier"
+PRODUCT="${PRODUCT:-Hammerklavier}"
 VERSION="1.0.0"
 ARCHS="$(uname -m)"
 MAKE_PKG=0
@@ -31,6 +34,7 @@ SKIP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --product) PRODUCT="${2:?--product needs Hammerklavier or Horizon}"; shift ;;
         --universal) ARCHS="arm64 x86_64" ;;
         --pkg) MAKE_PKG=1 ;;
         --push) PUSH_TARGET="${2:?--push needs USER/GAME}"; shift ;;
@@ -41,6 +45,17 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+case "$PRODUCT" in
+    Hammerklavier)
+        USING="Playing: plug in a MIDI keyboard, or use the computer keyboard."
+        ;;
+    Horizon)
+        USING="Listening: choose a session (Focus, Yoga, Relax, Meditate or Sleep) and press Play.
+Horizon also lives in the menu bar, so the music carries on with its window closed."
+        ;;
+    *) echo "Unknown product: $PRODUCT (Hammerklavier or Horizon)" >&2; exit 2 ;;
+esac
 
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 INSTALLER_IDENTITY="${INSTALLER_IDENTITY:-}"
@@ -63,9 +78,11 @@ mkdir -p "$RELEASE_DIR"
 
 # --- The app ----------------------------------------------------------------------------------
 if [[ "$SKIP_BUILD" == 0 ]]; then
-    VERSION="$VERSION" ARCHS="$ARCHS" SIGN_IDENTITY="$SIGN_IDENTITY" "$REPO_ROOT/scripts/build_app.sh"
+    PRODUCT="$PRODUCT" VERSION="$VERSION" ARCHS="$ARCHS" SIGN_IDENTITY="$SIGN_IDENTITY" \
+        "$REPO_ROOT/scripts/build_app.sh"
 fi
 [[ -d "$APP" ]] || { echo "No app at $APP: run without --skip-build." >&2; exit 1; }
+BUNDLE_ID="$(defaults read "$APP/Contents/Info.plist" CFBundleIdentifier)"
 echo "==> Packaging $(defaults read "$APP/Contents/Info.plist" CFBundleShortVersionString)" \
      "for $(lipo -archs "$APP/Contents/MacOS/$PRODUCT")"
 
@@ -86,37 +103,37 @@ ln -s /Applications "$VOLUME/Applications"
 cp "$REPO_ROOT/LICENSE" "$VOLUME/License.txt"
 
 if [[ -z "$NOTARY_PROFILE" ]]; then
-    cat > "$VOLUME/Read Me First.txt" <<'TEXT'
-Installing Hammerklavier
-========================
+    cat > "$VOLUME/Read Me First.txt" <<TEXT
+Installing $PRODUCT
+${PRODUCT//?/=}===========
 
-1. Drag Hammerklavier into the Applications folder.
-2. Open Applications and double-click Hammerklavier.
+1. Drag $PRODUCT into the Applications folder.
+2. Open Applications and double-click $PRODUCT.
 
-The first time, macOS says it cannot check Hammerklavier for malicious software, because the
+The first time, macOS says it cannot check $PRODUCT for malicious software, because the
 app is not registered with Apple. To open it anyway:
 
    macOS 15 (Sequoia) and later:
      Click Done. Open System Settings > Privacy & Security, scroll down to the message about
-     Hammerklavier, click "Open Anyway", and confirm with your password.
+     $PRODUCT, click "Open Anyway", and confirm with your password.
 
    macOS 14 (Sonoma):
-     Control-click (or right-click) Hammerklavier in Applications, choose Open, then Open.
+     Control-click (or right-click) $PRODUCT in Applications, choose Open, then Open.
 
-You only need to do this once. Hammerklavier needs macOS 14 or later.
+You only need to do this once. $PRODUCT needs macOS 14 or later.
 
-Playing: plug in a MIDI keyboard, or use the computer keyboard. Sound goes to your Mac's
-current output; choose a different one in System Settings > Sound.
+$USING
+Sound goes to your Mac's current output; choose a different one in System Settings > Sound.
 TEXT
 else
-    cat > "$VOLUME/Read Me First.txt" <<'TEXT'
-Installing Hammerklavier
-========================
+    cat > "$VOLUME/Read Me First.txt" <<TEXT
+Installing $PRODUCT
+${PRODUCT//?/=}===========
 
-Drag Hammerklavier into the Applications folder, then double-click it there.
-Hammerklavier needs macOS 14 or later.
+Drag $PRODUCT into the Applications folder, then double-click it there.
+$PRODUCT needs macOS 14 or later.
 
-Playing: plug in a MIDI keyboard, or use the computer keyboard.
+$USING
 TEXT
 fi
 
@@ -140,7 +157,7 @@ if [[ "$MAKE_PKG" == 1 ]]; then
     pkgbuild --analyze --root "$PKG_ROOT" "$STAGE/components.plist" >/dev/null
     plutil -replace 0.BundleIsRelocatable -bool NO "$STAGE/components.plist"
     pkgbuild --root "$PKG_ROOT" --component-plist "$STAGE/components.plist" \
-        --identifier com.hammerklavier.app.pkg --version "$VERSION" \
+        --identifier "$BUNDLE_ID.pkg" --version "$VERSION" \
         --install-location /Applications "$STAGE/component.pkg" >/dev/null
     SIGN_ARGS=()
     [[ -n "$INSTALLER_IDENTITY" ]] && SIGN_ARGS=(--sign "$INSTALLER_IDENTITY" --timestamp)

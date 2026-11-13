@@ -382,6 +382,7 @@ swift test                   # Swift tests: chord naming, set lists, macros, MID
 swift run -c release Hammerklavier     # build and launch
 scripts/build_app.sh                   # assemble build/Hammerklavier.app
 scripts/package_release.sh 1.0.0       # disk image for download (--pkg, --universal, --push USER/GAME)
+scripts/package_horizon.sh 0.1.0       # the same for Horizon, the world-music listening app
 ```
 
 The app plays from any connected MIDI keyboard; sources are connected
