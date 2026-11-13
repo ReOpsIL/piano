@@ -35,6 +35,8 @@ scripts/package_horizon.sh 0.1.0          # build/release/Horizon-*.dmg (package
 swift test --filter HorizonControlsTests  # every Horizon control, heard in rendered audio
 scripts/build_app.sh                      # build/Hammerklavier.app bundle
 scripts/package_release.sh 1.0.0          # build/release/*.dmg for itch.io (--pkg, --universal, --push; --help)
+scripts/release_hammerklavier.sh 1.0.0    # GitHub release: dmg + .sha256, tag hammerklavier-v1.0.0 (github_release.sh; needs gh)
+scripts/release_horizon.sh 0.1.0          # the same for Horizon, tag horizon-v0.1.0 (0.x is a pre-release)
 python3 -P tools/analysis/compare.py ...  # calibration vs. reference recordings (docs/CALIBRATION.md)
 python3 -P tools/analysis/voice_keys.py   # regenerate per-key loudness table
 python3 -P tools/analysis/key_scan.py     # key-to-key consistency (metallic tails, outlier partials)

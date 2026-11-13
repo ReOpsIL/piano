@@ -383,6 +383,8 @@ swift run -c release Hammerklavier     # build and launch
 scripts/build_app.sh                   # assemble build/Hammerklavier.app
 scripts/package_release.sh 1.0.0       # disk image for download (--pkg, --universal, --push USER/GAME)
 scripts/package_horizon.sh 0.1.0       # the same for Horizon, the world-music listening app
+scripts/release_hammerklavier.sh 1.0.0 # build the disk image and publish it as a GitHub release
+scripts/release_horizon.sh 0.1.0       # the same for Horizon (needs gh: brew install gh && gh auth login)
 ```
 
 The app plays from any connected MIDI keyboard; sources are connected
