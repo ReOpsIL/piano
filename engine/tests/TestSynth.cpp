@@ -137,6 +137,32 @@ TEST_CASE("synth: filter types shape the spectrum as named") {
     CHECK(atCutoff(4.0f) < 0.1 * atCutoff(3.0f));
 }
 
+TEST_CASE("synth: the filter envelope keeps its own time, not the amplifier's") {
+    // Brightness: the eighth harmonic (an octave and more above the cutoff) over the fundamental,
+    // which leaves the amplifier's level out of it.
+    auto brightness = [](std::vector<std::pair<P, float>> o, double from, double to) {
+        o.insert(o.end(), {{P::SynthCutoff, 300.0f}, {P::SynthKeyTrack, 0.0f}, {P::SynthVelocity, 0.0f},
+                           {P::SynthFilterEnv, 0.7f}, {P::SynthSustain, 1.0f}});
+        Rig rig(std::move(o));
+        rig.synth().noteOn(kC4, 0.8f);
+        rig.run(to + 0.05);
+        return tone(rig.out, from, to, 8.0 * kC4Hz) / tone(rig.out, from, to, kC4Hz);
+    };
+    // A slow sweep under a quick amplifier keeps opening long after the amplifier is at full level.
+    // It once stopped where the amplifier's attack did, so every filter attack past it sounded alike.
+    const std::vector<std::pair<P, float>> sweep = {{P::SynthAttack, 0.005f}, {P::SynthFilterAttack, 2.0f},
+                                                    {P::SynthFilterDecay, 10.0f}, {P::SynthFilterSustain, 0.0f}};
+    CHECK(brightness(sweep, 1.7, 2.0) > 10.0 * brightness(sweep, 0.2, 0.5));
+    auto quicker = sweep;
+    quicker[1].second = 0.2f;
+    CHECK(brightness(quicker, 0.3, 0.6) > 10.0 * brightness(sweep, 0.3, 0.6));
+    // A quick filter blip under a slow amplifier is over before the amplifier peaks. It was once held
+    // fully open until the amplifier's attack ended.
+    const std::vector<std::pair<P, float>> blip = {{P::SynthAttack, 1.2f}, {P::SynthFilterAttack, 0.01f},
+                                                   {P::SynthFilterDecay, 0.15f}, {P::SynthFilterSustain, 0.0f}};
+    CHECK(brightness(blip, 0.8, 1.1) < 0.1 * brightness(quicker, 0.3, 0.6));  // held open, it would match
+}
+
 TEST_CASE("synth: a pulse wave stays centred at any width") {
     Rig rig({{P::SynthWave1, 1.0f}, {P::SynthOsc2Mix, 0.0f}, {P::SynthPulseWidth, 0.1f}, {P::SynthCutoff, 16000.0f}});
     rig.synth().noteOn(kC4, 0.8f);

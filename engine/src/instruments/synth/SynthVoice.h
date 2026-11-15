@@ -98,6 +98,10 @@ private:
     double fs_ = 48000.0;
     Stage stage_ = Stage::Off;
     float amp_ = 0.0f, filterEnv_ = 0.0f;
+    /// The filter envelope is still in its attack. It has its own stages, as on any analogue
+    /// polysynth: following the amplifier's would cut a slow filter sweep short when a quick amp
+    /// attack ends, and hold a quick one at its peak until a slow amp attack ends.
+    bool filterRising_ = false;
     float velocity_ = 0.0f, velocityGain_ = 0.0f;
     double frequency_ = 440.0;
     int32_t key_ = 0;

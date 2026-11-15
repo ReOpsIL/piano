@@ -164,6 +164,7 @@ void SynthVoice::noteOn(int32_t key, double frequencyHz, float velocity, const S
         panR_ = kSqrt2f * std::sin(angle);
     }
     stage_ = Stage::Attack;
+    filterRising_ = true;
 }
 
 void SynthVoice::slideTo(int32_t key, double frequencyHz, float velocity, bool glide, bool retrigger) noexcept {
@@ -173,7 +174,10 @@ void SynthVoice::slideTo(int32_t key, double frequencyHz, float velocity, bool g
     frequency_ = frequencyHz;
     velocity_ = velocity;
     velocityGain_ = 0.35f + 0.65f * velocity;
-    if (retrigger) stage_ = Stage::Attack;
+    if (retrigger) {
+        stage_ = Stage::Attack;
+        filterRising_ = true;
+    }
 }
 
 void SynthVoice::noteOff() noexcept {
@@ -212,8 +216,12 @@ void SynthVoice::render(float* left, float* right, int32_t frames, const SynthSe
     if (inRelease) {
         const float c = expCoefficient(s.filterRelease * envelopeScale, blockRate);
         filterEnv_ *= c;
-    } else if (stage_ == Stage::Attack) {
-        filterEnv_ = std::min(1.0f, filterEnv_ + 1.0f / (std::max(s.filterAttack * envelopeScale, 0.001f) * blockRate));
+    } else if (filterRising_) {
+        filterEnv_ += 1.0f / (std::max(s.filterAttack * envelopeScale, 0.001f) * blockRate);
+        if (filterEnv_ >= 1.0f) {
+            filterEnv_ = 1.0f;
+            filterRising_ = false;
+        }
     } else {
         const float c = expCoefficient(s.filterDecay * envelopeScale, blockRate);
         filterEnv_ = s.filterSustain + (filterEnv_ - s.filterSustain) * c;
