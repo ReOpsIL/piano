@@ -25,6 +25,7 @@ scripts/stress_realtime.sh                # worst playing on a true audio thread
 ./build/engine/hk_render --out d.wav --dream Sleep --length 600 --seed 3   # ten minutes of a dream
 ./build/engine/hk_render --out l.wav --band "Swing Comp" --chart "AABA Major Form" --lead two --choruses 3 --tag --seed 3   # the band with a soloist
 scripts/audit_controls.sh                 # proves every control reaches the engine and changes the sound
+scripts/audit_audibility.sh [--presets 4] [--open]  # can a listener hear each control? (build/audibility.html)
 scripts/screenshots.sh [DIR]              # every page, one patch per instrument, from a separate muted copy
 swift build                               # app + engine via SwiftPM
 swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
@@ -279,6 +280,10 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     `contextFor`, and in `prerequisites` in `engine/tools/audit/main.cpp`.
   - Run `scripts/audit_controls.sh`. It sweeps each control on each instrument and part, through
     the same calls the app makes, and FAILs anything that has no effect or misses the engine.
+  - Then `scripts/audit_audibility.sh --filter <id>`. It judges the control with a listener model
+    (`engine/tools/audit/Perception`: level, spectrum, envelope, width, spectrogram, pitch, modulation)
+    over nine points of its range, on a phrase and a held chord, and flags it if it is inaudible,
+    barely audible, or has a dead stretch of travel. Flagged controls leave WAVs to check by ear.
 - **Adding a preset**: add it to `Presets.cpp` inside its category block (categories are
   contiguous), then run `preset_levels.py` and adjust its `volume` override until it sits
   within ±3 dB. `library_check.py` then looks for silence, clipping, stuck tails and near-twins.

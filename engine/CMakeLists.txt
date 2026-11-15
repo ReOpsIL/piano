@@ -21,8 +21,13 @@ target_link_libraries(hk_render PRIVATE pianoengine_internal)
 add_executable(hk_bench tools/bench/main.cpp)
 target_link_libraries(hk_bench PRIVATE pianoengine_internal "-framework AudioToolbox")
 
-add_executable(hk_param_audit tools/audit/main.cpp)
+add_executable(hk_param_audit tools/audit/main.cpp tools/audit/Sweep.cpp)
+target_include_directories(hk_param_audit PRIVATE tools/audit)
 target_link_libraries(hk_param_audit PRIVATE pianoengine_internal)
+
+add_executable(hk_audibility tools/audit/audibility.cpp tools/audit/Sweep.cpp tools/audit/Perception.cpp tools/render/WavWriter.cpp)
+target_include_directories(hk_audibility PRIVATE tools/audit)
+target_link_libraries(hk_audibility PRIVATE pianoengine_internal)
 
 enable_testing()
 add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp tests/TestParameters.cpp tests/TestSynth.cpp tests/TestPlaying.cpp tests/TestBand.cpp tests/TestDream.cpp tests/TestComp.cpp tests/TestLead.cpp tests/TestInstruments.cpp)
