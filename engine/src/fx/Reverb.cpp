@@ -15,6 +15,14 @@ constexpr std::array<float, 8> kBaseMs = {31.7f, 37.9f, 43.3f, 47.1f, 53.9f, 61.
 constexpr std::array<float, 4> kDiffuserMs = {4.77f, 3.59f, 2.73f, 1.87f};
 constexpr float kMaxSizeScale = 1.6f;
 constexpr float kModDepthSamplesAt48k = 6.0f;
+/**
+ * Where the room's absorption begins. Air and soft surfaces take the treble out of a tail from a
+ * few kilohertz up, so damping is a shelf: below this the decay is the room's own, above it the
+ * decay is shortened by the damping ratio. Matching the ratio at Nyquist instead (a one-pole
+ * low-pass, as Jot's first-order design does) left everything under 10 kHz untouched, and the
+ * control did nothing anyone could hear.
+ */
+constexpr double kDampingCornerHz = 2500.0;
 
 /**
  * What each type changes in the same network. A plate is dense and bright at once, so it has very
@@ -56,6 +64,7 @@ void Reverb::prepare(double sampleRate) {
         modPhase_[i] = static_cast<float>(i) * 0.7f;
     }
     lengthSmoothing_ = onePoleCoefficient(0.25, sampleRate);
+    shelfCoeff_ = static_cast<float>(1.0 - std::exp(-kTwoPi * kDampingCornerHz / sampleRate));
     setSettings(settings_);
     for (int i = 0; i < kLines; ++i) currentLength_[i] = targetLength_[i];
     reset();
@@ -86,8 +95,8 @@ void Reverb::setSettings(const ReverbSettings& s) noexcept {
 
 void Reverb::updateLineGains() noexcept {
     // Per-line gain g = 10^(-3 d / (T60 fs)) gives the requested RT60 for a line of length d.
-    // The absorbent low-pass makes high frequencies decay faster: its pole is chosen so the
-    // HF RT60 is shortened by a damping-dependent ratio (Jot's method, first-order approx).
+    // The absorbent shelf makes high frequencies decay faster: above kDampingCornerHz a pass
+    // through the line loses gHf instead of g, so the HF RT60 is the low one times hfRatio.
     const float t60 = std::max(0.1f, settings_.decaySec);
     const float hfRatio = std::min(1.0f, hfScale_ * (1.0f - 0.85f * std::clamp(settings_.damping, 0.0f, 1.0f)));  // T60(HF)/T60(LF)
     for (int i = 0; i < kLines; ++i) {
@@ -95,9 +104,8 @@ void Reverb::updateLineGains() noexcept {
         const float g = std::pow(10.0f, -3.0f * d / (t60 * static_cast<float>(fs_)));
         const float gHf = std::pow(10.0f, -3.0f * d / (t60 * hfRatio * static_cast<float>(fs_)));
         feedbackGain_[i] = g;
-        // One-pole y = (1-p) x + p y has DC gain 1 and Nyquist gain (1-p)/(1+p) = gHf/g.
-        const float r = std::clamp(gHf / g, 0.01f, 1.0f);
-        lpCoeff_[i] = (1.0f - r) / (1.0f + r);
+        // The shelf passes the band below the corner at unity and what is above it at gHf/g.
+        shelfGain_[i] = std::clamp(gHf / g, 0.01f, 1.0f);
     }
 }
 
@@ -123,8 +131,10 @@ void Reverb::process(const float* inL, const float* inR, float* outL, float* out
             if (modPhase_[i] > static_cast<float>(kTwoPi)) modPhase_[i] -= static_cast<float>(kTwoPi);
             const float len = currentLength_[i] + modDepth * (1.0f + std::sin(modPhase_[i]));
             const float raw = lines_[i].readFractional(std::max(2.0f, len)) * feedbackGain_[i];
-            lpState_[i] = (1.0f - lpCoeff_[i]) * raw + lpCoeff_[i] * lpState_[i];
-            y[i] = lpState_[i];
+            // First-order shelf: the low band through, the rest scaled. Its gain never exceeds one,
+            // so no setting can make the loop grow.
+            lpState_[i] += shelfCoeff_ * (raw - lpState_[i]);
+            y[i] = lpState_[i] + shelfGain_[i] * (raw - lpState_[i]);
             sum += y[i];
         }
 

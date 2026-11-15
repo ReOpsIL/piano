@@ -3,6 +3,7 @@
  * @brief Tests for FFT, partitioned convolution, filters, the modal kernel and the effects.
  */
 #include <algorithm>
+#include <cmath>
 #include <complex>
 #include <vector>
 
@@ -92,6 +93,45 @@ TEST_CASE("reverb output is finite and decays") {
     }
     CHECK(early > 0.0);
     CHECK(late < early * 1e-3);
+}
+
+TEST_CASE("reverb: damping shortens the treble of the tail and leaves the body alone") {
+    // The tail of an impulse at 0.6 to 1.0 s, in a band around `hz` (a spread of frequencies, so
+    // no single mode of the network decides it).
+    auto tail = [](float damping) {
+        hk::Reverb rev;
+        rev.prepare(48000.0);
+        hk::ReverbSettings s;
+        s.decaySec = 2.0f;
+        s.damping = damping;
+        rev.setSettings(s);
+        std::vector<float> inL(64, 0.0f), inR(64, 0.0f), oL(64), oR(64), out;
+        inL[0] = inR[0] = 1.0f;
+        for (int b = 0; b < 750; ++b) {  // 1 s
+            rev.process(inL.data(), inR.data(), oL.data(), oR.data(), 64);
+            inL[0] = inR[0] = 0.0f;
+            for (int n = 0; n < 64; ++n) out.push_back(oL[n] + oR[n]);
+        }
+        return out;
+    };
+    auto band = [](const std::vector<float>& x, double hz) {
+        double energy = 0.0;
+        for (int k = -6; k <= 6; ++k) {
+            const double f = hz * (1.0 + 0.015 * k);
+            std::complex<double> sum = 0.0;
+            for (size_t i = 28800; i < 48000; ++i) sum += static_cast<double>(x[i]) * std::polar(1.0, -2.0 * M_PI * f * i / 48000.0);
+            energy += std::norm(sum);
+        }
+        return energy;
+    };
+    const auto bright = tail(0.0f), middle = tail(0.5f), dark = tail(1.0f);
+    // At 5 kHz the treble dies far sooner with damping; it once changed only the top octave.
+    CHECK(band(dark, 5000.0) < 0.01 * band(bright, 5000.0));
+    CHECK(band(middle, 5000.0) < 0.2 * band(bright, 5000.0));
+    CHECK(band(dark, 5000.0) < band(middle, 5000.0));
+    // The body of the room keeps its decay: within 2 dB at 250 Hz.
+    const double low = band(dark, 250.0) / band(bright, 250.0);
+    CHECK(low > 0.63 && low < 1.6);
 }
 
 // ---- Echo ---------------------------------------------------------------------------------------

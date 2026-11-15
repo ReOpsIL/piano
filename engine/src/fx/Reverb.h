@@ -4,8 +4,8 @@
  *
  * Topology (Jot / Stautner-Puckette style):
  *   input -> pre-delay -> 4 series allpass diffusers -> 8-line FDN
- *   with a Householder feedback matrix, per-line absorbent low-pass filters
- *   (frequency-dependent RT60) and slow delay-length modulation to avoid
+ *   with a Householder feedback matrix, per-line absorbent shelves (a shorter
+ *   RT60 above a few kilohertz, set by damping) and slow delay-length modulation to avoid
  *   metallic ringing. Left/right outputs tap alternate lines with
  *   alternating signs for decorrelation.
  *
@@ -70,8 +70,9 @@ private:
     std::array<float, kLines> currentLength_{};  ///< Smoothed, in samples.
     std::array<float, kLines> targetLength_{};
     std::array<float, kLines> feedbackGain_{};   ///< Broadband per-line gain for RT60.
-    std::array<float, kLines> lpCoeff_{};        ///< Absorbent filter coefficient.
-    std::array<float, kLines> lpState_{};
+    std::array<float, kLines> shelfGain_{};      ///< Absorbent shelf: gain above the corner, relative.
+    std::array<float, kLines> lpState_{};        ///< The shelf's low band.
+    float shelfCoeff_ = 0.28f;                   ///< One-pole coefficient of the shelf's corner.
     std::array<float, kLines> modPhase_{};
     std::array<float, kLines> modRate_{};
     float predelaySamples_ = 0.0f;
