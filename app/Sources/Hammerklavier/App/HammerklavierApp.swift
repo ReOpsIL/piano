@@ -69,6 +69,7 @@ struct HammerklavierApp: App {
                 Toggle("High-Contrast Score", isOn: Binding(get: { score.isHighContrast }, set: { _ in score.toggleHighContrast() }))
                 Divider()
                 Menu("Fretboard") { FretboardMenuItems() }
+                Menu("Keypad") { KeypadMenuItems() }
                 Divider()
             }
             CommandGroup(after: .importExport) {

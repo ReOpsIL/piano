@@ -1,4 +1,5 @@
 import Foundation
+import Accordion
 import Fretboard
 
 /// Launch-environment hooks for unattended UI screenshots of debug builds.
@@ -34,6 +35,9 @@ import Fretboard
 ///     HK_THEME=ivory           draw in this colour theme (see Theme.all)
 ///     HK_FRETBOARD=solo        show the fretboard in this mode (solo, chords); HK_FRETBOARD_TUNING=bass4
 ///                              in this tuning (see Tuning.all), HK_FRETBOARD_LEFT=1 left-handed
+///     HK_KEYPAD=c3             play a button accordion instead of the piano keys, without saving it:
+///                              c3, c5 (C-system, 3 or 5 rows), b3, b5 (B-system), gc (diatonic G/C);
+///                              HK_BELLOWS=pull pulls the melodeon's bellows
 ///     HK_ASSISTANT=1           open the assistant's drawer; HK_ASSISTANT=settings opens its settings too
 ///     HK_ASSISTANT_PROMPT=/p   write the assistant's system prompt and tools to this file
 ///     HK_SNAPSHOT=/path.png    after six seconds (HK_SNAPSHOT_AFTER), draw the window into this file
@@ -121,6 +125,17 @@ enum DebugLaunchOptions {
     static var fretboardTuning: String? { value("HK_FRETBOARD_TUNING") }
 
     static var fretboardLeftHanded: Bool { value("HK_FRETBOARD_LEFT") == "1" }
+
+    /// A button accordion for this run (HK_KEYPAD=c3, c5, b3, b5 or gc), without saving it.
+    static var keypad: (system: AccordionSystem, rows: Int)? {
+        guard let choice = value("HK_KEYPAD") else { return nil }
+        if choice == "gc" { return (.diatonicGC, 2) }
+        guard let system = AccordionSystem(rawValue: String(choice.prefix(1))),
+              let rows = Int(choice.dropFirst()), AccordionLayout.chromaticRowChoices.contains(rows) else { return nil }
+        return (system, rows)
+    }
+
+    static var pullsBellows: Bool { value("HK_BELLOWS") == "pull" }
 
     /// A passage of the take to mark and go round, in seconds.
     static var section: (Double, Double)? {

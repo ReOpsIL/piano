@@ -29,6 +29,8 @@ python3 -P tools/analysis/make_demo.py "$scratch/Prelude in C.mid" --written >/d
 # preset : name : pages. Besides the parameter pages: "library" and "stage" open those, "lesson"
 # plays the band with a comping lesson, "chords" shows a chord of the chart on the keys, "dream"
 # plays a dream, "score" plays the Prelude with its score, and "largescore" in large print.
+# "acc-c3" shows a button accordion in place of the keys (HK_KEYPAD: c3, c5, b3,
+# b5, gc), "-light" on the Ivory theme and "-pull" with the melodeon's bellows pulled.
 default_shots=(
   "Concert Grand:piano:sound,body,arp,effects,ambience,band,keyboard,library,stage,score,largescore"
   "Tine Stage:ep:sound"
@@ -40,6 +42,7 @@ default_shots=(
   "Upright Walking:bass:sound"
   "Big Room Kit:drums:sound,keyboard"
   "Concert Grand:band:lesson,chords,dream"
+  "French Musette:accordion:acc-c3,acc-c5-light,acc-b3,acc-b5,acc-gc,acc-gc-pull-light"
 )
 shots=("${(@s:;:)${SHOTS:-${(j:;:)default_shots}}}")
 
@@ -62,6 +65,10 @@ for shot in $shots; do
       score) env+=(HK_PAGE=keyboard HK_TAKE="$scratch/Prelude in C.mid" HK_PLAYTAKE=1 HK_SNAPSHOT_AFTER=9) ;;
       largescore) env+=(HK_PAGE=keyboard HK_TAKE="$scratch/Prelude in C.mid" HK_PLAYTAKE=1 HK_SNAPSHOT_AFTER=9
                         HK_SCORE_SCALE=3 HK_SCORE_CONTRAST=1 HK_WINDOW=1440x1000) ;;
+      acc-*) spec=${page#acc-}
+             env+=(HK_KEYPAD=${spec%%-*})
+             if [[ $spec == *-light* ]]; then env+=(HK_THEME=ivory); fi
+             if [[ $spec == *-pull* ]]; then env+=(HK_BELLOWS=pull); fi ;;
       *) env+=(HK_PAGE=$page) ;;
     esac
     defaults delete Hammerklavier >/dev/null 2>&1 || true

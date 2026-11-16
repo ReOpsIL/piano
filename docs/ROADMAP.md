@@ -55,6 +55,11 @@ performing. Plan: `docs/ai-next-steps.md`.
 - [x] **Fretboard (2026-11-10).** An optional guitar or bass neck above the pedals: Solo Line lights
       the notes held at a playable fingering, with a playing take's next notes, and Chords shows the
       chord held as a grip, in the band guitarist's shapes. Seven tunings, left-handed, off by default.
+- [ ] **Button accordion keypad (built 2026-11-16, to be tried).** The piano keys can give way to
+      the treble buttons of a button accordion, played from the Mac's letter rows (each button shows
+      its key): C-system or B-system (bayan) with 3 or 5 rows, or a diatonic G/C melodeon whose
+      bellows the space bar pulls. The Keypad switch in the pedal row or View > Keypad; off by default.
+      Not yet: the bass side (Stradella), and a melodeon's accidental buttons.
 
 **Order of work: functions first, then patches in bulk.** Patches are stored as overrides, so they
 depend on what the engine can do, and every physics change means re-checking them. Real-time

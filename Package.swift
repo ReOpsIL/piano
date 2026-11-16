@@ -9,6 +9,8 @@
 //  * Notation          — a MIDI file's notes as a score, pure Swift (app/Sources/Notation).
 //  * Fretboard         — tunings, fingerings for a line and grips for a chord on a guitar or
 //                        bass, pure Swift (app/Sources/Fretboard).
+//  * Accordion        — the treble buttons of a button accordion (C-system, B-system, diatonic)
+//                        and the Mac keys that play them, pure Swift (app/Sources/Accordion).
 //  * Arranger          — music as tracks of notes in beats: the assistant's note text, chord
 //                        symbols, MusicXML reading, changes (key, rhythm, hands, comping) and MIDI
 //                        writing, pure Swift (app/Sources/Arranger).
@@ -70,6 +72,16 @@ let package = Package(
             dependencies: ["Fretboard"],
             path: "app/Tests/FretboardTests"
         ),
+        // A button accordion's treble side and the Mac keys under it, with no dependencies.
+        .target(
+            name: "Accordion",
+            path: "app/Sources/Accordion"
+        ),
+        .testTarget(
+            name: "AccordionTests",
+            dependencies: ["Accordion"],
+            path: "app/Tests/AccordionTests"
+        ),
         // Takes the assistant arranges, with no dependencies but chord naming.
         .target(
             name: "Arranger",
@@ -116,7 +128,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard", "DreamKit"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard", "Accordion", "DreamKit"],
             path: "app/Sources/Hammerklavier",
             resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
         ),

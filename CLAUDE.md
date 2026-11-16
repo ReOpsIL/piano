@@ -28,7 +28,7 @@ scripts/audit_controls.sh                 # proves every control reaches the eng
 scripts/audit_audibility.sh [--presets 4] [--open]  # can a listener hear each control? (build/audibility.html)
 scripts/screenshots.sh [DIR]              # every page, one patch per instrument, from a separate muted copy
 swift build                               # app + engine via SwiftPM
-swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step)
+swift test                                # Swift unit tests (chord naming, set lists, macros, MIDI step, accordion)
 swift run -c release Hammerklavier        # launch the app
 scripts/run_horizon.sh [--debug] [--console] [--no-launch]   # build build/Horizon.app and open it
 scripts/horizon_screenshots.sh [DIR]      # every section of Horizon, from muted copies (build/screenshots/horizon)
@@ -230,6 +230,13 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   fretboard and the band play the same shapes: change both together. The app draws it in
   `Views/Visualizer/FretboardView`, off by default, from the keys the poll already reads and the
   score's next notes; its settings are `@AppStorage` (`FretboardSettings`).
+- `app/Sources/Accordion/`: the treble buttons of a button accordion, pure Swift and tested in
+  `app/Tests/AccordionTests`. `AccordionLayout` gives each button's note for the C-system, the
+  B-system (bayan), with 3 or 5 rows, and a diatonic G/C melodeon (push and pull), and the Mac key
+  under it (`MacKeyboard`: ten keys a row by virtual key code, rows 1, Q, A, Z). The app draws it
+  in `Views/Keyboard/AccordionView` in place of the piano keys when the player chooses it
+  (`KeypadSettings`, `@AppStorage`), and `ComputerKeyboard` plays it through the same note calls as
+  the piano keys: `-`/`=` octave, `[`/`]` velocity, and on a melodeon the space bar pulls the bellows.
 - `app/Sources/AssistantKit/`: the assistant's connection to models through OpenRouter (Chat
   Completions, streamed), Foundation only, tested in `app/Tests/AssistantKitTests` without a
   network. Plan: `docs/ai-next-steps.md`. Requests are encoded with sorted keys (`APIJSON`) so a

@@ -33,6 +33,7 @@ struct PedalRow: View {
                     .transition(.opacity)
             }
             Spacer(minLength: 12)
+            KeypadSwitch()
             FretboardSwitch()
             ChordDisplay()
             KeyboardHint()

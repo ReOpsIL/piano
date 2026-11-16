@@ -25,6 +25,7 @@ struct Backup: Codable, Sendable {
         "keyboardTouch", "followsProgramChanges", "secondKeyboard", "theme", "playsPreviewNotes", "scoreShown",
         "scoreScale", "scoreHighContrast", "showsChord", "showsSpectrum", "bandPracticeOpen",
         "fretboardMode", "fretboardTuning", "fretboardLeftHanded", "fretboardFrets", "audioBufferFrames",
+        "keypadStyle", "accordionSystem", "accordionRows",
     ]
     /// Take files small enough to keep: the performance, its patch and its arrangement.
     static let takeExtensions: Set<String> = ["mid", "hkpatch", "hktake"]

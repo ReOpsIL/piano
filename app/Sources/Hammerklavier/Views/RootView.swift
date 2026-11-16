@@ -1,3 +1,4 @@
+import Accordion
 import SwiftUI
 
 /// The instrument window: header, parts, the page of controls, pedals and the
@@ -10,6 +11,9 @@ import SwiftUI
 struct RootView: View {
     @Environment(EngineController.self) private var controller
     @AppStorage(FretboardSettings.modeKey) private var fretboardMode = "off"
+    @AppStorage(KeypadSettings.styleKey) private var keypadStyle = KeypadSettings.Style.piano.rawValue
+    @AppStorage(KeypadSettings.systemKey) private var accordionSystem = "c"
+    @AppStorage(KeypadSettings.rowsKey) private var accordionRows = 3
 
     var body: some View {
         VStack(spacing: 12) {
@@ -32,9 +36,17 @@ struct RootView: View {
                     .layoutPriority(0.4)
             }
             PedalRow()
-            KeyboardView()
-                .frame(minHeight: 118, maxHeight: 188)
-                .layoutPriority(1)
+            // The piano keys, or a button accordion when the player has chosen one. Five rows of
+            // buttons get more height, so their labels stay as large as three rows'.
+            if let accordion = controller.computerKeyboard.accordion {
+                AccordionView()
+                    .frame(minHeight: 132, maxHeight: accordion.rows > 3 ? 260 : 200)
+                    .layoutPriority(1)
+            } else {
+                KeyboardView()
+                    .frame(minHeight: 118, maxHeight: 188)
+                    .layoutPriority(1)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.bottom, 18)
@@ -53,6 +65,19 @@ struct RootView: View {
         .overlay { if controller.isStageViewOpen { StageView() } }
         .overlay { LibraryOverlay() }
         .ignoresSafeArea()
+        .onChange(of: keypadStyle) { _, _ in applyKeypad() }
+        .onChange(of: accordionSystem) { _, _ in applyKeypad() }
+        .onChange(of: accordionRows) { _, _ in applyKeypad() }
+    }
+
+    /// Hands the keypad chosen in the settings to the Mac keys, which the views then follow.
+    private func applyKeypad() {
+        let keys = controller.computerKeyboard
+        if let choice = KeypadSettings.accordion(style: keypadStyle, system: accordionSystem, rows: accordionRows) {
+            keys.useAccordion(choice.system, rows: choice.rows)
+        } else {
+            keys.usePiano()
+        }
     }
 
     private var background: some View {

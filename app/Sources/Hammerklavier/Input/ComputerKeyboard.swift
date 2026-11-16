@@ -1,3 +1,4 @@
+import Accordion
 import AppKit
 import Observation
 
@@ -8,6 +9,13 @@ import Observation
 ///          A S D F G H J K L ;         white keys: C D E F G A B C D E
 ///     Z / X  octave down / up    C / V  velocity down / up    Space  sustain
 ///     M  glide Morph    , / .  nudge Morph toward Main / Coupled
+///
+/// With a button accordion chosen instead of the piano keys (`accordion`), the Mac's letter rows
+/// are its treble buttons (see `AccordionLayout`): ten keys a row from 1, Q, A and, on a five-row
+/// box, Z. Then `-` and `=` move the octave and `[` and `]` the velocity. Keys of rows the accordion
+/// leaves free keep their usual work (on a three-row box and a melodeon, Z X C V and M , . as
+/// above). On a melodeon the space bar is the bellows: held, they pull; let go, they push. A button
+/// held while the bellows turn sounds its other note, as on the instrument.
 ///
 /// Keys are matched by *virtual key code* (physical position) rather than by
 /// character, so the layout stays playable on AZERTY/QWERTZ keyboards.
@@ -28,6 +36,14 @@ final class ComputerKeyboard {
     private(set) var baseNote = 60
     /// Velocity used for computer-keyboard notes, 0...1.
     private(set) var velocity: Float = 0.7
+    /// The accordion whose buttons the keys play, or nil for the piano keys.
+    private(set) var accordion: AccordionLayout?
+    /// Which way a melodeon's bellows are going: the space bar held, or the switch on screen.
+    var bellows: Bellows { (bellowsHeld != bellowsLatched) ? .pull : .push }
+    /// The bellows switch on screen: true pulls with the space bar up (and pushes with it held).
+    private(set) var bellowsLatched = false
+    /// The space bar, held as the bellows on a melodeon.
+    private var bellowsHeld = false
 
     /// While true (the preset library is open and uses the keys for
     /// navigation and search) every key passes through untouched. Suspending
@@ -36,8 +52,11 @@ final class ComputerKeyboard {
         didSet { if isSuspended, !oldValue { releaseAll() } }
     }
 
-    /// Display name of the current base octave, e.g. "C4".
-    var octaveName: String { "C\(baseNote / 12 - 1)" }
+    /// Display name of the current base octave, e.g. "C4": with the accordion, its first button.
+    var octaveName: String {
+        if let first = accordion?.buttons.first { return AccordionLayout.fullName(of: first.push) }
+        return "C\(baseNote / 12 - 1)"
+    }
 
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var resignObserver: NSObjectProtocol?
@@ -94,8 +113,43 @@ final class ComputerKeyboard {
     private static let morphGlide: UInt16 = 0x2E // M
     private static let morphTowardMain: UInt16 = 0x2B // ,
     private static let morphTowardCoupled: UInt16 = 0x2F // .
+    /// With the accordion, whose buttons take the letter rows: octave on - and =, velocity on [ and ].
+    private static let accordionOctaveDown: UInt16 = 0x1B // -
+    private static let accordionOctaveUp: UInt16 = 0x18   // =
+    private static let accordionVelocityDown: UInt16 = 0x21 // [
+    private static let accordionVelocityUp: UInt16 = 0x1E   // ]
     /// Morph travel per key press; holding the key repeats it.
     private static let morphStep: Float = 0.02
+
+    init() {
+        if let choice = KeypadSettings.current { useAccordion(choice.system, rows: choice.rows) }
+        bellowsLatched = DebugLaunchOptions.pullsBellows
+    }
+
+    /// Plays the piano keys again. Anything held from the keys is let go.
+    func usePiano() {
+        guard accordion != nil else { return }
+        releaseAll()
+        accordion = nil
+    }
+
+    /// Plays an accordion's buttons from the keys, at the octave last chosen for it. Anything held
+    /// from the keys is let go when the layout changes.
+    func useAccordion(_ system: AccordionSystem, rows: Int) {
+        let layout = AccordionLayout(system: system, rows: rows, octave: accordionOctave)
+        guard layout != accordion else { return }
+        releaseAll()
+        accordion = layout
+    }
+
+    /// Turns the bellows switch on screen: the other way from now.
+    func toggleBellows() {
+        bellowsLatched.toggle()
+        bellowsTurned()
+    }
+
+    /// Octave of the accordion, kept while the piano is played.
+    @ObservationIgnored private var accordionOctave = 0
 
     /// Installs the event monitor. Idempotent.
     func start() {
@@ -122,6 +176,7 @@ final class ComputerKeyboard {
             sustainHeld = false
             onSustain(false)
         }
+        bellowsHeld = false
     }
 
     /// Returns true if the event was consumed.
@@ -129,18 +184,24 @@ final class ComputerKeyboard {
         // Leave shortcuts (⌘Q, ⌃Tab, ...) to the system.
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty, !isSuspended, !Self.isEditingText() else { return false }
+        return handle(code: event.keyCode, isDown: event.type == .keyDown, isRepeat: event.isARepeat,
+                      shift: event.modifierFlags.contains(.shift))
+    }
 
-        let code = event.keyCode
-        let isDown = event.type == .keyDown
-
+    /// A key going down or up, by its virtual key code. Returns true if the key was used.
+    func handle(code: UInt16, isDown: Bool, isRepeat: Bool = false, shift: Bool = false) -> Bool {
         if let move = Self.moves[code] {
-            guard isDown, !event.isARepeat else { return false }
+            guard isDown, !isRepeat else { return false }
             return onNavigate(move)
         }
 
-        if let offset = Self.noteKeys[code] {
+        if let accordion, let used = handleAccordion(accordion, code: code, isDown: isDown, isRepeat: isRepeat) {
+            return used
+        }
+
+        if accordion == nil, let offset = Self.noteKeys[code] {
             if isDown {
-                guard !event.isARepeat, sounding[code] == nil else { return true }
+                guard !isRepeat, sounding[code] == nil else { return true }
                 let note = baseNote + offset
                 guard (21...108).contains(note) else { return true }
                 sounding[code] = note
@@ -153,16 +214,16 @@ final class ComputerKeyboard {
 
         switch code {
         case Self.loopKey:
-            if isDown, !event.isARepeat { onLoop(event.modifierFlags.contains(.shift)) }
+            if isDown, !isRepeat { onLoop(shift) }
             return true
         case Self.freezeKey:
-            if isDown, !event.isARepeat { onFreeze() }
+            if isDown, !isRepeat { onFreeze() }
             return true
         case Self.tapKey:
-            if isDown, !event.isARepeat { onTapTempo() }
+            if isDown, !isRepeat { onTapTempo() }
             return true
         case Self.space:
-            if isDown, !event.isARepeat, !sustainHeld {
+            if isDown, !isRepeat, !sustainHeld {
                 sustainHeld = true
                 onSustain(true)
             } else if !isDown, sustainHeld {
@@ -174,13 +235,81 @@ final class ComputerKeyboard {
             if isDown { adjust(code) }
             return true
         case Self.morphGlide:
-            if isDown, !event.isARepeat { onMorphGlide() }
+            if isDown, !isRepeat { onMorphGlide() }
             return true
         case Self.morphTowardMain, Self.morphTowardCoupled:
             if isDown { onMorphNudge(code == Self.morphTowardMain ? -Self.morphStep : Self.morphStep) }
             return true
         default:
             return false
+        }
+    }
+
+    /// The accordion's buttons, its octave and velocity keys and, on a melodeon, the bellows. Returns
+    /// nil for a key it leaves to the usual handling.
+    private func handleAccordion(_ layout: AccordionLayout, code: UInt16, isDown: Bool, isRepeat: Bool) -> Bool? {
+        if let button = layout.button(forKey: code) {
+            if isDown {
+                guard !isRepeat, sounding[code] == nil else { return true }
+                let note = button.note(bellows)
+                guard AccordionLayout.playableNotes.contains(note) else { return true }
+                sounding[code] = note
+                onNoteOn(note, velocity)
+            } else if let note = sounding.removeValue(forKey: code) {
+                onNoteOff(note)
+            }
+            return true
+        }
+        switch code {
+        case Self.accordionOctaveDown, Self.accordionOctaveUp:
+            if isDown, !isRepeat {
+                let step = code == Self.accordionOctaveUp ? 1 : -1
+                let next = AccordionLayout(system: layout.system, rows: layout.rows, octave: layout.octave + step)
+                accordionOctave = next.octave
+                accordion = next
+            }
+            return true
+        case Self.accordionVelocityDown:
+            if isDown { adjust(Self.velocityDown) }
+            return true
+        case Self.accordionVelocityUp:
+            if isDown { adjust(Self.velocityUp) }
+            return true
+        case Self.space where !layout.system.isChromatic:
+            if isDown, !isRepeat, !bellowsHeld {
+                bellowsHeld = true
+                bellowsTurned()
+            } else if !isDown, bellowsHeld {
+                bellowsHeld = false
+                bellowsTurned()
+            }
+            return true
+        case Self.octaveDown, Self.octaveUp:
+            // The piano's octave keys move the accordion's octave too, where its buttons leave them free.
+            if isDown, !isRepeat {
+                return handleAccordion(layout, code: code == Self.octaveUp ? Self.accordionOctaveUp : Self.accordionOctaveDown,
+                                       isDown: true, isRepeat: false)
+            }
+            return true
+        default:
+            return nil
+        }
+    }
+
+    /// The bellows turned: each button still held sounds its note for the new direction.
+    private func bellowsTurned() {
+        guard let accordion, !accordion.system.isChromatic else { return }
+        for (code, old) in sounding {
+            guard let button = accordion.button(forKey: code) else { continue }
+            let new = button.note(bellows)
+            guard new != old else { continue }
+            onNoteOff(old)
+            if AccordionLayout.playableNotes.contains(new) {
+                sounding[code] = new
+                onNoteOn(new, velocity)
+            } else {
+                sounding[code] = nil
+            }
         }
     }
 
