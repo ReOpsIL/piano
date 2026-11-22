@@ -141,6 +141,17 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   - `RenderWorkers`: helper threads that render parts on other cores (see "Real time" below).
   - `ObjectExchange` / `LockFreeQueue`: real-time-safe hand-off.
   - `MidiParser`.
+- `engine/src/model/KeyVoicing`: per-key voicing of an acoustic piano (16 quantities, an amount
+  -1 ... 1 per key, 0 = as the knobs make it), kept in `ParameterStore` beside the parameters and
+  built into the key models (`designKey`, `buildKeyModel`, the hammer's trims); never read on the
+  audio thread. A neutral voicing must build every model bit for bit as before (`TestVoicing`).
+  A new quantity is appended to `VoicingId` and the table, applied in the model, and gets a check in
+  `TestVoicing`. `hk_render --voice ID=MIDI:AMOUNT[:REACH]` renders with it.
+  The model's fitted constants are parameters too, in the groups Hammer, String, Bridge and Board
+  Physics (`ParameterPage.calibrationGroups`): never on a sound page, only on the panel's Calibration
+  page. Each default is the fitted value and goes through the same arithmetic as the constant it
+  replaced (a multiplier of 1, or a corner frequency a float holds exactly), so a patch that leaves
+  them alone renders bit for bit as before; keep it so when adding one.
 - `engine/src/model/`: the physics. All of it runs off the audio thread except
   `HammerSimulator::simulate`, which runs at note-on.
   - `KeyDesign`: per-key scale design (lengths, tensions, B, hammer data).
@@ -216,6 +227,11 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     sound page; the player's connections and named sets are in `MacroSets.json`. A slider may only
     connect to a live knob on its own page, never one that rebuilds a model (`StageTests` checks the
     defaults). `Views/Stage/` is the stage view and the macro strip.
+- `app/Sources/Voicing/`: a voicing curve's arithmetic (edits that blend over a reach, smoothing,
+  handles), `PatchVoicing` (how a patch stores it) and value formatting, pure Swift, tested in
+  `app/Tests/VoicingTests`. The panel is `Hammerklavier/Voicing/VoicingModel` and `Views/Voicing/`
+  (⌥⌘V; `HK_VOICING=1`, `=demo`, `=calibration`). The engine holds the voicing; the app reads it when it
+  saves (`PartPatch.voicing`, `UserPreset.voicing`) and sends it with every `restore`.
 - `app/Sources/ChordTheory/`: chord naming with no dependencies, tested in `app/Tests/`.
 - `app/Sources/Notation/`: a MIDI file's notes as a score (`Transcriber`: grid, staves, voices,
   note values, spelling, chords) and its layout in staff spaces (`ScoreLayout`), pure Swift and

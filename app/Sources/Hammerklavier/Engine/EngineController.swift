@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import PianoEngine
+import Voicing
 
 /// The app's single source of truth: owns the engine, audio, MIDI and
 /// computer-keyboard input, mirrors parameter values for the UI and persists
@@ -43,6 +44,8 @@ final class EngineController {
     let library: PresetLibrary
     /// The library browser overlay.
     let browser = LibraryBrowserModel()
+    /// The voicing panel: the selected piano part, key by key.
+    let voicing = VoicingModel()
     /// Plays a few notes when a sound is chosen.
     let preview = SoundPreview()
     /// Steps through the library from the preset pill.
@@ -68,6 +71,8 @@ final class EngineController {
     /// Values as loaded from the preset, by parameter index (nil: unknown, e.g.
     /// restored from an old session file).
     @ObservationIgnored var baseline: [Float]?
+    /// The selected part's voicing as loaded (nil: unknown, so it is left out of `isModified`).
+    @ObservationIgnored var baselineVoicing: PatchVoicing?
     /// Last `hk_status.preset_index` seen, to detect MIDI program changes.
     @ObservationIgnored var lastPresetIndex: Int32 = -1
 
@@ -213,6 +218,7 @@ final class EngineController {
         if let positions = session?.macroPages { macroPositions = positions }
         if let formats = session?.takeFormats { take.formats = formats }
         browser.attach(self)
+        voicing.attach(self)
         preview.attach(self)
         scroller.attach(self)
         assistant.attach(self)
@@ -315,6 +321,7 @@ final class EngineController {
         if DebugLaunchOptions.showsAdvanced { advancedGroups = Set(groups.map(\.name)) }
         if DebugLaunchOptions.opensLibrary { browser.open() }
         if DebugLaunchOptions.opensStageView { isStageViewOpen = true }
+        if let mode = DebugLaunchOptions.voicing { openVoicingForDebug(mode) }
         if let reportPath = DebugLaunchOptions.auditReportPath {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))  // audio needs a moment to start
@@ -519,7 +526,19 @@ final class EngineController {
         }
         // A saved patch may bring a tempo of its own; the player's tempo stays.
         if let tempo, tempo.value != band.tempo { mirrorTempo(band.tempo) }
+        if voicing.isOpen { voicing.reload() }
         return changed
+    }
+
+    /// Called by the voicing panel after each change it sends to the engine.
+    func voicingEdited() {
+        endCompare()
+        if baselineVoicing == nil {
+            if !isModified { isModified = true }
+        } else {
+            recomputeModified()
+        }
+        scheduleSave()
     }
 
     /// Shows the shimmer on `groups` until the engine reports the rebuild done.

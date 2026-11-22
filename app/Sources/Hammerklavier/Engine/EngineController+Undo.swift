@@ -9,10 +9,17 @@ extension EngineController {
     /// Not part of a sound's history: the volume and what the player moves while playing.
     static let unrecordedParameterIDs: Set<String> = performanceParameterIDs.union(["volume"])
 
-    var canUndoEdit: Bool { history.canUndo(selectedPart) }
-    var canRedoEdit: Bool { history.canRedo(selectedPart) }
-    var undoTitle: String { history.undoName(selectedPart).map { "Undo \($0)" } ?? "Undo" }
-    var redoTitle: String { history.redoName(selectedPart).map { "Redo \($0)" } ?? "Redo" }
+    // While the voicing panel shows its keys, ⌘Z undoes the key voicing.
+    var canUndoEdit: Bool { voicing.ownsUndo ? voicing.canUndo : history.canUndo(selectedPart) }
+    var canRedoEdit: Bool { voicing.ownsUndo ? voicing.canRedo : history.canRedo(selectedPart) }
+    var undoTitle: String {
+        if voicing.ownsUndo { return "Undo Voicing" }
+        return history.undoName(selectedPart).map { "Undo \($0)" } ?? "Undo"
+    }
+    var redoTitle: String {
+        if voicing.ownsUndo { return "Redo Voicing" }
+        return history.redoName(selectedPart).map { "Redo \($0)" } ?? "Redo"
+    }
 
     /// Records a change about to be made from the UI.
     func recordEdit(of parameter: ParameterState) {
@@ -26,6 +33,10 @@ extension EngineController {
             text.undoManager?.undo()
             return
         }
+        if voicing.ownsUndo {
+            voicing.undo()
+            return
+        }
         endCompare()
         guard let values = history.undo(selectedPart, current: parameters.map(\.value)) else { return }
         restore(values)
@@ -34,6 +45,10 @@ extension EngineController {
     func redoEdit() {
         if let text = editedText {
             text.undoManager?.redo()
+            return
+        }
+        if voicing.ownsUndo {
+            voicing.redo()
             return
         }
         endCompare()

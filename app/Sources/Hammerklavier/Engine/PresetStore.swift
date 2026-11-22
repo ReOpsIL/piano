@@ -1,4 +1,5 @@
 import Foundation
+import Voicing
 
 /// A user preset: a name plus parameter values keyed by stable parameter id.
 ///
@@ -19,6 +20,9 @@ struct UserPreset: Codable, Identifiable, Hashable, Sendable {
     /// Where the four macros stood, in files from before each page had its own. Read and ignored:
     /// a patch loads with its sliders centred, the values they moved being in `parameters`.
     var macros: [Float]?
+    /// Main's per-key voicing (acoustic piano). Absent in files from before voicing, and when
+    /// Main has none.
+    var voicing: PatchVoicing?
 
     var id: String { name }
 }

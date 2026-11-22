@@ -19,6 +19,11 @@ struct SoundEditButtons: View {
             EditIconButton(symbol: "arrow.uturn.forward", label: controller.redoTitle,
                            help: "\(controller.redoTitle) (⇧⌘Z)", action: controller.redoEdit)
                 .disabled(!controller.canRedoEdit)
+            if controller.instrument == .acoustic {
+                EditIconButton(symbol: "slider.vertical.3", label: "Voicing",
+                               help: "Voicing (⌥⌘V): shape each key of the piano, blending into its neighbours.",
+                               action: controller.voicing.toggle)
+            }
             if controller.canCompare {
                 CompareButton(isOn: controller.isComparing, action: controller.toggleCompare)
                     .padding(.leading, 4)

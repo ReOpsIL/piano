@@ -12,7 +12,10 @@
  *   hk_render --out run.wav --seq "0:60:0.6:0.3,0.25:64:0.6:0.3,0.5:67:0.7:1.5"
  *   hk_render --out band.wav --band "Swing Comp" --chart "Dm7 | G7 | Cmaj7 | Cmaj7" --bars 8
  *   hk_render --out dry.wav --notes 33:1 --preset Anechoic --param soundboard_body=0 --info
+ *   hk_render --out v.wav --notes 60:0.7 --voice hardness=60:0.5:4 --voice level=60:-0.2
  */
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -46,6 +49,14 @@ struct Options {
     bool pcm24 = false;
     std::string preset;
     std::vector<std::pair<std::string, float>> params;
+    /// Key voicing: quantity id, MIDI note, amount (-1 ... 1), reach in semitones.
+    struct Voice {
+        std::string id;
+        int midi = 60;
+        float amount = 0.0f;
+        float reach = 0.0f;
+    };
+    std::vector<Voice> voices;
     std::string band, chart, guitar, bass, drums, keys;  ///< A style, a chart or a progression's name, and the patches.
     int bars = 0, key = 0, countIn = 0;
     uint32_t mute = 0;
@@ -63,7 +74,7 @@ void usage() {
     std::fprintf(stderr,
                  "usage: hk_render --out FILE.wav [--sr HZ] (--notes M:V[,M:V..] | --seq T:M:V:D[,..])\n"
                  "                 [--hold SEC] [--tail SEC] [--pedal] [--preset NAME|INDEX]\n"
-                 "                 [--param ID=VALUE]... [--pcm24] [--info]\n"
+                 "                 [--param ID=VALUE]... [--voice ID=MIDI:AMOUNT[:REACH]]... [--pcm24] [--info]\n"
                  "       hk_render --out FILE.wav --band STYLE [--chart TEXT|NAME] [--bars N] [--tempo BPM] [--key N]\n"
                  "                 [--busy 0..1] [--guitar PATCH] [--bass PATCH] [--guitar-db DB] [--bass-db DB]\n"
                  "                 [--keys PATCH] [--keys-db DB] [--lead two|line] [--seed N] [--choruses N] [--intro] [--tag]\n"
@@ -133,6 +144,18 @@ bool parseArgs(int argc, char** argv, Options& o) {
             const auto eq = kv.find('=');
             if (eq == std::string::npos) return false;
             o.params.emplace_back(kv.substr(0, eq), static_cast<float>(std::atof(kv.c_str() + eq + 1)));
+        } else if (a == "--voice") {
+            const std::string kv = next();
+            const auto eq = kv.find('=');
+            if (eq == std::string::npos) return false;
+            const auto f = split(kv.substr(eq + 1), ':');
+            if (f.size() < 2) return false;
+            Options::Voice v;
+            v.id = kv.substr(0, eq);
+            v.midi = std::atoi(f[0].c_str());
+            v.amount = static_cast<float>(std::atof(f[1].c_str()));
+            v.reach = f.size() > 2 ? static_cast<float>(std::atof(f[2].c_str())) : 0.0f;
+            o.voices.push_back(v);
         } else {
             return false;
         }
@@ -172,7 +195,9 @@ void printKeyInfo(hk::Engine& engine, const NoteEvent& note) {
 
     hk::HammerSimulator sim(engine.sampleRate());
     hk::HammerStrike strike;
-    strike.speed = hk::velocityToHammerSpeed(note.velocity, engine.params().get(hk::ParamId::VelocityCurve));
+    strike.speed = hk::velocityToHammerSpeed(note.velocity, engine.params().get(hk::ParamId::VelocityCurve),
+                                             engine.params().get(hk::ParamId::SoftestBlow),
+                                             engine.params().get(hk::ParamId::HardestBlow));
     strike.stiffnessScale = std::pow(10.0, (engine.params().get(hk::ParamId::HammerHardness) - 0.5) * 1.6);
     strike.exponentOffset = (engine.params().get(hk::ParamId::HammerHardening) - 0.5) * 0.8;
     strike.massScale = engine.params().get(hk::ParamId::HammerMass);
@@ -208,6 +233,31 @@ int main(int argc, char** argv) {
             return 2;
         }
         engine.params().set(static_cast<hk::ParamId>(p), value);
+    }
+    // Each --voice adds a raised-cosine bell of its amount, centred on its key and REACH semitones
+    // wide on either side (0 = that key alone).
+    for (int32_t q = 0; q < hk::kVoicingCount; ++q) {
+        std::array<float, hk::kVoicingKeys> amounts{};
+        bool any = false;
+        for (const Options::Voice& v : o.voices) {
+            if (v.id != hk::voicingTable()[static_cast<size_t>(q)].id) continue;
+            any = true;
+            for (int32_t k = 0; k < hk::kVoicingKeys; ++k) {
+                const float distance = std::abs(static_cast<float>(k + 21 - v.midi));
+                if (distance > v.reach) continue;
+                const float w = v.reach > 0.0f ? 0.5f * (1.0f + std::cos(3.14159265f * distance / (v.reach + 1.0f))) : 1.0f;
+                amounts[static_cast<size_t>(k)] += v.amount * w;
+            }
+        }
+        if (any) engine.params().setVoicing(static_cast<hk::VoicingId>(q), amounts.data(), hk::kVoicingKeys);
+    }
+    for (const Options::Voice& v : o.voices) {
+        bool known = false;
+        for (const hk::VoicingSpec& spec : hk::voicingTable()) known = known || v.id == spec.id;
+        if (!known) {
+            std::fprintf(stderr, "unknown voicing '%s'\n", v.id.c_str());
+            return 2;
+        }
     }
     engine.rebuildNow();
 

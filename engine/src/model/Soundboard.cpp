@@ -16,11 +16,9 @@
 namespace hk {
 namespace {
 
-constexpr double kLowestModeHz = 38.0;
-constexpr double kMeanModeSpacingHz = 16.0;      ///< ~0.06 modes/Hz, typical of a grand soundboard.
-constexpr double kRadiationCornerHz = 100.0;      ///< Below this the board radiates poorly (4th order).
-constexpr double kHighRolloffHz = 5500.0;
-constexpr double kDampingCornerHz = 350.0;
+// The lowest mode (38 Hz), mean spacing (16 Hz, ~0.06 modes/Hz, typical of a grand soundboard),
+// radiation corner (100 Hz, 4th order below it), high roll-off (5.5 kHz), damping corner (350 Hz)
+// and low-mode stereo spread (0.5) are calibrations in SoundboardParams.
 constexpr double kMaxLengthSec = 0.85;
 /**
  * Correlation between the two channels of a mode. Long wavelengths reach both ears nearly in step,
@@ -30,7 +28,6 @@ constexpr double kMaxLengthSec = 0.85;
  * notched sound like a ship's horn.
  */
 constexpr double kCorrelationCornerHz = 700.0;
-constexpr double kLowStereoSpread = 0.5;  ///< In-phase level difference between channels, low modes.
 /** Above this the direct path differs between the channels, or it would pin the highs together. */
 constexpr double kDirectStereoHz = 900.0;
 constexpr double kModeCutoff = 1e-5;             ///< Stop synthesising a mode below this envelope.
@@ -88,15 +85,15 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
     const double size = std::clamp(params.sizeM / 2.74, 0.2, 1.8);
     const double thick = 2.0 * (std::clamp(params.fullness, 0.0, 1.0) - 0.5);  // -1..1
     const double tLow = lowT60(params.resonance) * std::pow(size, 0.3);
-    const double spacing = kMeanModeSpacingHz / size;
-    const double lowest = kLowestModeHz / std::sqrt(size);
-    const double radiationCorner = kRadiationCornerHz * std::pow(size, -0.6) * std::exp2(-kFullnessCorner * thick);
+    const double spacing = params.modeSpacingHz / size;
+    const double lowest = params.lowestModeHz / std::sqrt(size);
+    const double radiationCorner = params.radiationCornerHz * std::pow(size, -0.6) * std::exp2(-kFullnessCorner * thick);
     const auto length = static_cast<size_t>(std::min(kMaxLengthSec, tLow * 1.1) * fs);
     std::vector<double> accL(length, 0.0), accR(length, 0.0);
 
     Random rng(0x50B0A2Dull);
     const double fTop = std::min(0.45 * fs, 16000.0);
-    const double highCorner = kHighRolloffHz * std::exp2(0.8 * params.brightness);
+    const double highCorner = params.highRolloffHz * std::exp2(0.8 * params.brightness);
     const double tiltExponent = 0.35 * params.brightness;
 
     /** How far a frequency sits inside the low-mid range that Fullness works on, 0..1. */
@@ -107,7 +104,7 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
 
     for (double f = lowest; f < fTop;
          f += spacing * (0.35 + 1.3 * rng.uniform()) * (1.0 - kFullnessDensity * std::max(thick, 0.0) * fullnessBell(f))) {
-        const double t60 = tLow / (1.0 + std::pow(f / kDampingCornerHz, 0.8));
+        const double t60 = tLow / (1.0 + std::pow(f / params.dampingCornerHz, 0.8));
         const double sigma = kLn1000 / t60;
 
         const double x = f / radiationCorner;
@@ -130,7 +127,7 @@ void synthesizeSoundboardIr(const SoundboardParams& params, double fs, std::vect
         const double ratio = f / kCorrelationCornerHz;
         const double together = 1.0 / (1.0 + ratio * ratio * ratio * ratio);
         const double apart = std::sqrt(1.0 - together * together);
-        const double level = kLowStereoSpread * std::clamp(g2, -1.0, 1.0);
+        const double level = params.lowStereoSpread * std::clamp(g2, -1.0, 1.0);
         const double ampL = shape * (together * g1 * (1.0 - level) + apart * g1);
         const double ampR = shape * (together * g1 * (1.0 + level) + apart * g2);
 

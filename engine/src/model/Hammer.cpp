@@ -29,11 +29,13 @@ constexpr double kReflectionCutoffHarmonic = 4.0;
 constexpr double kReferenceCompression = 4e-4;  ///< m; pivot for the hardening knob.
 }  // namespace
 
-double velocityToHammerSpeed(double velocity, double curve) noexcept {
+double velocityToHammerSpeed(double velocity, double curve, double softest, double hardest) noexcept {
     const double v = std::clamp(velocity, 0.0, 1.0);
     const double shaped = std::pow(v, std::max(0.05, curve));
     // Exponential map: equal velocity steps are roughly equal loudness steps.
-    return calib::kHammerSpeedMin * std::pow(calib::kHammerSpeedMax / calib::kHammerSpeedMin, shaped);
+    const double low = calib::kHammerSpeedMin * softest;
+    const double high = std::max(low, calib::kHammerSpeedMax * hardest);
+    return low * std::pow(high / low, shaped);
 }
 
 HammerSimulator::HammerSimulator(double sampleRate)
@@ -56,7 +58,7 @@ void HammerSimulator::simulatePluck(const KeyDesign& key, const HammerStrike& st
     // Normalised key speed 0..1 (the harpsichord is nearly touch-insensitive, but not entirely).
     const double speedNorm = std::clamp((strike.speed - calib::kHammerSpeedMin) /
                                             (calib::kHammerSpeedMax - calib::kHammerSpeedMin), 0.0, 1.0);
-    const double quill = std::pow(std::max(1e-3, strike.stiffnessScale), 0.3);
+    const double quill = std::pow(std::max(1e-3, strike.stiffnessScale * key.hammer.stiffnessTrim), 0.3);
     const double releaseForce = calib::kPluckForce * quill * (0.85 + 0.3 * speedNorm) *
                                 std::sqrt(key.impedance / 2.2);  // heavier strings need firmer quills
     const double rampSec = std::clamp(0.004 * std::sqrt(2.0 / std::max(0.3, strike.speed)), 0.0015, 0.008);
@@ -112,10 +114,10 @@ double HammerSimulator::fitStiffness(const KeyDesign& key) noexcept {
 double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, double stiffness,
                             ForcePulse* out, double* firstContactMs, bool reflections) noexcept {
     const double dt = 1.0 / fsSim_;
-    const double mass = key.hammer.massKg * std::max(0.1, strike.massScale);
-    const double p = std::clamp(key.hammer.exponent + strike.exponentOffset, 1.5, 5.0);
+    const double mass = key.hammer.massKg * key.hammer.massTrim * std::max(0.1, strike.massScale);
+    const double p = std::clamp(key.hammer.exponent + key.hammer.exponentTrim + strike.exponentOffset, 1.5, 5.0);
     // Keep the force at the reference compression unchanged when p is offset (hardening knob).
-    const double k = stiffness * std::max(1e-3, strike.stiffnessScale) *
+    const double k = stiffness * key.hammer.stiffnessTrim * std::max(1e-3, strike.stiffnessScale) *
                      std::pow(kReferenceCompression, key.hammer.exponent - p);
     const double alpha = key.hammer.hysteresis;
     const double twoZ = 2.0 * key.impedance * std::max(0.5, strike.struckStrings);
@@ -155,8 +157,10 @@ double HammerSimulator::run(const KeyDesign& key, const HammerStrike& strike, do
 
     for (int32_t t = 0; t < maxSteps; ++t) {
         // Returning (reflected, inverted) waves arriving at the strike point.
-        const double inL = leftReturns ? -kReflection * readDelayed(leftWave_, t, roundTripLeft) : 0.0;
-        const double inR = rightReturns ? -kReflection * readDelayed(rightWave_, t, roundTripRight) : 0.0;
+        const double inL =
+            leftReturns ? -kReflection * key.hammer.reflectionScale * readDelayed(leftWave_, t, roundTripLeft) : 0.0;
+        const double inR =
+            rightReturns ? -kReflection * key.hammer.reflectionScale * readDelayed(rightWave_, t, roundTripRight) : 0.0;
         reflL1 = inL + lpLeft * (reflL1 - inL);
         reflR1 = inR + lpRight * (reflR1 - inR);
         reflL = reflL1 + lpLeft * (reflL - reflL1);

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <new>
 #include <vector>
@@ -16,6 +17,10 @@
 #include "core/Engine.h"
 #include "core/Parameters.h"
 #include "core/Presets.h"
+#include "core/ModelBuilder.h"
+#include "model/Hammer.h"
+#include "model/KeyModel.h"
+#include "model/KeyVoicing.h"
 #include "model/Temperament.h"
 
 struct hk_engine {
@@ -701,6 +706,92 @@ int32_t hk_engine_get_key_states(const hk_engine* engine, float* levels, uint8_t
 int32_t hk_engine_read_scope(const hk_engine* engine, float* out, int32_t count) {
     if (engine == nullptr) return 0;
     return engine->engine.readScope(out, count);
+}
+
+int32_t hk_voicing_count(void) { return hk::kVoicingCount; }
+
+bool hk_voicing_get_info(int32_t index, hk_voicing_info* out) {
+    if (index < 0 || index >= hk::kVoicingCount || out == nullptr) return false;
+    const hk::VoicingSpec& s = hk::voicingTable()[static_cast<size_t>(index)];
+    out->id = s.id;
+    out->name = s.name;
+    out->group = s.group;
+    out->unit = s.unit;
+    out->description = s.description;
+    out->low_value = s.low;
+    out->neutral_value = s.neutral;
+    out->high_value = s.high;
+    out->flags = s.log ? HK_PARAM_FLAG_LOG : 0u;
+    return true;
+}
+
+float hk_voicing_value(int32_t index, float amount) {
+    if (index < 0 || index >= hk::kVoicingCount) return 0.0f;
+    return static_cast<float>(hk::voicingValue(static_cast<hk::VoicingId>(index), amount));
+}
+
+void hk_engine_set_part_voicing(hk_engine* engine, hk_part part, int32_t index, const float* amounts, int32_t count) {
+    if (engine == nullptr || amounts == nullptr || !validPart(part) || index < 0 || index >= hk::kVoicingCount) return;
+    try {
+        if (hk::ParameterStore* store = engine->engine.partParams(part)) {
+            store->setVoicing(static_cast<hk::VoicingId>(index), amounts, count);
+        }
+    } catch (...) {
+    }
+}
+
+int32_t hk_engine_get_part_voicing(const hk_engine* engine, hk_part part, int32_t index, float* amounts,
+                                   int32_t count) {
+    if (engine == nullptr || amounts == nullptr || !validPart(part) || index < 0 || index >= hk::kVoicingCount) return 0;
+    const int32_t n = std::clamp(count, 0, hk::kVoicingKeys);
+    const hk::ParameterStore* store = engine->engine.builtPartParams(part);
+    for (int32_t k = 0; k < n; ++k) {
+        amounts[k] = store != nullptr ? store->voicing(static_cast<hk::VoicingId>(index), k) : 0.0f;
+    }
+    return n;
+}
+
+bool hk_engine_describe_key(const hk_engine* engine, hk_part part, int32_t key, hk_key_physics* out) {
+    if (engine == nullptr || out == nullptr || !validPart(part) || key < 0 || key >= hk::kVoicingKeys) return false;
+    try {
+        hk::ParameterStore fallback;
+        const hk::ParameterStore* built = engine->engine.builtPartParams(part);
+        const hk::ParameterStore& store = built != nullptr ? *built : fallback;
+        const double fs = engine->engine.sampleRate();
+        const hk::KeyVoicing voicing = store.voicingSnapshot();
+        hk::DesignParams design = hk::ModelBuilder::designParams(store);
+        design.voicing = voicing.neutral() ? nullptr : &voicing;
+        hk::HammerSimulator hammer(fs);
+        hk::KeyModel model;
+        hk::buildKeyModel(model, key, design, hk::ModelBuilder::stringParams(store), fs, hammer);
+
+        // A mezzo-forte strike with the patch's felt knobs, as the instrument plays it.
+        hk::HammerStrike strike;
+        strike.speed = hk::calib::kContactReferenceSpeed;
+        strike.stiffnessScale = std::pow(10.0, (store.get(hk::ParamId::HammerHardness) - 0.5) * 1.6);
+        strike.exponentOffset = (store.get(hk::ParamId::HammerHardening) - 0.5) * 0.8;
+        strike.massScale = store.get(hk::ParamId::HammerMass);
+        strike.struckStrings = model.design.stringCount;
+        hk::ForcePulse pulse;
+        hammer.simulate(model.design, strike, pulse);
+
+        const hk::KeyDesign& d = model.design;
+        out->midi = d.midi;
+        out->string_count = d.stringCount;
+        out->partials = model.partialCount;
+        out->frequency_hz = static_cast<float>(d.targetHz);
+        out->inharmonicity = static_cast<float>(d.inharmonicity);
+        out->length_m = static_cast<float>(d.lengthM);
+        out->tension_n = static_cast<float>(d.tensionN);
+        out->strike_ratio = static_cast<float>(d.strikeRatio);
+        out->hammer_mass_g = static_cast<float>(d.hammer.massKg * d.hammer.massTrim * strike.massScale * 1e3);
+        out->contact_ms = static_cast<float>(pulse.firstContactMs);
+        out->prompt_t60 = static_cast<float>(model.promptT60);
+        out->aftersound_t60 = static_cast<float>(model.aftersoundT60);
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 }  // extern "C"

@@ -51,6 +51,7 @@ void StringVoice::loadCoefficients(const KeyModel& model) noexcept {
     highpass_.reset();
     outputGain_ = model.outputGain;
     phantomWeight_ = model.phantomWeight;
+    phantomBroadband_ = model.phantomBroadband;
     longAr_ = model.longAr;
     longAi_ = model.longAi;
     longC_ = model.longC;
@@ -65,7 +66,7 @@ void StringVoice::addPhantom(float* block, int32_t frames, float amount) noexcep
     if (w <= 0.0f || outputGain_ <= 0.0f) return;
     const float inv = 1.0f / outputGain_;
     const auto gain = static_cast<float>(calib::kPhantomGain) * w;
-    const auto broadband = static_cast<float>(calib::kPhantomBroadband);
+    const float broadband = phantomBroadband_;
     for (int32_t n = 0; n < frames; ++n) {
         const float y = block[n] * inv;                // normalised transverse motion (force proxy)
         const float s = squareDc_.process(y * y);      // tension modulation, DC removed

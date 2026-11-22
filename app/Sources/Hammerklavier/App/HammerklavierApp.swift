@@ -44,6 +44,8 @@ struct HammerklavierApp: App {
                     controller.assistant.isOpen.toggle()
                 }
                 .keyboardShortcut("k", modifiers: .command)
+                Button(controller.voicing.isOpen ? "Close Voicing" : "Voicing…") { controller.voicing.toggle() }
+                    .keyboardShortcut("v", modifiers: [.command, .option])
                 Divider()
                 Picker("Theme", selection: Binding(get: { controller.appearance.theme.id },
                                                    set: { controller.appearance.select($0) })) {

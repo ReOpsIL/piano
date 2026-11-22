@@ -14,6 +14,7 @@
 #pragma once
 
 #include "model/CalibrationData.h"
+#include "model/KeyVoicing.h"
 
 #include <cstdint>
 
@@ -26,6 +27,14 @@ struct HammerDesign {
     double exponent = 2.5;     ///< Felt non-linearity exponent p.
     double hysteresis = 0.15;  ///< Hunt-Crossley damping alpha [s/m]: F *= (1 + alpha * dCompression/dt).
     double contactTimeMs = 2;  ///< Target contact duration at the reference velocity (for K fitting).
+    /// The key's voicing, applied after the felt is fitted, the way the Hardness, Hardening and Mass
+    /// knobs are at each strike (exactly 1, 0 and 1 for a key that is not voiced).
+    double stiffnessTrim = 1.0;  ///< Multiplies K.
+    double exponentTrim = 0.0;   ///< Added to p (K rescaled to keep the force at mf).
+    double massTrim = 1.0;       ///< Multiplies the mass.
+    /// Multiplies the share of the string's wave that returns to the hammer from the agraffe and
+    /// bridge during contact (the Wave Return calibration).
+    double reflectionScale = 1.0;
 };
 
 /** Complete physical design of one key (all strings of the unison share it). */
@@ -59,6 +68,12 @@ struct DesignParams {
     int32_t temperamentKey = 0;  ///< Pitch class the temperament is centred on.
     int32_t singleStringsTop = calib::kLastMonochord;  ///< Highest MIDI note with 1 string.
     int32_t doubleStringsTop = calib::kLastBichord;    ///< Highest MIDI note with 2 strings.
+    double tension = 1.0;       ///< Multiplies every string's tension (calibration).
+    double feltDamping = 1.0;   ///< Multiplies the felt's hysteresis (calibration).
+    double waveReturn = 1.0;    ///< Multiplies the wave returning to the hammer (calibration).
+    /// Per-key voicing, or null for none (then nothing differs from an unvoiced build). Not owned:
+    /// it must outlive the build that reads it.
+    const KeyVoicing* voicing = nullptr;
 };
 
 /** Builds the physical design of key `index` (0..87). Pure function, thread-safe. */

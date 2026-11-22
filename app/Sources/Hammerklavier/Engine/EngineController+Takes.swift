@@ -76,7 +76,8 @@ extension EngineController {
 
     /// The sound being played, as a preset file.
     func currentPatchData() -> Data? {
-        let patch = UserPreset(name: presetName, parameters: mainValues(), parts: currentPatches(), morph: morph)
+        let patch = UserPreset(name: presetName, parameters: mainValues(), parts: currentPatches(), morph: morph,
+                               voicing: voicing.patchVoicing(of: .main))
         return try? JSONEncoder().encode(patch)
     }
 

@@ -36,6 +36,9 @@ DesignParams ModelBuilder::designParams(const ParameterStore& p) noexcept {
     d.temperamentKey = static_cast<int32_t>(p.get(ParamId::TemperamentKey));
     d.singleStringsTop = static_cast<int32_t>(p.get(ParamId::SingleStringsTop));
     d.doubleStringsTop = static_cast<int32_t>(p.get(ParamId::DoubleStringsTop));
+    d.tension = p.get(ParamId::StringTension);
+    d.feltDamping = p.get(ParamId::FeltDamping);
+    d.waveReturn = p.get(ParamId::WaveReturn);
     return d;
 }
 
@@ -51,6 +54,14 @@ StringParams ModelBuilder::stringParams(const ParameterStore& p) noexcept {
     s.admittanceSpread = p.get(ParamId::AdmittanceSpread);
     s.hammerImbalance = p.get(ParamId::HammerImbalance);
     s.aliquot = p.get(ParamId::Aliquot);
+    s.trebleVoicing = p.get(ParamId::TrebleVoicing);
+    s.keyTrims = p.get(ParamId::KeyTrims);
+    s.sidewaysCoupling = p.get(ParamId::SidewaysCoupling);
+    s.sidewaysDetune = p.get(ParamId::SidewaysDetune);
+    s.phantomSpread = p.get(ParamId::PhantomSpread);
+    s.bassRelief = p.get(ParamId::BassRelief);
+    s.damperCornerHz = p.get(ParamId::DamperCorner);
+    s.bridgeRolloffHz = p.get(ParamId::BridgeRolloff);
     return s;
 }
 
@@ -61,13 +72,22 @@ SoundboardParams ModelBuilder::soundboardParams(const ParameterStore& p) noexcep
     b.sizeM = p.get(ParamId::PianoSize) * p.get(ParamId::BoardSize);
     b.fullness = p.get(ParamId::BoardFullness);
     b.onsetSec = p.get(ParamId::BoardOnset) * 1e-3;
+    b.lowestModeHz = p.get(ParamId::BoardLowestMode);
+    b.modeSpacingHz = p.get(ParamId::BoardModeSpacing);
+    b.radiationCornerHz = p.get(ParamId::BoardRadiation);
+    b.highRolloffHz = p.get(ParamId::BoardHighRolloff);
+    b.dampingCornerHz = p.get(ParamId::BoardDampingCorner);
+    b.lowStereoSpread = p.get(ParamId::BoardLowSpread);
     return b;
 }
 
 std::unique_ptr<ModelSet> ModelBuilder::buildModelsNow() {
     std::lock_guard<std::mutex> lock(buildMutex_);
     builtModelGeneration_ = params_.generation(ParamScope::KeyModel);
-    auto set = buildModelSet(designParams(params_), stringParams(params_), sampleRate_, hammerSim_);
+    const KeyVoicing voicing = params_.voicingSnapshot();
+    DesignParams design = designParams(params_);
+    design.voicing = voicing.neutral() ? nullptr : &voicing;
+    auto set = buildModelSet(design, stringParams(params_), sampleRate_, hammerSim_);
     set->generation = nextModelId_++;
     return set;
 }

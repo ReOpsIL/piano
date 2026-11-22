@@ -300,6 +300,12 @@ ParameterStore* Engine::partParams(int32_t part) {
     return &ensurePart(part).params();
 }
 
+const ParameterStore* Engine::builtPartParams(int32_t part) const noexcept {
+    if (part < 0 || part >= kNumParts) return nullptr;
+    const Part* built = parts_[static_cast<size_t>(part)].load(std::memory_order_acquire);
+    return built != nullptr ? &built->params() : nullptr;
+}
+
 float Engine::partParam(int32_t part, ParamId id) const noexcept {
     if (part < 0 || part >= kNumParts) return paramSpec(id).defaultValue;
     const Part* built = parts_[static_cast<size_t>(part)].load(std::memory_order_acquire);

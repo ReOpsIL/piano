@@ -174,6 +174,8 @@ public:
 
     /** Parameters of `part`, building it if needed; nullptr if out of range. */
     ParameterStore* partParams(int32_t part);
+    /** Parameters of `part` if it is built, else nullptr (never builds it). */
+    const ParameterStore* builtPartParams(int32_t part) const noexcept;
     /** Reads a parameter of `part`, without building it (defaults if not built yet). */
     float partParam(int32_t part, ParamId id) const noexcept;
     /** Applies factory preset `index` to one part, leaving the other parts alone. */

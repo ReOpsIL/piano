@@ -424,6 +424,10 @@ TEST_CASE("string coupling: two-way coupling is stable at maximum and audible") 
     hk::Engine engine(kFs, hk::kBlockSize);
     engine.params().set(hk::ParamId::ReverbMix, 0.0f);
     engine.params().set(hk::ParamId::Sympathetic, 1.0f);
+    // Everything that strengthens the coupling through the bridge, at its maximum together.
+    for (const auto id : {hk::ParamId::BridgeCoupling, hk::ParamId::BoardPower, hk::ParamId::Sustain}) {
+        engine.params().set(id, hk::paramSpec(id).maxValue);
+    }
     engine.rebuildNow();
     engine.setPedal(hk::Pedal::Sustain, 1.0f);
     for (int note : {24, 31, 36, 40, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 96}) engine.noteOn(note, 1.0f);

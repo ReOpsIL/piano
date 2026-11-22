@@ -13,6 +13,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include "model/KeyVoicing.h"
+
 namespace hk {
 
 /** Stable parameter indices. The order defines the C API indices. */
@@ -274,6 +276,28 @@ enum class ParamId : int32_t {
 
     BendRange,
 
+    // Calibration of the acoustic piano: the model's own constants, shown in the voicing panel.
+    FeltDamping,
+    SoftestBlow,
+    HardestBlow,
+    WaveReturn,
+    TrebleVoicing,
+    KeyTrims,
+    StringTension,
+    SidewaysCoupling,
+    SidewaysDetune,
+    PhantomSpread,
+    DamperCorner,
+    BridgeRolloff,
+    BassRelief,
+    BoardLowestMode,
+    BoardModeSpacing,
+    BoardRadiation,
+    BoardHighRolloff,
+    BoardDampingCorner,
+    BoardLowSpread,
+    FrameShake,
+
     Count
 };
 
@@ -321,7 +345,7 @@ struct ParamSpec {
 };
 
 /** Number of display groups. */
-inline constexpr size_t kNumGroups = 37;
+inline constexpr size_t kNumGroups = 41;
 
 /** Display groups in recommended order. */
 const std::array<GroupSpec, kNumGroups>& groupTable() noexcept;
@@ -370,7 +394,26 @@ public:
     /** Monotonic counter incremented whenever *any* parameter changes. */
     uint32_t anyGeneration() const noexcept { return anyGeneration_.load(std::memory_order_acquire); }
 
+    /**
+     * Sets the amounts (-1 ... 1, clamped) of one voicing quantity for keys 0 ... count-1 (A0 up),
+     * and rebuilds the key models if any changed. Control thread.
+     */
+    void setVoicing(VoicingId id, const float* amounts, int32_t count) noexcept;
+
+    /** The voicing amount of one quantity at one key (relaxed; safe from any thread). */
+    float voicing(VoicingId id, int32_t key) const noexcept {
+        return voicing_[voicingSlot(id, key)].load(std::memory_order_relaxed);
+    }
+
+    /** Snapshot of the whole voicing, for a model build. */
+    KeyVoicing voicingSnapshot() const noexcept;
+
 private:
+    static size_t voicingSlot(VoicingId id, int32_t key) noexcept {
+        return static_cast<size_t>(id) * kVoicingKeys + static_cast<size_t>(key);
+    }
+    void bumpVoicing() noexcept;
+
     static size_t scopeSlot(ParamScope s) noexcept {
         return s == ParamScope::KeyModel ? 1 : (s == ParamScope::Soundboard ? 2 : 0);
     }
@@ -378,6 +421,10 @@ private:
     std::array<std::atomic<float>, kParamCount> values_{};
     std::array<std::atomic<uint32_t>, 3> generations_{};  ///< [live, key model, soundboard]
     std::atomic<uint32_t> anyGeneration_{0};
+    std::array<std::atomic<float>, static_cast<size_t>(kVoicingCount) * kVoicingKeys> voicing_{};
+    /// Identifies the voicing's contents: 0 is all neutral, and every change takes a stamp no store
+    /// has used, so two stores with the same stamp hold the same voicing and a copy can skip it.
+    std::atomic<uint64_t> voicingStamp_{0};
 };
 
 }  // namespace hk

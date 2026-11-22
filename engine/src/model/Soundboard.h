@@ -43,6 +43,13 @@ struct SoundboardParams {
      * the balance and not the level.
      */
     double fullness = 0.5;
+    // Calibration: the board's fitted constants (defaults are the fitted values).
+    double lowestModeHz = 38.0;       ///< Lowest resonance of a concert-grand board.
+    double modeSpacingHz = 16.0;      ///< Mean spacing of the resonances.
+    double radiationCornerHz = 100.0; ///< Below this the board radiates poorly.
+    double highRolloffHz = 5500.0;    ///< Top of the radiation.
+    double dampingCornerHz = 350.0;   ///< Above this the resonances die faster.
+    double lowStereoSpread = 0.5;     ///< Left-right level difference of the low modes.
     /**
      * Build-up of the board's radiation (raised-cosine onset of the impulse response). A real
      * board does not radiate at full strength the instant the bridge is pushed: its modes take a

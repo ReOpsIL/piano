@@ -815,6 +815,66 @@ int32_t hk_engine_get_key_states(const hk_engine* engine, float* levels, uint8_t
  */
 int32_t hk_engine_read_scope(const hk_engine* engine, float* out, int32_t count);
 
+/* ------------------------------------------------------------------ */
+/* Key voicing (acoustic piano; any thread except audio)               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A piano's patch can be voiced key by key, as a technician does: for each quantity (level,
+ * hardness, sustain, tuning...) an amount per key, -1 ... 1, with 0 leaving the key exactly as the
+ * patch's knobs make it. The amounts are relative to the knobs. Applying a factory preset or
+ * resetting a part clears them. Changing them rebuilds the key models (tens of milliseconds).
+ */
+typedef struct hk_voicing_info {
+    const char* id;          /**< Stable identifier, e.g. "hardness". */
+    const char* name;        /**< Display name. */
+    const char* group;       /**< "Output", "Hammer", "Strings" or "Action". */
+    const char* unit;        /**< Unit of the values below ("dB", "ct", "x", ...). */
+    const char* description;
+    float low_value;         /**< Value at amount -1. */
+    float neutral_value;     /**< Value at amount 0. */
+    float high_value;        /**< Value at amount 1. */
+    uint32_t flags;          /**< HK_PARAM_FLAG_LOG for multipliers (geometric between the values). */
+} hk_voicing_info;
+
+/** Number of voicing quantities. */
+int32_t hk_voicing_count(void);
+
+/** Fills `out` with voicing quantity `index`. Returns false if out of range. */
+bool hk_voicing_get_info(int32_t index, hk_voicing_info* out);
+
+/** The value (in hk_voicing_info.unit) that `amount` (-1 ... 1) of quantity `index` stands for. */
+float hk_voicing_value(int32_t index, float amount);
+
+/** Sets one quantity's amounts for keys 0 ... count-1 (index 0 = A0) of a part, building the part if needed. */
+void hk_engine_set_part_voicing(hk_engine* engine, hk_part part, int32_t index, const float* amounts, int32_t count);
+
+/** Reads one quantity's amounts of a part (zeros if the part is not built). Returns the number written. */
+int32_t hk_engine_get_part_voicing(const hk_engine* engine, hk_part part, int32_t index, float* amounts,
+                                   int32_t count);
+
+/** What one key of an acoustic piano part is, physically, with its knobs and voicing. */
+typedef struct hk_key_physics {
+    int32_t midi;
+    int32_t string_count;
+    int32_t partials;          /**< Partials below the top of the modelled band. */
+    float frequency_hz;        /**< Tuned pitch of partial 1. */
+    float inharmonicity;       /**< String stiffness B. */
+    float length_m;            /**< Speaking length. */
+    float tension_n;           /**< Tension per string. */
+    float strike_ratio;        /**< Strike position / speaking length. */
+    float hammer_mass_g;       /**< Hammer mass with the Mass knob and voicing. */
+    float contact_ms;          /**< Hammer contact time at mezzo-forte. */
+    float prompt_t60;          /**< Decay time of the first partial's prompt sound (s). */
+    float aftersound_t60;      /**< Decay time of the first partial's aftersound (s). */
+} hk_key_physics;
+
+/**
+ * Builds key `key` (0 = A0) of a part's piano from its current knobs and voicing and describes it.
+ * Takes a few milliseconds: call it off the main thread. Returns false if the arguments are out of range.
+ */
+bool hk_engine_describe_key(const hk_engine* engine, hk_part part, int32_t key, hk_key_physics* out);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

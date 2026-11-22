@@ -114,7 +114,8 @@ double PianoInstrument::hammerStiffnessScale() const noexcept {
 
 void PianoInstrument::computeStrike(const KeyModel& model, float velocity, float unaCorda) noexcept {
     HammerStrike strike;
-    strike.speed = velocityToHammerSpeed(velocity, params_.get(ParamId::VelocityCurve));
+    strike.speed = velocityToHammerSpeed(velocity, params_.get(ParamId::VelocityCurve),
+                                         params_.get(ParamId::SoftestBlow), params_.get(ParamId::HardestBlow));
     // Hardness knob: +-0.8 decades of felt stiffness. The una corda shift also brings
     // less-compacted felt into play, so it softens the strike a little.
     strike.stiffnessScale = hammerStiffnessScale() * (1.0 - 0.35 * soft_);
@@ -149,7 +150,7 @@ void PianoInstrument::noteOn(int32_t key, float velocity) noexcept {
     // fraction of a second, so a full strike left a boom only 4 dB below the note at A#7.
     const auto midi = static_cast<float>(model.design.midi);
     const float aboveFade = std::max(0.0f, midi - kCaseStrikeFadeMidi);
-    float shake = MechanicalNoise::knockStrength(velocity, kCaseStrike) * dbToGain(-kCaseStrikeFadeDb * aboveFade);
+    float shake = MechanicalNoise::knockStrength(velocity, kCaseStrike * params_.get(ParamId::FrameShake)) * dbToGain(-kCaseStrikeFadeDb * aboveFade);
     if (params_.get(ParamId::Excitation) >= 0.5f) {
         shake *= kCasePluckStrike;
     } else {

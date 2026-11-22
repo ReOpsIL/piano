@@ -40,6 +40,8 @@ import Fretboard
 ///                              HK_BELLOWS=pull pulls the melodeon's bellows
 ///     HK_ASSISTANT=1           open the assistant's drawer; HK_ASSISTANT=settings opens its settings too
 ///     HK_ASSISTANT_PROMPT=/p   write the assistant's system prompt and tools to this file
+///     HK_VOICING=1             open the voicing panel; HK_VOICING=demo voices a few keys first, and
+///                              HK_VOICING=calibration shows the piano's calibration
 ///     HK_SNAPSHOT=/path.png    after six seconds (HK_SNAPSHOT_AFTER), draw the window into this file
 ///                              from inside the app, at Retina size
 ///     HK_CHORD=2               show the chart's third chord on the keys, as a click on it does
@@ -114,6 +116,9 @@ enum DebugLaunchOptions {
 
     /// Opens the assistant's settings over its drawer at launch (HK_ASSISTANT=settings).
     static var opensAssistantSettings: Bool { value("HK_ASSISTANT") == "settings" }
+
+    /// Opens the voicing panel at launch (HK_VOICING=1, =demo with a few keys voiced, =calibration).
+    static var voicing: String? { value("HK_VOICING") }
 
     /// A colour theme by id (graphite, midnight, walnut, stageBlack, ivory, paper, daylight).
     static var theme: String? { value("HK_THEME") }

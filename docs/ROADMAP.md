@@ -35,6 +35,12 @@ key. It writes data the engine already plays (patches, charts, settings) and goe
 calls as the controls, so everything it does can be undone. It prepares music and stays out of
 performing. Plan: `docs/ai-next-steps.md`.
 
+The fourth exception, agreed on 2026-11-22: **voicing**, a piano technician's panel for the acoustic
+pianos. A key's level, brightness, hammer, tuning, unison, sustain, bridge coupling, aftersound,
+phantom partials and damper can each be moved on its own, and the change blends into its neighbours
+over a reach the player sets. It is a calibration tool, not a playing control: it lives in its own
+panel (⌥⌘V, or the sliders button beside Undo), it is saved with the patch, and a patch never needs it.
+
 - [ ] **Assistant (built 2026-11-09, to be tried with a real key).** A drawer (⌘K or the sparkles in
       the header) where the player asks for sounds, splits, the band or Dream. Through OpenRouter with
       the player's key (from `OPENROUTER_API_KEY` or the Keychain), Claude Opus by default, any
@@ -52,6 +58,17 @@ performing. Plan: `docs/ai-next-steps.md`.
       in Takes or exported as a MIDI file from the take card. Not yet: repeats and endings in
       MusicXML are played once as written; reading a dense piano score from a picture is the
       model's best effort, so check it on the score.
+- [ ] **Voicing (built 2026-11-22, to be tried by ear).** Pick a key (or play it), move any of 16
+      quantities at that key, and the keys within the reach follow, less the further they are. Each
+      quantity's curve over the 88 keys can be dragged by its peaks and dips, smoothed or flattened, and
+      the panel shows what the key is physically (pitch, B, strings, hammer contact, decay times).
+      Saved in the patch, with undo and a bypass to compare. Its Calibration page holds the model's own
+      constants, 20 of them, for every key at once (hammer speeds, felt damping, wave return, treble
+      voicing, key trims, tension, sideways vibration, phantom partials, damper and bridge
+      corners, the soundboard's modes and radiation, frame shake): parameters in four
+      groups no sound page shows, each defaulting to its fitted value. Not yet: the assistant cannot
+      voice keys, Compare with the saved patch leaves the key voicing as edited, and no factory preset
+      is voiced.
 - [x] **Fretboard (2026-11-10).** An optional guitar or bass neck above the pedals: Solo Line lights
       the notes held at a playable fingering, with a playing take's next notes, and Chords shows the
       chord held as a grip, in the band guitarist's shapes. Seven tunings, left-handed, off by default.

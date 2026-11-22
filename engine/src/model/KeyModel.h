@@ -50,6 +50,15 @@ struct StringParams {
     double admittanceSpread = calib::kAdmittanceSpread;    ///< Partial-to-partial board irregularity.
     double hammerImbalance = calib::kHammerImbalance;      ///< Hammer contact spread across a unison.
     double aliquot = 0.0;                                  ///< Level of the sympathetic fourth string.
+    // Calibration: multipliers of the fitted constants (1 = as fitted) and two corner frequencies.
+    double trebleVoicing = 1.0;      ///< Corner of the treble voicing low-pass.
+    double keyTrims = 1.0;           ///< Share of the fitted per-key loudness trims.
+    double sidewaysCoupling = 1.0;   ///< Bridge loss of the horizontal polarisation.
+    double sidewaysDetune = 1.0;     ///< Frequency offset of the horizontal polarisation.
+    double phantomSpread = 1.0;      ///< Broadband share of the phantom partials.
+    double bassRelief = 1.0;         ///< Bass mid-band relief of the bridge loss.
+    double damperCornerHz = calib::kDamperCornerHz;         ///< Damper rate corner.
+    double bridgeRolloffHz = calib::kAdmittanceRolloffHz;   ///< Admittance roll-off.
 };
 
 /** Coefficients of a bank of complex one-pole modes (structure of arrays, SIMD padded). */
@@ -94,6 +103,8 @@ struct KeyModel {
     /// Longitudinal resonances (first two modes) driven by the squared transverse motion.
     std::array<float, 2> longAr{}, longAi{}, longC{};
     float phantomWeight = 0.0f;  ///< 0 above the modelled range.
+    /// Share of the phantom drive passed broadband rather than through the longitudinal resonances.
+    float phantomBroadband = static_cast<float>(calib::kPhantomBroadband);
 
     /// Lowest-partial decay time (s) of the aftersound and prompt sound, for diagnostics/UI.
     double promptT60 = 0.0;

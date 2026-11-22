@@ -1,5 +1,6 @@
 import Foundation
 import PianoEngine
+import Voicing
 
 /// Selecting and configuring keyboard parts.
 ///
@@ -44,6 +45,7 @@ extension EngineController {
         loadedPreset = state.loadedPreset
         isModified = state.isModified
         baseline = state.baseline
+        baselineVoicing = state.baselineVoicing
         syncFromEngine()
         centreMacros()
         if let loaded = loadedPreset { browser.followLoadedPreset(loaded) }
@@ -51,7 +53,8 @@ extension EngineController {
 
     /// The live preset fields, as parked state.
     var currentPresetState: PartPresetState {
-        PartPresetState(presetName: presetName, loadedPreset: loadedPreset, isModified: isModified, baseline: baseline)
+        PartPresetState(presetName: presetName, loadedPreset: loadedPreset, isModified: isModified, baseline: baseline,
+                        baselineVoicing: baselineVoicing)
     }
 
     // MARK: Layout
@@ -205,7 +208,8 @@ extension EngineController {
         guard let engine = currentEngine else {
             return includingOff ? restoredPatches : restoredPatches.filter { $0.part == .main || $0.layout.enabled }
         }
-        var patches = [PartPatch(part: .main, layout: model(of: .main).layout, parameters: [:])]
+        var patches = [PartPatch(part: .main, layout: model(of: .main).layout, parameters: [:],
+                                 voicing: voicing.patchVoicing(of: .main))]
         for part in KeyboardPart.allCases where part != .main {
             let hasSound = (part == selectedPart ? currentPresetState : presetStates[part])?.presetName != nil
             guard model(of: part).layout.enabled || (includingOff && hasSound) else { continue }
@@ -215,7 +219,8 @@ extension EngineController {
                 values[parameter.descriptor.id] = engine.parameter(parameter.descriptor.index, part: part)
             }
             patches.append(PartPatch(part: part, layout: model(of: part).layout, parameters: values,
-                                     presetName: state?.presetName, presetKind: state?.loadedPreset?.kind))
+                                     presetName: state?.presetName, presetKind: state?.loadedPreset?.kind,
+                                     voicing: voicing.patchVoicing(of: part)))
         }
         return patches
     }
@@ -225,6 +230,7 @@ extension EngineController {
         for patch in patches {
             let work: @Sendable () -> Void = { [parameters = parameterIndexes(for: patch)] in
                 for (index, value) in parameters { engine.setParameter(index, value, part: patch.part) }
+                engine.setPatchVoicing(patch.voicing, part: patch.part)
                 engine.setPart(patch.part, patch.layout)
             }
             if synchronously || patch.part == .main { work() } else { partQueue.async(execute: work) }

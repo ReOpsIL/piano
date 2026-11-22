@@ -92,7 +92,11 @@ private:
     uint32_t mask_ = 0;
 };
 
-/** Maps a normalised key velocity (0..1) to hammer speed (m/s) with a response-curve exponent. */
-double velocityToHammerSpeed(double velocity, double curve) noexcept;
+/**
+ * Maps a normalised key velocity (0..1) to hammer speed (m/s) with a response-curve exponent.
+ * `softest` and `hardest` scale the ends of the speed range (the Softest and Hardest Blow
+ * calibrations); the mapping stays exponential between them.
+ */
+double velocityToHammerSpeed(double velocity, double curve, double softest = 1.0, double hardest = 1.0) noexcept;
 
 }  // namespace hk

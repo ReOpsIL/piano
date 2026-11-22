@@ -15,8 +15,13 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     case arp = "Arpeggiator"
     case band = "Band"
     case dream = "Dream"
+    /// The acoustic piano's calibration: never a tab, shown in the voicing panel only.
+    case calibration = "Calibration"
 
     var id: String { rawValue }
+
+    /// The groups of the piano's calibration, which only the voicing panel shows.
+    static let calibrationGroups: Set<String> = ["Hammer Physics", "String Physics", "Bridge Physics", "Board Physics"]
 
     /// The pages of the sound itself, which carry the macro strip: every control a macro moves
     /// is on one of them, so the knobs it turns are in view.
@@ -30,7 +35,8 @@ enum ParameterPage: String, CaseIterable, Identifiable {
     /// The page a parameter group belongs to. Anything not listed is part of
     /// the instrument itself, so a new instrument's groups land on Sound.
     static func of(group: String) -> ParameterPage {
-        switch group {
+        if calibrationGroups.contains(group) { return .calibration }
+        return switch group {
         case "Scale", "Soundboard", "Case", "Microphones": .body
         case "Poly Mod", "Modulation", "Voices": .motion
         case "Tempo", "Arpeggiator": .arp
@@ -48,6 +54,7 @@ enum ParameterPage: String, CaseIterable, Identifiable {
             switch page {
             case .body: instrument == .acoustic
             case .motion: instrument == .synth
+            case .calibration: false
             default: true
             }
         }

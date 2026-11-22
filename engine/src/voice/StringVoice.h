@@ -92,7 +92,7 @@ private:
     float invSampleRate_ = 1.0f / 48000.0f;
     Biquad highpass_;
     // Non-linear (longitudinal) stage, copied from the key model.
-    float outputGain_ = 1.0f, phantomWeight_ = 0.0f;
+    float outputGain_ = 1.0f, phantomWeight_ = 0.0f, phantomBroadband_ = 0.0f;
     std::array<float, 2> longAr_{}, longAi_{}, longC_{}, longZr_{}, longZi_{};
     DcBlocker squareDc_;
     int32_t padded_ = 0;

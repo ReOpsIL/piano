@@ -63,6 +63,7 @@ struct RootView: View {
         // The assistant's drawer, under Stage View, which hides it.
         .overlay { AssistantOverlay().accessibilityHidden(controller.isStageViewOpen) }
         .overlay { if controller.isStageViewOpen { StageView() } }
+        .overlay { VoicingOverlay().accessibilityHidden(controller.isStageViewOpen) }
         .overlay { LibraryOverlay() }
         .ignoresSafeArea()
         .onChange(of: keypadStyle) { _, _ in applyKeypad() }

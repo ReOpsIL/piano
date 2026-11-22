@@ -43,10 +43,12 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
     k.targetHz = midiToHz(m, params.a4Hz) *
                  centsToRatio(params.stretch * stretchCents(m) +
                               temperamentCents(params.temperament, params.temperamentKey, k.midi));
+    const KeyVoicing* voicing = params.voicing;
+    if (voicing != nullptr) k.targetHz *= centsToRatio(voicing->value(VoicingId::Tuning, k.index));
 
     k.stringCount = k.midi <= params.singleStringsTop ? 1 : (k.midi <= params.doubleStringsTop ? 2 : 3);
     k.lengthM = speakingLength(m);
-    k.tensionN = interpolateTable(kTensionMidi, kTensionN, m);
+    k.tensionN = interpolateTable(kTensionMidi, kTensionN, m) * params.tension;
 
     // Smaller instruments: the bass and middle strings get shorter (the treble barely changes).
     // At equal pitch and tension a shorter string of the same wire is stiffer: B ~ 1/L^2.
@@ -59,6 +61,7 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
 
     k.inharmonicity = std::pow(10.0, interpolateTable(kInharmonicityMidi, kInharmonicityLog10, m)) *
                       stiffening * std::max(0.0, params.inharmonicity);
+    if (voicing != nullptr) k.inharmonicity *= voicing->value(VoicingId::Inharmonicity, k.index);
     k.f0 = k.targetHz / std::sqrt(1.0 + k.inharmonicity);
 
     // T = mu (2 L f0)^2  ->  mu, and the characteristic impedance Z = sqrt(T mu) = T / (2 L f0).
@@ -66,14 +69,17 @@ KeyDesign designKey(int32_t index, const DesignParams& params) {
     k.densityKgM = k.tensionN / (waveSpeed * waveSpeed);
     k.impedance = k.tensionN / waveSpeed;
 
-    k.strikeRatio = std::clamp(interpolateTable(kStrikeMidi, kStrikeRatio, m) * params.strikePoint, 0.02, 0.45);
+    const double strikeVoicing = voicing != nullptr ? voicing->value(VoicingId::StrikePoint, k.index) : 1.0;
+    k.strikeRatio = std::clamp(interpolateTable(kStrikeMidi, kStrikeRatio, m) * params.strikePoint * strikeVoicing,
+                               0.02, 0.45);
     k.hasDamper = k.midi < kFirstUndampedKey;
     k.pan = std::clamp((m - 64.5) / 43.5, -1.0, 1.0);
 
     k.hammer.massKg = interpolateTable(kHammerMidi, kHammerMassG, m) * 1e-3;
     k.hammer.exponent = interpolateTable(kHammerMidi, kHammerExponent, m);
     k.hammer.contactTimeMs = interpolateTable(kContactMidi, kContactMs, m);
-    k.hammer.hysteresis = 0.15;
+    k.hammer.hysteresis = 0.15 * params.feltDamping;
+    k.hammer.reflectionScale = params.waveReturn;
     // Stiffness is fitted later (HammerModel::fitStiffness) to hit the target contact time.
     return k;
 }

@@ -11,6 +11,8 @@
 //                        bass, pure Swift (app/Sources/Fretboard).
 //  * Accordion        — the treble buttons of a button accordion (C-system, B-system, diatonic)
 //                        and the Mac keys that play them, pure Swift (app/Sources/Accordion).
+//  * Voicing          — a piano's per-key voicing: curves over the 88 keys, edits that blend into
+//                        the neighbours, pure Swift (app/Sources/Voicing).
 //  * Arranger          — music as tracks of notes in beats: the assistant's note text, chord
 //                        symbols, MusicXML reading, changes (key, rhythm, hands, comping) and MIDI
 //                        writing, pure Swift (app/Sources/Arranger).
@@ -82,6 +84,16 @@ let package = Package(
             dependencies: ["Accordion"],
             path: "app/Tests/AccordionTests"
         ),
+        // A piano's per-key voicing: curves over the keys and edits that blend in, with no dependencies.
+        .target(
+            name: "Voicing",
+            path: "app/Sources/Voicing"
+        ),
+        .testTarget(
+            name: "VoicingTests",
+            dependencies: ["Voicing"],
+            path: "app/Tests/VoicingTests"
+        ),
         // Takes the assistant arranges, with no dependencies but chord naming.
         .target(
             name: "Arranger",
@@ -128,7 +140,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Hammerklavier",
-            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard", "Accordion", "DreamKit"],
+            dependencies: ["PianoEngine", "ChordTheory", "Notation", "Arranger", "AssistantKit", "Fretboard", "Accordion", "Voicing", "DreamKit"],
             path: "app/Sources/Hammerklavier",
             resources: [.copy("Resources/Demos"), .copy("Resources/Fonts")]
         ),

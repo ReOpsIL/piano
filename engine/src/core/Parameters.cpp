@@ -45,6 +45,8 @@ constexpr std::array<GroupSpec, kNumGroups> kGroups = {{
     {"Drawbars", O}, {"Percussion", O}, {"Vibrato", O}, {"Rotary", O | E}, {"Organ", O},
     {"Oscillators", Y}, {"Filter", Y}, {"Envelope", Y}, {"Poly Mod", Y}, {"Modulation", Y}, {"Voices", Y}, {"Particles", P}, {"Mallet", M},
     {"Guitar", G}, {"Guitar Strings", G}, {"Guitar Body", G}, {"Drums", D}, {"Drum Mix", D}, {"Tempo", ALL}, {"Arpeggiator", ALL}, {"Keyboard", ALL}, {"Tuning", ALL}, {"Ambience", ALL}, {"Surroundings", ALL}, {"Room", ALL}, {"Output", ALL},
+    // The acoustic piano's calibration, shown only in the voicing panel.
+    {"Hammer Physics", A}, {"String Physics", A}, {"Bridge Physics", A}, {"Board Physics", A},
 }};
 
 /** Drawbar row: footage label, default setting. */
@@ -631,6 +633,70 @@ constexpr std::array<ParamSpec, kParamCount> kTable = {{
     {"bend_range", "Bend Range", "Keyboard", "st",
      "How far the pitch wheel bends, up and down, in semitones.",
      0.0f, 12.0f, 2.0f, kInt | kAdvanced, S::Live, E | O | Y | P | M | G},
+
+    // ---- Calibration (acoustic): the constants the model was fitted with -----------------------
+    // Each default is the fitted value, exactly, so a patch that leaves them alone sounds as before.
+    // Multipliers scale the fitted value of every key; the curves' shapes stay as fitted.
+    {"felt_damping", "Felt Damping", "Hammer Physics", "x",
+     "Energy the felt absorbs as it is squeezed (hysteresis). More gives a rounder, less ringing blow.",
+     0.0f, 6.0f, 1.0f, kRebuild, S::KeyModel, A},
+    {"softest_blow", "Softest Blow", "Hammer Physics", "x",
+     "Hammer speed of the softest key stroke. Higher makes pianissimo louder and brighter.",
+     0.4f, 2.5f, 1.0f, kLog, S::Live, A},
+    {"hardest_blow", "Hardest Blow", "Hammer Physics", "x",
+     "Hammer speed of the hardest key stroke. Higher makes fortissimo louder and more clangorous.",
+     0.5f, 1.5f, 1.0f, 0, S::Live, A},
+    {"wave_return", "Wave Return", "Hammer Physics", "x",
+     "How much of the string's wave comes back from the agraffe and bridge while the hammer is still on it.",
+     0.3f, 1.0f, 1.0f, kRebuild, S::KeyModel, A},
+    {"treble_voicing", "Treble Voicing", "Hammer Physics", "x",
+     "Corner of the treble's voicing filter (needled hammers, stiff bridge). Higher lets more top through.",
+     0.25f, 4.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
+    {"key_trims", "Key Trims", "Hammer Physics", "x",
+     "The fitted loudness trims that even out the keys: 0 leaves the raw model, 1 as fitted.",
+     0.0f, 1.5f, 1.0f, kRebuild, S::KeyModel, A},
+    {"string_tension", "Tension", "String Physics", "x",
+     "Tension of every string at the same pitch. Higher is heavier wire: louder, with a quicker prompt decay.",
+     0.5f, 2.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
+    {"sideways_coupling", "Sideways Coupling", "String Physics", "x",
+     "How much of the bridge loss the sideways vibration sees: less lets the aftersound ring longer.",
+     0.5f, 16.0f, 1.0f, kLog | kRebuild, S::KeyModel, A},
+    {"sideways_detune", "Sideways Detune", "String Physics", "x",
+     "Pitch offset of the sideways vibration, which beats against the main one in the aftersound.",
+     0.0f, 10.0f, 1.0f, kRebuild, S::KeyModel, A},
+    {"phantom_spread", "Phantom Spread", "String Physics", "x",
+     "Share of the phantom partials passed broadband rather than through the longitudinal resonances.",
+     0.0f, 6.0f, 1.0f, kRebuild, S::KeyModel, A},
+    {"damper_corner", "Damper Corner", "String Physics", "Hz",
+     "Below this the dampers stop a partial gently, above it firmly: lower makes releases darker and quicker.",
+     40.0f, 4000.0f, 80.0f, kLog | kRebuild, S::KeyModel, A},
+    {"bridge_rolloff", "Bridge Roll-off", "Bridge Physics", "Hz",
+     "Above this the bridge grows stiffer and takes less energy: high partials ring longer below it.",
+     300.0f, 8000.0f, 2500.0f, kLog | kRebuild, S::KeyModel, A},
+    {"bass_relief", "Bass Relief", "Bridge Physics", "x",
+     "How much less the low bridge drains the 500-1500 Hz partials of A1-C3, the bass's middle.",
+     0.0f, 2.0f, 1.0f, kRebuild, S::KeyModel, A},
+    {"board_lowest_mode", "Lowest Mode", "Board Physics", "Hz",
+     "The soundboard's lowest resonance: where the board stops supporting the bass.",
+     20.0f, 80.0f, 38.0f, kLog | kRebuild, S::Soundboard, A},
+    {"board_mode_spacing", "Mode Spacing", "Board Physics", "Hz",
+     "Average distance between the board's resonances: wider is a sparser, more uneven board.",
+     8.0f, 32.0f, 16.0f, kLog | kRebuild, S::Soundboard, A},
+    {"board_radiation", "Radiation Corner", "Board Physics", "Hz",
+     "Below this the board radiates poorly: higher thins the bass.",
+     70.0f, 300.0f, 100.0f, kLog | kRebuild, S::Soundboard, A},
+    {"board_high_rolloff", "High Roll-off", "Board Physics", "Hz",
+     "Where the board's radiation falls away at the top.",
+     2000.0f, 12000.0f, 5500.0f, kLog | kRebuild, S::Soundboard, A},
+    {"board_damping_corner", "Damping Corner", "Board Physics", "Hz",
+     "Above this the board's resonances die faster: higher keeps the board ringing in the mids.",
+     100.0f, 1200.0f, 350.0f, kLog | kRebuild, S::Soundboard, A},
+    {"board_low_spread", "Low Spread", "Board Physics", "",
+     "Left-right difference of the board's low resonances: wider is a broader bass image.",
+     0.0f, 1.0f, 0.5f, kRebuild, S::Soundboard, A},
+    {"frame_shake", "Frame Shake", "Board Physics", "x",
+     "How hard each strike shakes the case and frame: the thump under the note.",
+     0.0f, 10.0f, 1.0f, 0, S::Live, A},
 }};
 // clang-format on
 
@@ -672,12 +738,61 @@ void ParameterStore::copyChangedFrom(const ParameterStore& other) noexcept {
         const float value = other.get(id);
         if (value != get(id)) set(id, value);
     }
+    // The voicing is 1408 values: compared only when the other store's stamp says it changed.
+    // The stamp is read first, so a change that lands during the copy leaves the stamps apart and
+    // is copied next time.
+    const uint64_t stamp = other.voicingStamp_.load(std::memory_order_acquire);
+    if (stamp == voicingStamp_.load(std::memory_order_relaxed)) return;
+    bool changed = false;
+    for (size_t i = 0; i < voicing_.size(); ++i) {
+        const float value = other.voicing_[i].load(std::memory_order_relaxed);
+        if (value != voicing_[i].load(std::memory_order_relaxed)) {
+            voicing_[i].store(value, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+    voicingStamp_.store(stamp, std::memory_order_release);
+    if (changed) bumpVoicing();
+}
+
+void ParameterStore::setVoicing(VoicingId id, const float* amounts, int32_t count) noexcept {
+    if (amounts == nullptr || static_cast<int32_t>(id) < 0 || id >= VoicingId::Count) return;
+    bool changed = false;
+    for (int32_t k = 0; k < std::min(count, kVoicingKeys); ++k) {
+        const float a = std::isfinite(amounts[k]) ? std::clamp(amounts[k], -1.0f, 1.0f) : 0.0f;
+        auto& slot = voicing_[voicingSlot(id, k)];
+        if (slot.load(std::memory_order_relaxed) != a) {
+            slot.store(a, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    static std::atomic<uint64_t> nextStamp{1};
+    voicingStamp_.store(nextStamp.fetch_add(1, std::memory_order_relaxed), std::memory_order_release);
+    bumpVoicing();
+}
+
+KeyVoicing ParameterStore::voicingSnapshot() const noexcept {
+    KeyVoicing v;
+    for (int32_t q = 0; q < kVoicingCount; ++q) {
+        for (int32_t k = 0; k < kVoicingKeys; ++k) {
+            v.amount[static_cast<size_t>(q)][static_cast<size_t>(k)] = voicing(static_cast<VoicingId>(q), k);
+        }
+    }
+    return v;
+}
+
+void ParameterStore::bumpVoicing() noexcept {
+    generations_[1].fetch_add(1, std::memory_order_acq_rel);
+    anyGeneration_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void ParameterStore::resetToDefaults() noexcept {
     for (int32_t i = 0; i < kParamCount; ++i) {
         set(static_cast<ParamId>(i), kTable[static_cast<size_t>(i)].defaultValue);
     }
+    for (auto& a : voicing_) a.store(0.0f, std::memory_order_relaxed);
+    voicingStamp_.store(0, std::memory_order_release);
     // Make sure a reset always triggers a rebuild check even if values were equal.
     for (auto& g : generations_) g.fetch_add(1, std::memory_order_acq_rel);
     anyGeneration_.fetch_add(1, std::memory_order_acq_rel);

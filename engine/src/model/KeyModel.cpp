@@ -82,7 +82,7 @@ std::array<double, 3> hammerWeights(const KeyDesign& key, double imbalance) {
 /** Real part of the bridge admittance seen by partial n (smooth trend * modal irregularity). */
 double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, const StringParams& params, double& reactanceOut) {
     Random rng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0xB41D));
-    const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(fn / calib::kAdmittanceRolloffHz, 2.0));
+    const double rolloff = 1.0 / std::sqrt(1.0 + std::pow(fn / params.bridgeRolloffHz, 2.0));
     const double irregular = std::exp(params.admittanceSpread * std::clamp(rng.gaussian(), -1.5, 1.5));
     reactanceOut = params.reactance * rng.bipolar();
     const double keyScale = interpolateTable(calib::kAdmittanceMidi, calib::kAdmittanceScale,
@@ -91,7 +91,7 @@ double bridgeAdmittance(const KeyDesign& key, int32_t n, double fn, const String
     const double keyWeight = std::clamp((calib::kBassMidReliefEndMidi - midi) / (calib::kBassMidReliefEndMidi - calib::kBassMidReliefTopMidi), 0.0, 1.0) *
                              std::clamp((midi - calib::kBassMidReliefFloorMidi) / 3.0, 0.0, 1.0);
     const double octaves = std::log2(std::max(fn, 1.0) / calib::kBassMidReliefHz) / calib::kBassMidReliefOctaves;
-    const double relief = 1.0 - calib::kBassMidRelief * keyWeight * std::exp(-octaves * octaves);
+    const double relief = 1.0 - calib::kBassMidRelief * params.bassRelief * keyWeight * std::exp(-octaves * octaves);
     return calib::kBridgeAdmittance * keyScale * rolloff * irregular * relief;
 }
 
@@ -142,10 +142,40 @@ std::array<double, 88> fitHammerSet(const DesignParams& designParams, HammerSimu
 }
 
 void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designParams,
-                   const StringParams& sp, double fs, HammerSimulator& hammerSim, double feltStiffness) {
+                   const StringParams& baseStrings, double fs, HammerSimulator& hammerSim, double feltStiffness) {
     KeyDesign key = designKey(index, designParams);
     key.hammer.stiffness = feltStiffness > 0.0 ? feltStiffness : hammerSim.fitStiffness(key);
+
+    // The key's voicing, on top of the patch's knobs. With none, every factor below is exactly 1
+    // (or the offset exactly 0), so the model is the same bit for bit.
+    const KeyVoicing* keyVoicing = designParams.voicing;
+    const auto voiced = [&](VoicingId id) { return keyVoicing->value(id, key.index); };
+    StringParams sp = baseStrings;
+    double levelGain = 1.0, tiltDbPerOctave = 0.0, damperScale = 1.0, phantomScale = 1.0;
+    if (keyVoicing != nullptr) {
+        // The felt is fitted to its contact time before the voicing, like the knobs it extends.
+        key.hammer.stiffnessTrim = std::pow(10.0, 1.6 * voiced(VoicingId::Hardness));
+        key.hammer.exponentTrim = 0.8 * voiced(VoicingId::Hardening);
+        key.hammer.massTrim = voiced(VoicingId::HammerMass);
+        sp.hammerImbalance = std::max(0.0, sp.hammerImbalance + voiced(VoicingId::FeltWear));
+        sp.unisonDetuneCents = std::max(0.0, sp.unisonDetuneCents + voiced(VoicingId::UnisonWidth));
+        sp.sustain *= voiced(VoicingId::Sustain);
+        sp.hfDamping *= voiced(VoicingId::HfDamping);
+        sp.bridgeCoupling *= voiced(VoicingId::Coupling);
+        sp.polarization *= voiced(VoicingId::Aftersound);
+        levelGain = std::pow(10.0, voiced(VoicingId::Level) / 20.0);
+        tiltDbPerOctave = voiced(VoicingId::Brightness);
+        damperScale = voiced(VoicingId::Dampers);
+        phantomScale = voiced(VoicingId::Phantom);
+    }
     model.design = key;
+    // Brightness: a tilt of the partials around the fundamental, held within +-18 dB so the
+    // highest partials of a bass note cannot run away.
+    const auto tilt = [&](double fn) {
+        if (tiltDbPerOctave == 0.0) return 1.0;
+        const double db = std::clamp(tiltDbPerOctave * std::log2(std::max(1.0, fn / key.targetHz)), -18.0, 18.0);
+        return std::pow(10.0, db / 20.0);
+    };
 
     const double m = static_cast<double>(key.midi);
     const int32_t S = key.stringCount;
@@ -155,14 +185,16 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
     const double fMax = std::min(0.45 * fs, kMaxModeFrequency);
     // The voicing trims were fitted on the concert grand; the bridge force of a shorter string
     // grows ~1/L, so compensate to keep instruments of every size at a comparable loudness.
-    const double outScale = calib::kOutputScale * key.lengthScale *
-                            std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] / 20.0);
+    double outScale = calib::kOutputScale * key.lengthScale *
+                      std::pow(10.0, calib::kKeyTrimDb[static_cast<size_t>(key.index)] * sp.keyTrims / 20.0);
+    if (levelGain != 1.0) outScale *= levelGain;
     const std::array<double, 3> cents = unisonCents(key, sp.unisonDetuneCents);
     const std::array<double, 3> hammer = hammerWeights(key, sp.hammerImbalance);
     // Treble voicing only: the table's "no effect" value (log ratio 2) must not become a real
     // low-pass in the bass, where 100 x f1 is only a few kHz (it used to cut A0 at 2.7 kHz).
     const double voicingLog = interpolateTable(calib::kVoicingMidi, calib::kVoicingLog10Ratio, m);
-    const double voicingCorner = voicingLog >= 1.999 ? 1e9 : key.targetHz * std::pow(10.0, voicingLog);
+    const double voicingCorner =
+        voicingLog >= 1.999 ? 1e9 : key.targetHz * std::pow(10.0, voicingLog) * sp.trebleVoicing;
 
     std::vector<ModeSpec> modes;
     modes.reserve(static_cast<size_t>(kMaxModesPerKey));
@@ -197,9 +229,9 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         const cplx inFactor = cplx(0.0, -g / omega);
         const double voicing = 1.0 / std::sqrt(1.0 + std::pow(fn / voicingCorner, 8.0));
         const double outFactor =
-            key.tensionN * nd * kPi / key.lengthM * ((n & 1) ? -1.0 : 1.0) * outScale * voicing;
+            key.tensionN * nd * kPi / key.lengthM * ((n & 1) ? -1.0 : 1.0) * outScale * voicing * tilt(fn);
         const double damperSigma =
-            key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            key.hasDamper ? calib::kDamperRate * fn / (fn + sp.damperCornerHz) * damperScale : 0.0;
 
         for (int32_t k = 0; k < unison.count; ++k) {
             const auto& v = unison.vec[static_cast<size_t>(k)];
@@ -230,14 +262,15 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         // Horizontal polarisation: weakly coupled to the bridge, hence the long aftersound.
         {
             Random prng(hashSeed(static_cast<uint64_t>(key.index), static_cast<uint64_t>(n), 0x9013));
-            const double offset = calib::kPolarizationDetuneCents * (prng.uniform() < 0.5 ? -1.0 : 1.0);
+            const double offset =
+                calib::kPolarizationDetuneCents * sp.sidewaysDetune * (prng.uniform() < 0.5 ? -1.0 : 1.0);
             ModeSpec pol;
-            pol.lambda = cplx(-(sigmaInternal + calib::kPolarizationCoupling * S * sigmaBridge),
+            pol.lambda = cplx(-(sigmaInternal + calib::kPolarizationCoupling * sp.sidewaysCoupling * S * sigmaBridge),
                               omega * centsToRatio(offset));
             pol.weightAll = sp.polarization * outFactor * inFactor;
             pol.weightLast = pol.weightAll;
             pol.damperSigma = damperSigma;
-            pol.drive = cplx(4.0 * calib::kPolarizationCoupling * S * sigmaBridge, 0.0);
+            pol.drive = cplx(4.0 * calib::kPolarizationCoupling * sp.sidewaysCoupling * S * sigmaBridge, 0.0);
             modes.push_back(pol);
         }
 
@@ -270,7 +303,8 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
         }
         const double fade = std::clamp((calib::kPhantomFadeEndMidi - m) /
                                            (calib::kPhantomFadeEndMidi - calib::kPhantomFadeStartMidi), 0.0, 1.0);
-        model.phantomWeight = static_cast<float>(fade);
+        model.phantomWeight = static_cast<float>(fade * phantomScale);
+        model.phantomBroadband = static_cast<float>(calib::kPhantomBroadband * sp.phantomSpread);
     }
 
     // Optional 4' choir (harpsichord): one extra string an octave higher, plucked by its own
@@ -291,12 +325,13 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
                                        sp.bridgeCoupling;
             const double g = 2.0 * std::sin(nd * kPi * betaOct) / (key.densityKgM * lOct);
             const double voicing = 1.0 / std::sqrt(1.0 + std::pow(fn / voicingCorner, 8.0));
-            const double outFactor = key.tensionN * nd * kPi / lOct * ((n & 1) ? -1.0 : 1.0) * outScale * voicing;
+            const double outFactor =
+                key.tensionN * nd * kPi / lOct * ((n & 1) ? -1.0 : 1.0) * outScale * voicing * tilt(fn);
             ModeSpec spec;
             spec.lambda = cplx(-(b1 + b3 * fn * fn + sigmaBridge), omega);
             spec.weightAll = sp.octaveChoir * outFactor * cplx(0.0, -g / omega);
             spec.weightLast = spec.weightAll;
-            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + sp.damperCornerHz) * damperScale : 0.0;
             spec.drive = cplx(4.0 * sigmaBridge, 0.0);
             modes.push_back(spec);
         }
@@ -324,7 +359,7 @@ void buildKeyModel(KeyModel& model, int32_t index, const DesignParams& designPar
             spec.lambda = cplx(-(b1 + b3 * fn * fn + sigmaBridge), omega);
             spec.weightAll = sp.aliquot * calib::kAliquotLevel * outFactor * cplx(0.0, -g / omega);
             spec.weightLast = spec.weightAll;
-            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + calib::kDamperCornerHz) : 0.0;
+            spec.damperSigma = key.hasDamper ? calib::kDamperRate * fn / (fn + sp.damperCornerHz) * damperScale : 0.0;
             spec.drive = cplx(4.0 * sigmaBridge, 0.0);
             modes.push_back(spec);
         }

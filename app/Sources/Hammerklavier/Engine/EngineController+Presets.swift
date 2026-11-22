@@ -1,4 +1,5 @@
 import Foundation
+import Voicing
 
 /// Preset loading, stepping, saving, renaming and deleting, plus the
 /// "modified" state shown by the header's preset pill.
@@ -80,7 +81,10 @@ extension EngineController {
             if part == .main {
                 restoreLayers(of: preset)
             }
+            // The preset's Main sound includes its voicing, on whichever part it is loaded.
+            apply(voicing: preset.voicing, to: part)
             finishLoading(item, recordsRecent: recordsRecent)
+            baselineVoicing = preset.voicing ?? PatchVoicing()
             centreMacros()
         }
     }
@@ -92,6 +96,8 @@ extension EngineController {
         history.clear(.main)
         apply(values: patch.parameters)
         restoreLayers(of: patch)
+        apply(voicing: patch.voicing, to: .main)
+        baselineVoicing = patch.voicing ?? PatchVoicing()
         presetName = patch.name
         loadedPreset = nil
         baseline = parameters.map(\.value)
@@ -137,9 +143,16 @@ extension EngineController {
         presetName = reference.name
         loadedPreset = reference
         baseline = parameters.map(\.value)
+        baselineVoicing = voicing.patchVoicing(of: selectedPart) ?? PatchVoicing()
         if isModified { isModified = false }
         markRebuilding(groups.filter(\.hasRebuildParameters).map(\.name))
         scheduleSave()
+    }
+
+    /// Gives `part` a preset's voicing (none clears it), and shows it if the panel is open.
+    func apply(voicing patchVoicing: PatchVoicing?, to part: KeyboardPart) {
+        sendToPart(part) { $0.setPatchVoicing(patchVoicing, part: part) }
+        if voicing.isOpen { voicing.reload() }
     }
 
     /// Applies id-keyed values to the selected part: unknown ids are ignored,
@@ -195,6 +208,9 @@ extension EngineController {
                 break
             }
         }
+        if !modified, let baselineVoicing {
+            modified = (voicing.patchVoicing(of: selectedPart) ?? PatchVoicing()) != baselineVoicing
+        }
         if modified != isModified { isModified = modified }
     }
 
@@ -226,7 +242,8 @@ extension EngineController {
         let patches = currentPatches()
         let isLayered = patches.contains { $0.part != .main } || model(of: .main).layout != PartLayout.wholeKeyboard
         let preset = UserPreset(name: name, parameters: mainValues(), basedOn: origin == name ? nil : origin,
-                                parts: isLayered ? patches : nil, morph: isLayered ? morph : nil)
+                                parts: isLayered ? patches : nil, morph: isLayered ? morph : nil,
+                                voicing: voicing.patchVoicing(of: .main))
         if let index = userPresets.firstIndex(where: { $0.name == name }) {
             userPresets[index] = preset
         } else {

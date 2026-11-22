@@ -30,6 +30,6 @@ target_include_directories(hk_audibility PRIVATE tools/audit)
 target_link_libraries(hk_audibility PRIVATE pianoengine_internal)
 
 enable_testing()
-add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp tests/TestParameters.cpp tests/TestSynth.cpp tests/TestPlaying.cpp tests/TestBand.cpp tests/TestDream.cpp tests/TestComp.cpp tests/TestLead.cpp tests/TestInstruments.cpp)
+add_executable(hk_tests tests/main.cpp tests/TestDsp.cpp tests/TestModel.cpp tests/TestEngine.cpp tests/TestParameters.cpp tests/TestSynth.cpp tests/TestPlaying.cpp tests/TestBand.cpp tests/TestDream.cpp tests/TestComp.cpp tests/TestLead.cpp tests/TestInstruments.cpp tests/TestVoicing.cpp)
 target_link_libraries(hk_tests PRIVATE pianoengine_internal)
 add_test(NAME hk_tests COMMAND hk_tests)
