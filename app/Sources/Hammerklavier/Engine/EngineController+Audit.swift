@@ -57,6 +57,48 @@ extension EngineController {
             }
         }
 
+        // A re-read of the engine while a part's change is still on its way must not put the old value
+        // back. The poll re-reads whenever Main's parameters move (a shared control, a MIDI controller,
+        // the band), and another part's changes reach the engine on the part queue, which can be busy
+        // building a part. Here the queue is held while a Coupled knob turns and the poll re-reads.
+        selectPart(.coupled)
+        if let parameter = parameters.first(where: {
+            !$0.descriptor.isShared && $0.descriptor.isVisible(for: instrument) && $0.descriptor.maxValue > $0.descriptor.minValue
+        }) {
+            let descriptor = parameter.descriptor
+            let original = parameter.value
+            let target = abs(original - descriptor.maxValue) > 1e-6 ? descriptor.maxValue : descriptor.minValue
+            let gate = DispatchSemaphore(value: 0)
+            partQueue.async { gate.wait() }
+            apply(target, to: parameter)
+            engineParametersChanged(presetIndex: lastPresetIndex)
+            gate.signal()
+            await partQueueDrained()
+            check(parameter.value == target,
+                  "Coupled \(descriptor.id): a re-read while the change was queued put back \(parameter.value), not \(target)")
+            check(engine.parameter(descriptor.index, part: .coupled) == target,
+                  "Coupled \(descriptor.id): the queued change did not reach the engine")
+            apply(original, to: parameter)
+            await partQueueDrained()
+        }
+        // What the engine changes by itself on another part still shows: the mod wheel switches the
+        // rotary speed of every part.
+        if let rotary = parameters.first(where: { $0.descriptor.id == "rotary_speed" }) {
+            func modWheel(_ value: UInt8) async {
+                let message: [UInt8] = [0xB0, 1, value]
+                message.withUnsafeBufferPointer { engine.sendMIDI($0.baseAddress!, count: 3) }
+                try? await Task.sleep(for: .milliseconds(150))  // the audio thread takes it in
+                engineParametersChanged(presetIndex: lastPresetIndex)
+                await partQueueDrained()
+                try? await Task.sleep(for: .milliseconds(50))  // and the re-read comes back
+            }
+            await modWheel(127)
+            check(rotary.value == 1, "Coupled: the mod wheel's rotary speed did not show (\(rotary.value))")
+            await modWheel(0)
+            check(rotary.value == 0, "Coupled: the mod wheel's rotary speed did not go back (\(rotary.value))")
+        }
+        selectPart(.main)
+
         // The part settings and Morph.
         for part in [KeyboardPart.main, .lower, .coupled, .pedal] {
             if part != .main {

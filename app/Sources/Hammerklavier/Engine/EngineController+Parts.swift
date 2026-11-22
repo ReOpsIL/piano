@@ -153,7 +153,35 @@ extension EngineController {
         if part == .main {
             work(engine)
         } else {
+            partChangesSent &+= 1
             partQueue.async { work(engine) }
+        }
+    }
+
+    /// Re-reads the selected part after the poll saw the engine's parameters move. Main is read at
+    /// once. Another part's changes reach the engine on the part queue, so reading it now could see
+    /// a knob's old value and put it back on screen while the engine plays the new one: it is read
+    /// on the queue, after them, and kept only if no change was queued meanwhile (that change is
+    /// what the knob shows, and the next re-read sees it).
+    func resyncSelectedPart() {
+        let part = selectedPart
+        guard part != .main, let engine = currentEngine else { return }
+        let sent = partChangesSent
+        let indexes = parameters.filter { !$0.descriptor.isShared }.map(\.descriptor.index)
+        partQueue.async {
+            let values = indexes.map { engine.parameter($0, part: part) }
+            Task { @MainActor [weak self] in
+                guard let self, self.selectedPart == part, self.partChangesSent == sent else { return }
+                var changed = false
+                for (index, value) in zip(indexes, values) where self.parameters[index].value != value {
+                    self.parameters[index].value = value
+                    changed = true
+                }
+                if changed {
+                    self.recomputeModified()
+                    self.scheduleSave()
+                }
+            }
         }
     }
 

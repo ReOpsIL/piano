@@ -102,6 +102,9 @@ final class EngineController {
     @ObservationIgnored var morphGlideTask: Task<Void, Never>?
     /// Keeps work on the non-Main parts in order and off the main thread.
     @ObservationIgnored let partQueue = DispatchQueue(label: "Hammerklavier.parts", qos: .userInitiated)
+    /// Changes sent to parts other than Main, which go through `partQueue`: a re-read of a part is
+    /// kept only if none was sent after it was asked for (`resyncSelectedPart`).
+    @ObservationIgnored var partChangesSent = 0
 
     /// Groups currently showing the "rebuilding" shimmer.
     private(set) var rebuildingGroups: Set<String> = []
@@ -511,13 +514,15 @@ final class EngineController {
     }
 
     /// Re-reads every value from the engine after a bulk or external change.
-    /// Returns true if any mirrored value changed.
+    /// Returns true if any mirrored value changed. With `partValues` false, only what Main holds is
+    /// read (the shared settings, and everything when Main is selected).
     @discardableResult
-    func syncFromEngine() -> Bool {
+    func syncFromEngine(partValues: Bool = true) -> Bool {
         guard let engine = currentEngine else { return false }
         var changed = false
         for parameter in parameters {
             let part = parameter.descriptor.isShared ? KeyboardPart.main : selectedPart
+            if part != .main, !partValues { continue }
             let value = engine.parameter(parameter.descriptor.index, part: part)
             if parameter.value != value {
                 parameter.value = value

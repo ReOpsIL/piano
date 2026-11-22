@@ -172,7 +172,8 @@ extension EngineController {
     /// re-reads every value, and adopts a preset the engine loaded by itself
     /// (MIDI program change).
     func engineParametersChanged(presetIndex: Int32) {
-        let changed = syncFromEngine()
+        let changed = syncFromEngine(partValues: selectedPart == .main)
+        resyncSelectedPart()
         if presetIndex != lastPresetIndex {
             lastPresetIndex = presetIndex
             if let preset = factoryPresets.first(where: { $0.index == Int(presetIndex) }) {
