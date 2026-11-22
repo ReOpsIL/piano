@@ -93,7 +93,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
     binaural beat (`fx/Binaural.h`) after the rooms. A mood may leave out two steps of its modes
     from the phrases (`skip`, a five-note scale) or breathe (`breathSeconds`: the pads and drone
     swell with it, and the page says when to breathe in). Loop lengths must not line up within an hour,
-    and a forecast note drawn solid must be played (`TestDream` checks both). The forecast reaches
+    and a forecast note drawn solid must be played (`TestDream` checks both). The forecast lists the
+    drums' strokes as `Stroke`, after everything else, never as phrase notes. The forecast reaches
     the app through a sequence count, never a lock. The band and a dream stop each other.
     `Dream::hear` takes the player's keys for the play-along switches; Only Right Notes is done
     in `Engine::dispatch`, which remembers the note each key sounds so its release matches.
@@ -179,7 +180,8 @@ under `engine/src` are picked up by both. New top-level engine folders must be a
   initialisers stay internal). Nothing here may read Hammerklavier's settings or debug options:
   the app passes them in (`AudioHost.isMuted`, `DreamModel.exportFolder`).
 - `app/Sources/Horizon/`: the world-music listening app (plan: `docs/world-dream-app.md`). A window
-  (`ListenView`: sessions, `ScaleCircle` at true pitch, transport, the `FlowView` switch) with the
+  (`ListenView`: sessions, `ScaleCircle` at true pitch, transport, the Flow switch: `FlowView`, light
+  round a circle, or `TimelineFlowView`, the notes running through now, chosen from its menu) with the
   `ChooseView` (traditions, ragas by time of day) and `ScaleView` sheets, and a menu bar player,
   over `HorizonModel`, which owns the audio host, an engine and a `DreamModel`. `Session` lists the
   moods each session offers by name; `Catalog` holds the traditions, raga times and note names.

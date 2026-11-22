@@ -402,6 +402,46 @@ TEST_CASE("dream: what it forecasts for sure is what it plays, and the next chor
     }
 }
 
+TEST_CASE("dream: the drums' strokes are forecast as strokes, never as phrase notes, and after them") {
+    int32_t moodsWithDrums = 0;
+    for (int32_t mood = 0; mood < static_cast<int32_t>(hk::dreamMoods().size()); ++mood) {
+        const auto& voices = hk::dreamMoods()[static_cast<size_t>(mood)].voices;
+        const bool drums = std::any_of(voices.begin(), voices.end(), [](const hk::DreamVoice& v) { return v.role == hk::DreamRole::Rhythm; });
+        hk::Dream dream;
+        Recorder out;
+        hk::DreamSettings settings;
+        settings.density = 0.8f;
+        dream.start(0.0, mood, 5, settings);
+        int32_t strokes = 0;
+        for (int32_t look = 0; look < 12; ++look) {
+            run(dream, settings, 3.1, out);
+            std::array<hk::DreamEvent, 128> events{};
+            const int32_t count = dream.forecast(events.data(), 128, 24.0);
+            bool seenStroke = false;
+            for (int32_t i = 0; i < count; ++i) {
+                const hk::DreamEvent& e = events[static_cast<size_t>(i)];
+                const hk::DreamRole role = voices[e.voice].role;
+                if (e.kind == hk::DreamEvent::Stroke) {
+                    seenStroke = true;
+                    ++strokes;
+                    CHECK(role == hk::DreamRole::Rhythm);
+                } else {
+                    CHECK(!seenStroke);  // last, so they never crowd out the rest
+                }
+                if (e.kind == hk::DreamEvent::Phrase) CHECK(role == hk::DreamRole::Phrases);
+                if (e.kind == hk::DreamEvent::Glint) CHECK(role == hk::DreamRole::Glints);
+            }
+        }
+        if (drums) {
+            ++moodsWithDrums;
+            CHECK(strokes > 0);
+        } else {
+            CHECK(strokes == 0);
+        }
+    }
+    CHECK(moodsWithDrums > 0);
+}
+
 namespace {
 
 int32_t phraseVoice(int32_t mood) {

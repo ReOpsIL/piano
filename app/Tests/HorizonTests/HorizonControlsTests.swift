@@ -152,6 +152,29 @@ final class HorizonControlsTests: XCTestCase {
         }
     }
 
+    func testAMoodChosenOutsideTheSessionSurvivesARelaunch() throws {
+        let defaults = UserDefaults.standard
+        let keys = ["session", "dreamSettings"]
+        let before = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
+
+        // Teental Kafi chosen from the traditions while in the Sleep session, which does not offer it.
+        let first = HorizonModel()
+        first.choose(.sleep)
+        let kafi = try XCTUnwrap(first.dream.moods.first { $0.name == "Teental Kafi" })
+        XCTAssertFalse(first.moods(for: .sleep).contains { $0.index == kafi.index })
+        first.dream.choose(mood: kafi.index)
+
+        let relaunched = HorizonModel()
+        XCTAssertEqual(relaunched.session, .sleep)
+        XCTAssertEqual(relaunched.dream.saved.mood, kafi.index, "a relaunch keeps the mood chosen")
+
+        // The first launch, with nothing saved, plays the session's first mood.
+        defaults.removeObject(forKey: "dreamSettings")
+        let fresh = HorizonModel()
+        XCTAssertEqual(fresh.dream.saved.mood, fresh.moods(for: .sleep).first?.index)
+    }
+
     // MARK: - Controls that change the sound
 
     func testEachControlChangesTheSound() async {

@@ -12,7 +12,7 @@
 #   SHOTS="listen:relax:Yaman" scripts/horizon_screenshots.sh   only these, keeping the others
 #
 # A shot is section:session:mood[:scale]. Sections: listen (the main window), flow (it with the
-# Flow view), choose and scale (those screens), menubar (the menu bar player).
+# Flow view), timeline (it with the Flow timeline), choose and scale (those screens), menubar (the menu bar player).
 set -euo pipefail
 cd "${0:A:h}/.."
 out="${1:-build/screenshots/horizon}"
@@ -35,6 +35,8 @@ default_shots=(
   "listen:focus:Hirajoshi" "listen:relax:Highland"
   # The Flow view: a raga, a maqam with drums, a gamelan.
   "flow:relax:Yaman" "flow:yoga:Hijaz" "flow:relax:Pelog"
+  # The Flow timeline: a raga, a maqam with drums, a gamelan.
+  "timeline:relax:Yaman" "timeline:yoga:Hijaz" "timeline:relax:Pelog"
   # Choose, open on each tradition.
   "choose:focus:Drift" "choose:relax:Yaman" "choose:relax:Hamsadhwani" "choose:focus:Rast" "choose:focus:Slendro"
   "choose:focus:Hirajoshi" "choose:relax:Highland"
@@ -60,6 +62,7 @@ for shot in $shots; do
   [[ -n $scale ]] && env+=(HK_SCALE="$scale")
   case $section in
     flow) env+=(HK_FLOW=1) ;;
+    timeline) env+=(HK_FLOW=timeline) ;;
     choose) env+=(HK_SHEET=choose HK_SNAPSHOT_AFTER=6) ;;
     scale) env+=(HK_SHEET=scale HK_SNAPSHOT_AFTER=12) ;;
     menubar) env+=(HK_SHEET=menubar) ;;

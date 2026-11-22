@@ -195,6 +195,8 @@ package final class DreamModel {
 
     package let moods: [Mood]
     package let scales: [Scale]
+    /// Whether settings saved by an earlier run were found at launch: false the first time.
+    package private(set) var isRestored = false
 
     package private(set) var saved = Saved() {
         didSet {
@@ -262,6 +264,7 @@ package final class DreamModel {
         if let data = UserDefaults.standard.data(forKey: Self.savedKey),
            let loaded = try? JSONDecoder().decode(Saved.self, from: data) {
             saved = loaded
+            isRestored = true
         }
         if let data = UserDefaults.standard.data(forKey: Self.piecesKey),
            let loaded = try? JSONDecoder().decode([Piece].self, from: data) {

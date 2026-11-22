@@ -759,7 +759,8 @@ typedef enum hk_dream_event_kind {
     HK_DREAM_PAD = 1,
     HK_DREAM_DRONE = 2,
     HK_DREAM_GLINT = 3,
-    HK_DREAM_CHORD = 4
+    HK_DREAM_CHORD = 4,
+    HK_DREAM_STROKE = 5    /**< A stroke of a Rhythm voice's cycle (hand drums); listed after all the rest. */
 } hk_dream_event_kind;
 
 typedef struct hk_dream_event {

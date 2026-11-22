@@ -149,7 +149,7 @@ std::string_view dreamSceneName(int32_t scene) noexcept;
 
 /** Something a dream is playing or is about to, for drawing it ahead of time. */
 struct DreamEvent {
-    enum Kind : uint8_t { Phrase, Pad, Drone, Glint, Chord };
+    enum Kind : uint8_t { Phrase, Pad, Drone, Glint, Chord, Stroke };
     double at = 0.0;          ///< Seconds since the dream started.
     float length = 0.0f;      ///< Seconds it sounds; for a chord, until the next.
     float certainty = 1.0f;   ///< 1 will play as shown; less, it may change or not come.
@@ -366,7 +366,7 @@ private:
     double nextGlint_ = 0.0;
     int32_t nextGlintStep_ = 0;
 
-    /** Phrase and glint notes lately played, for drawing them as they ring. */
+    /** Notes lately played (phrases, glints and drum strokes), for drawing them as they ring. */
     struct Played {
         double at = -1e9;
         float length = 0.0f;
@@ -374,7 +374,7 @@ private:
         uint8_t voice = 0;
         bool yours = false;
     };
-    std::array<Played, 24> played_{};
+    std::array<Played, 48> played_{};
     int32_t playedNext_ = 0;
 
     std::array<Event, kMaxEvents> events_{};

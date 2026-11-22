@@ -203,7 +203,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Hindustani raga"},
     DreamMood{.name = "Todi",
               .description = "Raga Todi, for the morning: three lowered notes and the raised fourth, tender and searching.",
-              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Warm Blanket"}, -10.0f, 2, 0.0f},
                           {R::Phrases, {"Bamboo Flute", "Zither", "Santur"}, -3.0f, 4, 0.3f},
                           {R::Glints, {"Soft Chimes", "Singing Bowl", "Tiny Chimes"}, -14.0f, 5, 0.6f},
                           {}}},
@@ -223,7 +223,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Hindustani raga"},
     DreamMood{.name = "Bageshree",
               .description = "Raga Bageshree, for late evening: a minor colour that waits on the fourth, the drone tuned to Ma, the fifth barely touched.",
-              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Warm Blanket"}, -10.0f, 2, 0.0f},
                           {R::Phrases, {"Bamboo Flute", "Santur", "Zither"}, -3.0f, 4, 0.25f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -15.0f, 5, 0.6f},
                           {}}},
@@ -234,7 +234,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Hindustani raga"},
     DreamMood{.name = "Malkauns",
               .description = "Raga Malkauns, for the depth of the night: five notes, no second and no fifth, the drone tuned to Ma.",
-              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Warm Blanket"}, -10.0f, 2, 0.0f},
                           {R::Phrases, {"Santur", "Bamboo Flute", "Zither"}, -3.0f, 3, 0.25f},
                           {R::Glints, {"Singing Bowl", "Church Bells", "Soft Chimes"}, -15.0f, 4, 0.5f},
                           {}}},
@@ -256,7 +256,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Hindustani raga", .cycle = "Keherwa, 8 beats"},
     DreamMood{.name = "Teental Kafi",
               .description = "Raga Kafi, warm and folk-like, with the drums keeping teental, sixteen slow beats.",
-              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -11.0f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Warm Blanket"}, -11.0f, 2, 0.0f},
                           {R::Phrases, {"Bamboo Flute", "Santur", "Dolce Nylon"}, -3.0f, 4, 0.3f},
                           {R::Rhythm, {"Tabla Tones", "Hand Drums", "Frame Drums"}, -9.0f, 3, 0.0f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -15.0f, 5, 0.5f}}},
@@ -278,7 +278,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Carnatic raga"},
     DreamMood{.name = "Kharaharapriya",
               .description = "Carnatic raga Kharaharapriya: the Dorian notes, curved with gamaka, over the drone.",
-              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Night Air"}, -10.0f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Tanpura Drone", "Shruti Box", "Warm Blanket"}, -10.0f, 2, 0.0f},
                           {R::Phrases, {"Zither", "Bamboo Flute", "Santur"}, -3.0f, 4, 0.3f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -15.0f, 5, 0.5f},
                           {}}},
@@ -300,7 +300,7 @@ const std::array<DreamMood, 36> kMoods = {{
     // ---- Maqamat: quarter tones, a slow drone, oud and zither. ------------------------------------
     DreamMood{.name = "Rast",
               .description = "Maqam Rast in quarter tones: the third and seventh half-flat; coming down, the seventh falls to a full flat.",
-              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Velvet Pad", "Deep Current", "Tanpura Drone"}, -5.5f, 2, 0.0f},
                           {R::Phrases, {"Oud", "Zither", "Bamboo Flute"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Soft Chimes", "Singing Bowl", "Tiny Chimes"}, -11.5f, 5, 0.6f},
                           {}}},
@@ -310,7 +310,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .dwell = kDegrees(0, 4), .grace = 0.2f, .tradition = "Arabic maqam"},
     DreamMood{.name = "Bayati",
               .description = "Maqam Bayati: the half-flat second, warm and of the earth, the maqam of so much folk song.",
-              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Velvet Pad", "Deep Current", "Tanpura Drone"}, -5.5f, 2, 0.0f},
                           {R::Phrases, {"Oud", "Bamboo Flute", "Zither"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
                           {}}},
@@ -320,7 +320,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Arabic maqam"},
     DreamMood{.name = "Saba",
               .description = "Maqam Saba: the half-flat second and the lowered fourth, the maqam of sorrow, played slowly.",
-              .voices = {{{R::Drone, {"Night Air", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Deep Current", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
                           {R::Phrases, {"Bamboo Flute", "Oud", "Zither"}, 0.5f, 4, 0.25f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Church Bells"}, -12.5f, 5, 0.5f},
                           {}}},
@@ -330,7 +330,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Arabic maqam"},
     DreamMood{.name = "Hijaz",
               .description = "Maqam Hijaz: the wide step from the second to the third, over a slow maqsum on hand drums.",
-              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -6.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Velvet Pad", "Deep Current", "Tanpura Drone"}, -6.5f, 2, 0.0f},
                           {R::Phrases, {"Oud", "Zither", "Bamboo Flute"}, 0.5f, 4, 0.3f},
                           {R::Rhythm, {"Frame Drums", "Hand Drums", "Tabla Tones"}, -5.5f, 3, 0.0f},
                           {R::Glints, {"Soft Chimes", "Tiny Chimes", "Singing Bowl"}, -12.5f, 5, 0.6f}}},
@@ -341,7 +341,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Arabic maqam", .cycle = "Maqsum, 4 beats"},
     DreamMood{.name = "Sikah",
               .description = "Maqam Sikah: it rests on a half-flat note itself, so every step around home is a quarter tone off the piano's.",
-              .voices = {{{R::Drone, {"Velvet Pad", "Night Air", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Velvet Pad", "Deep Current", "Tanpura Drone"}, -5.5f, 2, 0.0f},
                           {R::Phrases, {"Zither", "Oud", "Bamboo Flute"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
                           {}}},
@@ -351,7 +351,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .tradition = "Arabic maqam"},
     DreamMood{.name = "Nahawand",
               .description = "Maqam Nahawand: the harmonic minor of Arabic music going up, the natural minor coming down. Tender.",
-              .voices = {{{R::Drone, {"Night Air", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
+              .voices = {{{R::Drone, {"Deep Current", "Velvet Pad", "Tanpura Drone"}, -5.5f, 2, 0.0f},
                           {R::Phrases, {"Oud", "Dolce Nylon", "Zither"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Soft Chimes", "Singing Bowl", "Church Bells"}, -11.5f, 5, 0.5f},
                           {}}},
@@ -365,7 +365,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .description = "Gamelan in slendro: five nearly equal steps on bronze keys, and a great gong now and then.",
               .voices = {{{R::Phrases, {"Gamelan Saron", "Gamelan Bonang", "Balafon"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Gong Ageng", "Gamelan Bonang", "Singing Bowl"}, -2.5f, 2, 0.2f},
-                          {R::Drone, {"Velvet Pad", "Night Air", "Warm Pad"}, -10.5f, 2, 0.0f},
+                          {R::Drone, {"Velvet Pad", "Dark Matter", "Warm Pad"}, -10.5f, 2, 0.0f},
                           {}}},
               .modes = {kIonian, kIonian}, .chordSeconds = 60.0f, .loopSeconds = {12.7f, 17.3f, 23.9f}, .orbitSeconds = 40.0f,
               .scenes = {kJungle, kRain, kPond}, .sceneLevel = 0.16f, .room = room(0.6f, 2.8f, 0.5f, 20.0f, 0), .roomMix = 0.32f,
@@ -376,7 +376,7 @@ const std::array<DreamMood, 36> kMoods = {{
               .description = "Gamelan in pelog: unequal steps between bronze keys, with gongs, as in Java.",
               .voices = {{{R::Phrases, {"Gamelan Bonang", "Gamelan Saron", "Balafon"}, 0.5f, 4, 0.3f},
                           {R::Glints, {"Gong Ageng", "Singing Bowl", "Gamelan Saron"}, -2.5f, 2, 0.2f},
-                          {R::Drone, {"Night Air", "Velvet Pad", "Warm Pad"}, -10.5f, 2, 0.0f},
+                          {R::Drone, {"Dark Matter", "Velvet Pad", "Warm Pad"}, -10.5f, 2, 0.0f},
                           {}}},
               .modes = {kPelog, kPelog}, .chordSeconds = 60.0f, .loopSeconds = {13.9f, 18.7f, 25.3f}, .orbitSeconds = 40.0f,
               .scenes = {kJungle, kRain, kNight}, .sceneLevel = 0.16f, .room = room(0.6f, 2.8f, 0.5f, 20.0f, 0), .roomMix = 0.32f,
@@ -386,7 +386,7 @@ const std::array<DreamMood, 36> kMoods = {{
     DreamMood{.name = "Hirajoshi",
               .description = "The hirajoshi scale on koto, over a quiet drone, in a garden by the water.",
               .voices = {{{R::Phrases, {"Koto", "Concert Harp", "Bamboo Flute"}, 0.5f, 4, 0.3f},
-                          {R::Drone, {"Night Air", "Whisper Field", "Velvet Pad"}, -8.5f, 2, 0.0f},
+                          {R::Drone, {"Warm Blanket", "Whisper Field", "Velvet Pad"}, -8.5f, 2, 0.0f},
                           {R::Glints, {"Singing Bowl", "Soft Chimes", "Tiny Chimes"}, -11.5f, 5, 0.6f},
                           {}}},
               .modes = {kAeolian, kAeolian}, .chordSeconds = 60.0f, .loopSeconds = {19.7f, 27.3f, 36.3f}, .orbitSeconds = 55.0f,
@@ -396,7 +396,7 @@ const std::array<DreamMood, 36> kMoods = {{
     DreamMood{.name = "Miyako-bushi",
               .description = "The in scale of the koto, with its two half steps, by a temple at night.",
               .voices = {{{R::Phrases, {"Koto", "Bamboo Flute", "Concert Harp"}, 0.5f, 4, 0.3f},
-                          {R::Drone, {"Whisper Field", "Night Air", "Velvet Pad"}, -8.5f, 2, 0.0f},
+                          {R::Drone, {"Whisper Field", "Warm Blanket", "Velvet Pad"}, -8.5f, 2, 0.0f},
                           {R::Glints, {"Church Bells", "Singing Bowl", "Soft Chimes"}, -11.5f, 5, 0.5f},
                           {}}},
               .modes = {kPhrygian, kPhrygian}, .chordSeconds = 60.0f, .loopSeconds = {21.7f, 29.3f, 38.9f}, .orbitSeconds = 55.0f,
@@ -943,11 +943,13 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
         }
     }
 
-    // Phrase and glint notes ringing now, and those about to start.
+    // Phrase and glint notes ringing now, and those about to start. A Rhythm voice's strokes are
+    // played notes too; they come last, below.
     for (const Played& p : played_) {
+        const DreamRole role = mood.voices[p.voice].role;
+        if (role != DreamRole::Phrases && role != DreamRole::Glints) continue;
         if (p.at + static_cast<double>(p.length) > now - 1.0) {
-            const bool glint = mood.voices[p.voice].role == DreamRole::Glints;
-            add({p.at, p.length, 1.0f, 0, p.midi, p.voice, glint ? DreamEvent::Glint : DreamEvent::Phrase, p.yours});
+            add({p.at, p.length, 1.0f, 0, p.midi, p.voice, role == DreamRole::Glints ? DreamEvent::Glint : DreamEvent::Phrase, p.yours});
         }
     }
     for (int32_t i = 0; i < eventCount_; ++i) {
@@ -997,6 +999,20 @@ int32_t Dream::forecast(DreamEvent* out, int32_t capacity, double ahead) const n
                          DreamEvent::Phrase, note.yours});
                 }
             }
+        }
+    }
+
+    // The drums' strokes, last, so a busy cycle never crowds out the notes above: those just
+    // played and those scheduled.
+    for (const Played& p : played_) {
+        if (mood.voices[p.voice].role == DreamRole::Rhythm && p.at + static_cast<double>(p.length) > now - 1.0 && p.at <= now) {
+            add({p.at, p.length, 1.0f, 0, p.midi, p.voice, DreamEvent::Stroke});
+        }
+    }
+    for (int32_t i = 0; i < eventCount_; ++i) {
+        const Event& e = events_[static_cast<size_t>(i)];
+        if (e.kind == EventKind::On && mood.voices[e.voice].role == DreamRole::Rhythm && e.at - origin_ <= until) {
+            add({e.at - origin_, e.length, 1.0f, 0, e.midi, e.voice, DreamEvent::Stroke});
         }
     }
     return count;

@@ -6,6 +6,7 @@ import SwiftUI
 struct ListenView: View {
     @Environment(HorizonModel.self) private var model
     @AppStorage("showsFlow") private var showsFlow = false
+    @AppStorage("flowStyle") private var flowStyle = FlowStyle.light
     @State private var sheet: Sheet?
 
     /// The screens that open over the window.
@@ -14,26 +15,42 @@ struct ListenView: View {
         var id: String { rawValue }
     }
 
+    private var isFlowing: Bool { showsFlow || HorizonLaunchOptions.showsFlow }
+    private var style: FlowStyle { HorizonLaunchOptions.flowStyle ?? flowStyle }
+
     var body: some View {
         VStack(spacing: 0) {
-            HeaderBar(showsFlow: Binding(get: { showsFlow || HorizonLaunchOptions.showsFlow }, set: { showsFlow = $0 }),
+            HeaderBar(showsFlow: Binding(get: { isFlowing }, set: { showsFlow = $0 }),
+                      style: Binding(get: { style }, set: { flowStyle = $0 }),
                       sheet: $sheet)
             Divider().overlay(Palette.hairline)
-            HStack(alignment: .center, spacing: 44) {
-                Group {
-                    if showsFlow || HorizonLaunchOptions.showsFlow {
-                        FlowView()
-                    } else {
-                        ScaleCircle(dream: model.dream)
-                    }
+            if isFlowing && style == .timeline {
+                // The timeline runs the whole width, under the piece and its controls.
+                VStack(alignment: .leading, spacing: 22) {
+                    NowPlaying(isWide: true)
+                    TimelineFlowView()
+                        .frame(minHeight: 180, maxHeight: .infinity)
                 }
-                .frame(minWidth: 300, maxWidth: 440)
-                NowPlaying()
-                    .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 44)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(alignment: .center, spacing: 44) {
+                    Group {
+                        if isFlowing {
+                            FlowView()
+                        } else {
+                            ScaleCircle(dream: model.dream)
+                        }
+                    }
+                    .frame(minWidth: 300, maxWidth: 440)
+                    NowPlaying()
+                        .frame(maxWidth: 560, alignment: .leading)
+                }
+                .padding(.horizontal, 44)
+                .padding(.vertical, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, 44)
-            .padding(.vertical, 28)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider().overlay(Palette.hairline)
             SettingsBar()
         }
@@ -63,6 +80,7 @@ struct ListenView: View {
 private struct HeaderBar: View {
     @Environment(HorizonModel.self) private var model
     @Binding var showsFlow: Bool
+    @Binding var style: FlowStyle
     @Binding var sheet: ListenView.Sheet?
 
     var body: some View {
@@ -82,8 +100,7 @@ private struct HeaderBar: View {
                 Button("Scale") { sheet = .scale }
                     .buttonStyle(.capsule)
                     .help("The scale playing, each note at its true pitch, and another scale to choose")
-                LedToggle(title: "Flow", symbol: "sparkles", isOn: showsFlow) { showsFlow.toggle() }
-                    .help(showsFlow ? "Back to the scale circle" : "The sound and the notes as moving light")
+                FlowSwitch(isOn: $showsFlow, style: $style)
             }
         }
         .padding(.horizontal, 20)
@@ -113,41 +130,102 @@ struct SessionPicker: View {
     }
 }
 
+/// Flow on or off, and beside it a menu of how it shows the music: as light or as a timeline.
+/// Choosing a style turns Flow on.
+private struct FlowSwitch: View {
+    @Binding var isOn: Bool
+    @Binding var style: FlowStyle
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            LedToggle(title: isOn ? "Flow · \(style.title)" : "Flow", symbol: style.symbol, isOn: isOn) { isOn.toggle() }
+                .help(isOn ? "Back to the scale circle" : style.help)
+            Menu {
+                ForEach(FlowStyle.allCases) { choice in
+                    Button {
+                        style = choice
+                        isOn = true
+                    } label: {
+                        Label(choice.title, systemImage: isOn && style == choice ? "checkmark" : choice.symbol)
+                    }
+                    .help(choice.help)
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 22, height: Control.height)
+                    .controlCapsule(isLit: isHovering)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .onHover { isHovering = $0 }
+            .help("How Flow shows the music: light round a circle, or a running timeline")
+            .accessibilityLabel("Flow style")
+        }
+    }
+}
+
 // MARK: - Now playing
 
 private struct NowPlaying: View {
     @Environment(HorizonModel.self) private var model
+    /// Beside the timeline: the piece on the left and the transport on the right, with no
+    /// coming-up notes (the timeline shows them) and no other moods (Choose has them).
+    var isWide = false
 
     var body: some View {
+        if isWide {
+            HStack(alignment: .bottom, spacing: 44) {
+                VStack(alignment: .leading, spacing: 16) {
+                    title(size: 44)
+                    piece
+                }
+                .frame(maxWidth: 600, alignment: .leading)
+                Transport()
+                    .frame(maxWidth: 440)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 22) {
+                title(size: 56)
+                piece
+                Transport()
+                ComingUp()
+                OtherMoods()
+            }
+        }
+    }
+
+    private func title(size: CGFloat) -> some View {
         let dream = model.dream
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 8) {
                 Text(([model.session.title, dream.mood?.tradition.isEmpty == false ? dream.mood!.tradition : "Dream mood"]
                       + (dream.mood?.cycle.isEmpty == false ? [dream.mood!.cycle] : [])).joined(separator: " · ").uppercased())
                     .font(Typography.groupLabel)
                     .tracking(Typography.groupTracking)
                     .foregroundStyle(Tradition.of(dream.mood).colour)
                 Text(dream.mood?.name ?? "Dream")
-                    .font(.system(size: 56, weight: .regular, design: .serif))
+                    .font(.system(size: size, weight: .regular, design: .serif))
                     .foregroundStyle(Palette.textPrimary)
                 Text(dream.mood?.description ?? "")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+    }
 
-            Text("This piece: " + dream.pieceDescription)
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.textPrimary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .recessedWell(cornerRadius: 10)
-
-            Transport()
-            ComingUp()
-            OtherMoods()
-        }
+    private var piece: some View {
+        Text("This piece: " + model.dream.pieceDescription)
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.textPrimary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .recessedWell(cornerRadius: 10)
     }
 }
 

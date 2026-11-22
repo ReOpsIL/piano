@@ -24,11 +24,18 @@ final class HorizonModel {
     private static let sessionKey = "session"
 
     init() {
-        session = HorizonLaunchOptions.session
+        let launchSession = HorizonLaunchOptions.session
+        session = launchSession
             ?? UserDefaults.standard.string(forKey: Self.sessionKey).flatMap(Session.init(rawValue:)) ?? .focus
         dream.exportFolder = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Music").appendingPathComponent("Horizon")
-        if !moods(for: session).contains(where: { $0.index == dream.saved.mood }) { applySession(session) }
+        // A mood chosen from the traditions need not be one the session offers, and it stays chosen
+        // across a relaunch. The session picks the mood only the first time, or when a launch
+        // option names the session.
+        if !dream.isRestored || launchSession != nil,
+           !moods(for: session).contains(where: { $0.index == dream.saved.mood }) {
+            applySession(session)
+        }
         if let name = HorizonLaunchOptions.mood, let mood = dream.moods.first(where: { $0.name == name }) {
             dream.choose(mood: mood.index)
         }
